@@ -4,6 +4,7 @@ pub mod domain;
 pub mod ipc;
 pub mod localization;
 pub mod obs;
+pub mod platform;
 pub mod runtime;
 pub mod server;
 pub mod service;

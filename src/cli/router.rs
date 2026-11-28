@@ -9,9 +9,10 @@ use crate::{
         args::{Cli, Commands, ServiceAction},
         client_commands::{self, ProxyCtx},
     },
-    config::{loader, model, paths, schema, writer},
+    config::{loader, model, schema, writer},
     domain::errors::ObsctlError,
     ipc::protocol::CommandPayload,
+    platform::paths,
     runtime::logger::{self, LogFilterLevel},
     server::{daemon, options::ServerOptions},
     service::{

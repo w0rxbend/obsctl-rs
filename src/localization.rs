@@ -38,7 +38,7 @@ impl FileBackend {
             .get()
             .cloned()
             .unwrap_or(None)
-            .or_else(|| crate::config::paths::locales_dir(None));
+            .or_else(|| crate::platform::paths::locales_dir(None));
         Self::load(dir.as_deref())
     }
 
@@ -186,7 +186,7 @@ pub fn resolve_locale(env_override: Option<String>, config_locale: Option<&str>)
 /// `ui.locale` field, if any. Must run before the first `t!()` call to take
 /// effect, since the override directory is only read once.
 pub fn init(config_path: Option<&Path>, config_locale: Option<&str>) {
-    let _ = LOCALES_DIR_OVERRIDE.set(crate::config::paths::locales_dir(config_path));
+    let _ = LOCALES_DIR_OVERRIDE.set(crate::platform::paths::locales_dir(config_path));
     let env_override = crate::support::validation::read_env_token("OBSCTL_LOCALE");
     let locale = resolve_locale(env_override, config_locale);
     rust_i18n::set_locale(&locale);

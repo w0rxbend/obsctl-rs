@@ -5,7 +5,6 @@
 
 /// (rule id, source file, violation target, fixing task)
 pub const KNOWN_VIOLATIONS: &[(&str, &str, &str, &str)] = &[
-    ("R6", "src/localization.rs", "crate::config::paths", "T-202"),
     (
         "R8",
         "src/obs/connection.rs",
@@ -139,8 +138,9 @@ pub const KNOWN_VIOLATIONS: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
-/// Cycles among top-level modules. T-209 empties this list.
-pub const KNOWN_TOP_LEVEL_CYCLES: &[&[&str]] = &[&["config", "localization"]];
+/// Cycles among top-level modules. Empty since T-202; T-209 turns this into
+/// a hard acyclicity check.
+pub const KNOWN_TOP_LEVEL_CYCLES: &[&[&str]] = &[];
 
 /// Cycles among files under `src/tui/`. T-321 empties this list.
 pub const KNOWN_TUI_FILE_CYCLES: &[&[&str]] = &[

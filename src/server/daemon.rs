@@ -23,7 +23,7 @@ pub async fn run(options: ServerOptions) -> i32 {
     let config_path = options
         .config_path
         .clone()
-        .or_else(crate::config::paths::config_path)
+        .or_else(crate::platform::paths::config_path)
         .unwrap_or_else(fallback_config_path);
 
     let rt = match loader::load_runtime(&config_path) {
@@ -222,6 +222,6 @@ async fn join_by(
 }
 
 fn fallback_config_path() -> PathBuf {
-    crate::config::paths::default_config_path()
+    crate::platform::paths::default_config_path()
         .unwrap_or_else(|| PathBuf::from("/tmp/obsctl_config.yml"))
 }
