@@ -93,8 +93,15 @@ impl CommandLanes for ExecutorLanes {
     fn open_lane(&self) -> mpsc::Sender<CommandDispatch> {
         let (tx, rx) = mpsc::channel(LANE_DEPTH);
         let executor = Arc::clone(&self.executor);
-        self.lock_tasks()
-            .spawn(async move { executor.serve(rx).await });
+        let mut tasks = self.lock_tasks();
+        // Lanes of connections that have gone are done; join them now, so the
+        // set holds live lanes rather than one entry per connection ever made.
+        while let Some(finished) = tasks.try_join_next() {
+            if let Err(error) = finished {
+                warn!("A command lane ended abnormally: {error}");
+            }
+        }
+        tasks.spawn(async move { executor.serve(rx).await });
         tx
     }
 }
@@ -219,5 +226,28 @@ mod tests {
             }
             other => panic!("expected a response, got {other:?}"),
         }
+    }
+
+    /// A finished lane leaves a completed task behind in the set until
+    /// something joins it, and only shutdown used to: a daemon that saw many
+    /// short-lived connections (every CLI command is one) kept one entry per
+    /// connection it had ever served.
+    #[tokio::test]
+    async fn finished_lanes_are_reaped_when_the_next_one_opens() {
+        let lanes = test_lanes();
+
+        for _ in 0..50 {
+            drop(lanes.open_lane());
+            // Let the lane see its channel close and finish.
+            for _ in 0..3 {
+                tokio::task::yield_now().await;
+            }
+        }
+
+        assert!(
+            lanes.lock_tasks().len() <= 2,
+            "{} lane tasks kept after 50 closed connections",
+            lanes.lock_tasks().len()
+        );
     }
 }
