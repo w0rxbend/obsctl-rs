@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use graph::{Cycle, cycles, file_edges, top_level_edges};
-use known_violations::{KNOWN_TOP_LEVEL_CYCLES, KNOWN_TUI_FILE_CYCLES, KNOWN_VIOLATIONS};
+use known_violations::{KNOWN_TUI_FILE_CYCLES, KNOWN_VIOLATIONS};
 use rules::{RULES, rule};
 use scanner::{CrateScan, Reference, ReferenceKind, scan_crate};
 
@@ -83,14 +83,13 @@ fn known_violations_are_unique_and_name_a_fixing_task() {
     }
 }
 
+/// The top-level modules form a DAG. This was a ratchet until T-209; a
+/// cycle now fails outright.
 #[test]
-fn top_level_cycles_match_the_ratchet() {
+fn top_level_graph_is_acyclic() {
     let scan = production_scan();
-    assert_eq!(
-        cycles(&top_level_edges(&scan.references)),
-        recorded(KNOWN_TOP_LEVEL_CYCLES),
-        "top-level module cycles changed; a cycle may only shrink (update KNOWN_TOP_LEVEL_CYCLES)"
-    );
+    let found = cycles(&top_level_edges(&scan.references));
+    assert!(found.is_empty(), "top-level module cycles: {found:?}");
 }
 
 #[test]

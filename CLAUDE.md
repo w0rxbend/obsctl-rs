@@ -91,7 +91,8 @@ paths, including paths inside macro calls, to `crate::...` or dependency paths (
   exempt files. Rows for modules that do not exist yet match nothing until the module appears.
   `domain::errors`/`domain::result` count as the `crate::error` kernel until they move there.
 - `known_violations.rs` is the ratchet: today's violations, each with the plan task that removes it,
-  plus the recorded top-level module cycle and the file cycles under `src/tui/`. The test fails on a
+  plus the recorded file cycles under `src/tui/`. The top-level module graph must stay acyclic
+  (hard check, no ratchet). The test fails on a
   violation or cycle that is not listed **and** on a listed one that no longer occurs.
 
 PR policy: a PR that fixes a violation deletes its row; a PR that adds one is rejected (fix it, do not

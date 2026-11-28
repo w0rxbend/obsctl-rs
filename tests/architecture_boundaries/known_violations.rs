@@ -108,10 +108,6 @@ pub const KNOWN_VIOLATIONS: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
-/// Cycles among top-level modules. Empty since T-202; T-209 turns this into
-/// a hard acyclicity check.
-pub const KNOWN_TOP_LEVEL_CYCLES: &[&[&str]] = &[];
-
 /// Cycles among files under `src/tui/`. T-321 empties this list.
 pub const KNOWN_TUI_FILE_CYCLES: &[&[&str]] = &[
     &["src/tui/actions.rs", "src/tui/app.rs"],
