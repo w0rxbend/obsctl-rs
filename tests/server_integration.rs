@@ -736,7 +736,7 @@ async fn reload_config_updates_scene_aliases_in_snapshot() {
     std::fs::write(&config_path, VALID_TEST_CONFIG_YAML).unwrap();
 
     let daemon = TestDaemon::new(&dir)
-        .config_path(&config_path)
+        .config_file(&config_path)
         .start()
         .await;
     let mut client = daemon.client().await;
@@ -792,7 +792,7 @@ async fn reload_config_publishes_typed_log_event() {
     std::fs::write(&config_path, VALID_TEST_CONFIG_YAML).unwrap();
 
     let daemon = TestDaemon::new(&dir)
-        .config_path(&config_path)
+        .config_file(&config_path)
         .start()
         .await;
     let mut command_client = daemon.client().await;
@@ -830,7 +830,7 @@ async fn reload_config_returns_config_invalid_for_bad_file() {
     std::fs::write(&config_path, VALID_TEST_CONFIG_YAML).unwrap();
 
     let daemon = TestDaemon::new(&dir)
-        .config_path(&config_path)
+        .config_file(&config_path)
         .start()
         .await;
     let mut client = daemon.client().await;
@@ -884,7 +884,7 @@ async fn start_scene_profile_server(dir: &TempDir) -> (IpcClient, PathBuf, TestD
     let config_path = dir.path().join("config.yml");
     std::fs::write(&config_path, SCENE_PROFILE_CONFIG_YAML).unwrap();
 
-    let daemon = TestDaemon::new(dir).config_path(&config_path).start().await;
+    let daemon = TestDaemon::new(dir).config_file(&config_path).start().await;
     daemon
         .state
         .seed_for_tests(ObsSnapshot {
@@ -1486,10 +1486,6 @@ async fn list_scene_profiles_reports_what_the_config_holds() {
     let dir = TempDir::new().unwrap();
     let (mut client, _config_path, _daemon) = start_scene_profile_server(&dir).await;
 
-    // The test daemon starts holding a default config and only learns what is
-    // in the file when something reads it, so read it first.
-    send_ok(&mut client, "reload_config", Value::Null).await;
-
     let listing = send_ok(&mut client, "list_scene_profiles", Value::Null).await;
     assert_eq!(listing["active"], Value::Null);
     assert_eq!(
@@ -1681,11 +1677,8 @@ async fn start_end_to_end_world(dir: &TempDir) -> SceneProfileWorld {
     // does in production: `edit_config_file` rebuilds every write from what is
     // on disk, so an in-memory config that disagreed with the file would be
     // silently discarded at the first save.
-    let cfg = loader::load_with_warnings(&config_path).unwrap().0;
-
     let daemon = TestDaemon::new(dir)
-        .config(cfg)
-        .config_path(&config_path)
+        .config_file(&config_path)
         .with_supervisor()
         .start()
         .await;

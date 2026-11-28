@@ -9,7 +9,7 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use obsctl_rs::{
-    config::model::Config,
+    config::{loader, model::Config},
     ipc::{session::BroadcastHub, unix_client::IpcClient, unix_server::IpcServer},
     obs::{client::ObsClient, state::ObsSnapshot},
     server::{
@@ -53,6 +53,13 @@ impl TestDaemon {
     pub fn config_path(mut self, path: &Path) -> Self {
         self.config_path = Some(path.to_path_buf());
         self
+    }
+
+    /// Start from the config in `path`, as `daemon::run` does, and rewrite
+    /// that same file.
+    pub fn config_file(self, path: &Path) -> Self {
+        let config = loader::load(path).expect("the test config file loads");
+        self.config(config).config_path(path)
     }
 
     /// Start already connected: install `client` and replace the snapshot
