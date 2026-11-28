@@ -137,3 +137,44 @@ fn volume_alias_works() {
         .failure()
         .code(3);
 }
+
+/// `obsctl server` reports a config it cannot load with the exit code of the
+/// failure's own class (README, Exit Codes), not one code for every failure.
+#[test]
+fn server_exit_code_follows_the_config_load_failure() {
+    let dir = TempDir::new().unwrap();
+
+    let invalid = dir.path().join("invalid.yml");
+    std::fs::write(&invalid, "version: 99\n").unwrap();
+    obsctl()
+        .args([
+            "--config",
+            invalid.to_str().unwrap(),
+            "server",
+            "--headless",
+        ])
+        .assert()
+        .failure()
+        .code(2);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let unreadable = dir.path().join("unreadable.yml");
+        std::fs::write(&unreadable, "version: 1\n").unwrap();
+        std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // An I/O failure is a generic failure (1), not a config error (2).
+        if std::fs::read(&unreadable).is_err() {
+            obsctl()
+                .args([
+                    "--config",
+                    unreadable.to_str().unwrap(),
+                    "server",
+                    "--headless",
+                ])
+                .assert()
+                .failure()
+                .code(1);
+        }
+    }
+}

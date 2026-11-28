@@ -145,7 +145,8 @@ obsctl service status
 ```
 
 The unit restarts the daemon on failure (`Restart=on-failure`). `obsctl server` exits 0 when it is asked to
-stop (SIGTERM, SIGINT, `shutdown-server`). It exits non-zero when it fails to start, and when the IPC socket
+stop (SIGTERM, SIGINT, `shutdown-server`). It exits non-zero when it fails to start (2 for a config it cannot
+parse or validate, 1 for one it cannot read; see Exit Codes), and when the IPC socket
 stops accepting connections for a reason other than a transient one; transient `accept` failures (out of file
 descriptors or memory, an aborted connection) are logged and retried after a pause of 50-500 ms.
 

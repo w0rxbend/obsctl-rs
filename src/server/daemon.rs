@@ -28,12 +28,10 @@ pub async fn run(options: ServerOptions) -> i32 {
 
     let rt = match loader::load_runtime(&config_path) {
         Ok(rt) => rt,
-        Err(e) => {
-            return startup_failure(
-                format!("Failed to load config: {e}"),
-                ObsctlError::ConfigInvalid(e.to_string()),
-            );
-        }
+        // The loader's error already says which class of failure this is; it
+        // used to be re-wrapped as ConfigInvalid, so an unreadable file exited
+        // as a config error (2) instead of an I/O failure (1).
+        Err(e) => return startup_failure(format!("Failed to load config: {e}"), e),
     };
     let (config, socket_path) = (rt.config, rt.socket_path);
 
