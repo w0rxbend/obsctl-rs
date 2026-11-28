@@ -24,6 +24,11 @@ connection:
   host: "127.0.0.1"
   port: 4455
 
+  # Connect with wss:// instead of ws://. obs-websocket itself only serves
+  # plain ws://, so enable this when OBS sits behind a TLS-terminating proxy
+  # or tunnel. The certificate is checked against the system trust store.
+  tls: false
+
   # Name of the environment variable that holds the OBS WebSocket password.
   # Leave blank if OBS authentication is disabled.
   password_env: "OBS_WEBSOCKET_PASSWORD"

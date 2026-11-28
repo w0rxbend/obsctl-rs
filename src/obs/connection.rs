@@ -34,8 +34,9 @@ impl ObsConnectionParams {
                 |error| ObsctlError::ConfigInvalid(error.config_field_message().to_string()),
             )?;
 
+        let scheme = if config.tls { "wss" } else { "ws" };
         Ok(Self {
-            url: format!("ws://{}:{}", config.host, config.port),
+            url: format!("{scheme}://{}:{}", config.host, config.port),
             password,
             connect_timeout_ms: config.connect_timeout_ms,
             request_timeout_ms: config.request_timeout_ms,
@@ -115,6 +116,26 @@ mod tests {
         };
         let debug = format!("{params:?}");
         assert!(debug.contains("None"));
+    }
+
+    #[test]
+    fn from_config_dials_plain_ws_unless_tls_is_enabled() {
+        let plain = ConnectionConfig {
+            password_env: String::new(),
+            ..ConnectionConfig::default()
+        };
+        let tls = ConnectionConfig {
+            tls: true,
+            ..plain.clone()
+        };
+        assert_eq!(
+            ObsConnectionParams::from_config(&plain).unwrap().url,
+            "ws://127.0.0.1:4455"
+        );
+        assert_eq!(
+            ObsConnectionParams::from_config(&tls).unwrap().url,
+            "wss://127.0.0.1:4455"
+        );
     }
 
     #[test]

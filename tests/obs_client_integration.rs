@@ -562,6 +562,7 @@ fn connection_params_from_config_resolves_password_env() {
     let cfg = ConnectionConfig {
         host: "127.0.0.1".to_string(),
         port: 4455,
+        tls: false,
         password: None,
         password_env: "TEST_OBS_PW_RESOLVE".to_string(),
         connect_timeout_ms: 3000,

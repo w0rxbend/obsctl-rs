@@ -162,6 +162,9 @@ impl Default for ServerConfig {
 pub struct ConnectionConfig {
     pub host: String,
     pub port: u16,
+    /// Dial `wss://` instead of `ws://`. obs-websocket itself only serves
+    /// plain `ws://`, so this is for an OBS behind a TLS-terminating proxy.
+    pub tls: bool,
     #[serde(deserialize_with = "deserialize_password_env")]
     pub password_env: String,
     pub connect_timeout_ms: u64,
@@ -184,6 +187,7 @@ impl std::fmt::Debug for ConnectionConfig {
         f.debug_struct("ConnectionConfig")
             .field("host", &self.host)
             .field("port", &self.port)
+            .field("tls", &self.tls)
             .field("password_env", &self.password_env)
             .field("connect_timeout_ms", &self.connect_timeout_ms)
             .field("request_timeout_ms", &self.request_timeout_ms)
@@ -197,6 +201,7 @@ impl Default for ConnectionConfig {
         Self {
             host: "127.0.0.1".to_string(),
             port: 4455,
+            tls: false,
             password_env: "OBS_WEBSOCKET_PASSWORD".to_string(),
             connect_timeout_ms: 3000,
             request_timeout_ms: 2500,

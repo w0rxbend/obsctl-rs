@@ -25,6 +25,7 @@ fn crystal_settings_survive_dump_and_save() {
     let config = load_yaml(directory.path(), SHARED_CONFIG);
     assert_eq!(config.server.pid_file.as_deref(), Some("/tmp/obsctl.pid"));
     assert!(!config.server.start_embedded_if_missing);
+    assert!(config.connection.tls);
     assert_eq!(config.audio.inputs[0].kind, "wasapi_input_capture");
     assert!(!config.ui.mouse);
 

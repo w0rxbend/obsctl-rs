@@ -162,6 +162,7 @@ server:
 connection:
   host: "127.0.0.1"
   port: 4455
+  tls: false                    # true dials wss:// (OBS behind a TLS proxy)
   password_env: "OBS_WEBSOCKET_PASSWORD"
   connect_timeout_ms: 3000
   request_timeout_ms: 2500
