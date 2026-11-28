@@ -1,0 +1,7 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+# Used once `too_many_lines` is enabled (T-520).
+too-many-lines-threshold = 80
+# `too-many-arguments-threshold = 5` waits until the four 6-argument functions
+# (obs::client::run_client_task, snapshot_refresh::field_or_warn,
+# tui::mouse::panel_mouse, widgets::audio::render_strip) take parameter objects.
