@@ -1,15 +1,10 @@
-use obsctl_rs::config::{dump, loader, model::Config, writer};
+mod support;
+
 use std::path::Path;
 
-fn private_tempdir() -> tempfile::TempDir {
-    let directory = tempfile::tempdir().unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
-    }
-    directory
-}
+use obsctl_rs::config::{dump, loader, model::Config, writer};
+
+use support::fs::private_tempdir;
 
 const SHARED_CONFIG: &str = include_str!("fixtures/config/shared.yml");
 

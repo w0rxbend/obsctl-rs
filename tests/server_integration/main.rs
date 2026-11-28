@@ -13,3 +13,4 @@ mod event_routing;
 mod golden_daemon_responses;
 mod scene_profiles;
 mod supervisor_lifecycle;
+mod tui_session_e2e;

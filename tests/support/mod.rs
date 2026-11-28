@@ -9,6 +9,8 @@ pub mod fake_ipc_daemon;
 #[allow(dead_code, unused_imports)]
 pub mod fake_obs_server;
 #[allow(dead_code, unused_imports)]
+pub mod fs;
+#[allow(dead_code, unused_imports)]
 pub mod ipc;
 #[allow(dead_code, unused_imports)]
 pub mod obs;

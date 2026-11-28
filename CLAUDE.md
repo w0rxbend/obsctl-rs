@@ -32,8 +32,7 @@ compiles `tests/support/mod.rs`; a multi-file target such as `tests/server_integ
 `pub mod` there carries `#[allow(dead_code)]`, since a target rarely uses every helper. Daemon tests
 start the daemon with `support::daemon::TestDaemon`, which builds it through the production
 composition root `server::wiring::DaemonServices::build`; do not wire `CommandExecutor`,
-`ObsSupervisor` or `StateStore` by hand. `tests/obs_client_integration.rs` still uses an inline
-`mod support { pub mod fake_obs_server; }` block.
+`ObsSupervisor` or `StateStore` by hand. Client tests talk to `support::fake_ipc_daemon` instead of a hand-rolled server.
 
 ## Architecture
 
