@@ -8,6 +8,7 @@ use tokio::{
 };
 use tracing::{debug, error, warn};
 
+use crate::ipc::client_registry::ClientRegistry;
 use crate::ipc::{
     codec::{FrameEncodeError, FrameError, FrameReader, decode, encode_framed},
     protocol::{
@@ -18,7 +19,6 @@ use crate::ipc::{
     session::{BroadcastHub, CommandDispatch, CommandLanes, SessionSubscriptions},
     socket_path::ensure_socket_file,
 };
-use crate::server::client_registry::ClientRegistry;
 use crate::support::fs;
 
 pub struct IpcServer {

@@ -7,12 +7,6 @@
 pub const KNOWN_VIOLATIONS: &[(&str, &str, &str, &str)] = &[
     ("R6", "src/localization.rs", "crate::config::paths", "T-202"),
     (
-        "R7",
-        "src/ipc/unix_server.rs",
-        "crate::server::client_registry",
-        "T-201",
-    ),
-    (
         "R8",
         "src/obs/connection.rs",
         "crate::config::model",
@@ -146,8 +140,7 @@ pub const KNOWN_VIOLATIONS: &[(&str, &str, &str, &str)] = &[
 ];
 
 /// Cycles among top-level modules. T-209 empties this list.
-pub const KNOWN_TOP_LEVEL_CYCLES: &[&[&str]] =
-    &[&["config", "ipc", "localization", "obs", "runtime", "server"]];
+pub const KNOWN_TOP_LEVEL_CYCLES: &[&[&str]] = &[&["config", "localization"]];
 
 /// Cycles among files under `src/tui/`. T-321 empties this list.
 pub const KNOWN_TUI_FILE_CYCLES: &[&[&str]] = &[

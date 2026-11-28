@@ -115,9 +115,9 @@ mod tests {
     use tokio::sync::{Mutex as AsyncMutex, oneshot};
 
     use crate::config::model::Config;
+    use crate::ipc::client_registry::ClientRegistry;
     use crate::ipc::protocol::{CommandPayload, ServerMessage};
     use crate::ipc::session::BroadcastHub;
-    use crate::server::client_registry::ClientRegistry;
     use crate::server::command_executor::CommandExecutorConfig;
     use crate::server::state_store::StateStore;
 

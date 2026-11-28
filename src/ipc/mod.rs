@@ -1,3 +1,4 @@
+pub mod client_registry;
 pub mod codec;
 pub mod protocol;
 pub mod session;

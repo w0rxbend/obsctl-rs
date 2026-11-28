@@ -24,6 +24,7 @@ use crate::domain::{
     scene_profiles::{ActiveSceneProfile, SceneVisibility},
     volume::percent_to_mul,
 };
+use crate::ipc::client_registry::ClientRegistry;
 use crate::ipc::{
     protocol::{
         CommandPayload, DeleteSceneProfileResult, DumpConfigResult, ErrorPayload, RENAME_FROM,
@@ -40,7 +41,6 @@ use crate::obs::{
     validation::extract_resource_names,
 };
 use crate::server::{
-    client_registry::ClientRegistry,
     command_args::{
         optional_string, parse_server_command, required_string, required_string_array,
         required_u8_percentage, validate_payload,
