@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde_json::Value;
 use tempfile::TempDir;
 
-use obsctl_rs::ipc::protocol::TOPIC_EVENTS;
+use obsctl_rs::ipc::protocol::{TOPIC_EVENTS, TOPIC_STATE};
 
 use crate::support::daemon::TestDaemon;
 use crate::support::fake_obs_server::{FakeObsAuth, spawn_fake_obs, spawn_silent_obs};
@@ -89,4 +89,23 @@ async fn reconnecting_closes_the_previous_obs_connection() {
 
     daemon.shutdown.send(true).unwrap();
     fake_obs.shutdown();
+}
+
+/// Shutdown reaches connected clients: a subscribed session closes, so the
+/// client sees end-of-stream instead of the daemon waiting for it to leave.
+#[tokio::test]
+async fn shutdown_closes_subscribed_client_sessions() {
+    let dir = TempDir::new().unwrap();
+    let daemon = TestDaemon::new(&dir).start().await;
+    let mut client = daemon.client().await;
+    client.subscribe(&[TOPIC_STATE]).await.unwrap();
+    // The initial snapshot pushed on subscribe.
+    client.next_event().await.unwrap();
+
+    daemon.shutdown.send(true).unwrap();
+
+    let closed = tokio::time::timeout(Duration::from_secs(1), client.next_event())
+        .await
+        .expect("the session should close on shutdown, not wait for the client");
+    assert!(closed.is_err(), "expected end of stream, got {closed:?}");
 }

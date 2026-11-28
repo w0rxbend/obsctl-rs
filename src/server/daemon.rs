@@ -5,7 +5,10 @@ use tracing::error;
 
 use crate::config::loader;
 use crate::domain::errors::ObsctlError;
-use crate::ipc::{socket_path, unix_server::IpcServer};
+use crate::ipc::{
+    socket_path,
+    unix_server::{AcceptLoopEnd, IpcServer},
+};
 use crate::runtime::shutdown;
 use crate::server::{
     log_relay::ServerLog,
@@ -77,13 +80,26 @@ pub async fn run(options: ServerOptions) -> i32 {
     let supervisor_handle = tokio::spawn(supervisor.run());
 
     // Run accept loop until shutdown
-    let accept_result = ipc_server.run(Arc::clone(&lanes), shutdown_rx).await;
+    let AcceptLoopEnd {
+        result: accept_result,
+        mut sessions,
+    } = ipc_server.run(Arc::clone(&lanes), shutdown_rx).await;
     log.info("IPC accept loop stopped");
+    if accept_result.is_err() {
+        // Nobody asked for this stop, so nothing has told the sessions and the
+        // supervisor; without this they would sit out the whole grace period.
+        let _ = shutdown_tx.send(true);
+    }
 
     // Nothing opens a lane once the accept loop has stopped, so from here the
-    // set of lanes to wait for is fixed. The wait is spawned only because the
-    // tidy-up below puts one deadline on both it and the supervisor.
-    let lanes_handle = tokio::spawn(async move { lanes.drain().await });
+    // set of lanes to wait for is fixed. Sessions close on the shutdown signal,
+    // and each one that goes drops the sender its lane is waiting on, so they
+    // are joined first. The wait is spawned only because the tidy-up below
+    // puts one deadline on both it and the supervisor.
+    let lanes_handle = tokio::spawn(async move {
+        while sessions.join_next().await.is_some() {}
+        lanes.drain().await;
+    });
 
     // Whether every step of the shutdown managed to finish does not change
     // the exit code: an incomplete tidy-up is something to read about in the
@@ -151,7 +167,13 @@ async fn shut_down(
     // requests and answer. Dropping the handle instead cut them off
     // mid-request, and the client that sent one got "command handler dropped"
     // instead of a result.
-    let lanes_stopped = join_by(log, deadline, "command lanes", lanes_handle).await;
+    let lanes_stopped = join_by(
+        log,
+        deadline,
+        "IPC sessions and command lanes",
+        lanes_handle,
+    )
+    .await;
     let supervisor_stopped = join_by(log, deadline, "OBS supervisor", supervisor_handle).await;
 
     let socket_removed = match socket_path::cleanup(socket_path) {

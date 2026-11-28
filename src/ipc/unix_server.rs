@@ -1,5 +1,6 @@
 use std::{path::Path, sync::Arc};
 
+use tokio::task::JoinSet;
 use tokio::{
     io::{AsyncWriteExt, BufReader},
     net::{UnixListener, UnixStream},
@@ -96,6 +97,19 @@ impl IpcServer {
         self,
         lanes: impl CommandLanes,
         mut shutdown: watch::Receiver<bool>,
+    ) -> AcceptLoopEnd {
+        let mut sessions = JoinSet::new();
+        let result = self
+            .accept_until_shutdown(&lanes, &mut shutdown, &mut sessions)
+            .await;
+        AcceptLoopEnd { result, sessions }
+    }
+
+    async fn accept_until_shutdown(
+        &self,
+        lanes: &impl CommandLanes,
+        shutdown: &mut watch::Receiver<bool>,
+        sessions: &mut JoinSet<()>,
     ) -> std::io::Result<()> {
         let mut backoff = AcceptBackoff::default();
         loop {
@@ -107,18 +121,17 @@ impl IpcServer {
                             let hub = Arc::clone(&self.hub);
                             let tx = lanes.open_lane();
                             let registry = self.registry.clone();
-                            tokio::spawn(run_session(stream, hub, tx, registry));
+                            // Finished sessions are joined as new ones arrive,
+                            // so the set holds live connections only.
+                            while sessions.try_join_next().is_some() {}
+                            sessions.spawn(run_session(stream, hub, tx, registry, shutdown.clone()));
                         }
                         Err(e) if accept_error_is_transient(&e) => {
                             let pause = backoff.next_pause();
                             warn!("IPC accept failed, retrying in {pause:?}: {e}");
                             tokio::select! {
                                 _ = tokio::time::sleep(pause) => {}
-                                _ = shutdown.changed() => {
-                                    if *shutdown.borrow() {
-                                        return Ok(());
-                                    }
-                                }
+                                () = shutdown_requested(shutdown) => return Ok(()),
                             }
                         }
                         Err(e) => {
@@ -127,13 +140,30 @@ impl IpcServer {
                         }
                     }
                 }
-                _ = shutdown.changed() => {
-                    if *shutdown.borrow() {
-                        return Ok(());
-                    }
-                }
+                () = shutdown_requested(shutdown) => return Ok(()),
             }
         }
+    }
+}
+
+/// How the accept loop ended, and the sessions still running when it did.
+///
+/// The sessions are handed back rather than awaited here, so the daemon can
+/// join them under the same deadline as the rest of its shutdown.
+#[must_use]
+pub struct AcceptLoopEnd {
+    /// `Ok` when shutdown was requested; the fatal accept error otherwise.
+    pub result: std::io::Result<()>,
+    /// Every session observes the same shutdown signal and closes on it.
+    pub sessions: JoinSet<()>,
+}
+
+/// Resolve once shutdown is requested. A shutdown sender that is gone without
+/// having asked for shutdown is not a request, and must not wake every
+/// waiter in a loop, so that case never resolves.
+async fn shutdown_requested(shutdown: &mut watch::Receiver<bool>) {
+    if shutdown.wait_for(|requested| *requested).await.is_err() {
+        std::future::pending::<()>().await;
     }
 }
 
@@ -173,6 +203,7 @@ async fn run_session(
     hub: Arc<BroadcastHub>,
     command_tx: mpsc::Sender<CommandDispatch>,
     registry: ClientRegistry,
+    mut shutdown: watch::Receiver<bool>,
 ) {
     let _client_guard = registry.register();
     let (reader, mut writer) = stream.into_split();
@@ -197,6 +228,11 @@ async fn run_session(
 
     loop {
         tokio::select! {
+            // Closing here drops this session's command sender, which is what
+            // lets its lane finish; a connected client used to hold the
+            // daemon's shutdown until the grace period ran out.
+            () = shutdown_requested(&mut shutdown) => break,
+
             // `FrameReader` owns the bytes of a frame that has not arrived in
             // full, which is what makes this branch safe to lose the race:
             // when a broadcast below wins, this future is dropped mid-frame
@@ -979,6 +1015,7 @@ mod tests {
         server_handle
             .await
             .unwrap()
+            .result
             .expect("a requested shutdown ends the loop cleanly");
     }
     /// A frame split across two writes, with a broadcast arriving in between,
@@ -1086,6 +1123,7 @@ mod tests {
         server_handle
             .await
             .unwrap()
+            .result
             .expect("a requested shutdown ends the loop cleanly");
     }
 
@@ -1124,6 +1162,7 @@ mod tests {
         server_handle
             .await
             .unwrap()
+            .result
             .expect("a requested shutdown ends the loop cleanly");
     }
 
