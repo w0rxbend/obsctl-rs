@@ -1693,21 +1693,6 @@ mod tests {
         assert!(!event.message.contains("shh"));
         assert_eq!(event.message.matches(REDACTED_SECRET).count(), 4);
     }
-
-    #[test]
-    fn redacted_message_masks_json_like_secret_values() {
-        let redacted = redact_message(
-            r#"connect payload {"password":"hunter2","token":"abc.def","safe":"ok"}"#,
-        );
-
-        assert!(!redacted.contains("hunter2"));
-        assert!(!redacted.contains("abc.def"));
-        assert_eq!(
-            redacted,
-            r#"connect payload {"password":"[REDACTED]","token":"[REDACTED]","safe":"ok"}"#
-        );
-    }
-
     #[test]
     fn error_payload_constructor_redacts_config_like_secret_values() {
         let payload = ErrorPayload::new(
@@ -1764,17 +1749,6 @@ mod tests {
         assert!(!payload.message.contains("abc123"));
         assert_eq!(payload.message, "Password='[REDACTED]' AUTH: [REDACTED]");
     }
-
-    #[test]
-    fn redacted_message_does_not_mask_unassociated_words() {
-        let redacted = redact_message("password_env=OBS_WEBSOCKET_PASSWORD auth mode disabled");
-
-        assert_eq!(
-            redacted,
-            "password_env=OBS_WEBSOCKET_PASSWORD auth mode disabled"
-        );
-    }
-
     #[test]
     fn log_level_serializes_as_lowercase_strings() {
         assert_eq!(
@@ -2075,5 +2049,20 @@ mod tests {
         assert!(validate_command_name("name with space").is_err());
         assert!(validate_command_name("").is_err());
         assert!(validate_command_name(&"x".repeat(MAX_COMMAND_NAME_BYTES + 1)).is_err());
+    }
+
+    /// A timeout has to reach a script as a distinct, non-zero exit code, or
+    /// the caller cannot tell "the daemon is wedged" from "the command failed".
+    #[test]
+    fn the_timeout_error_maps_to_the_ipc_exit_code() {
+        use crate::domain::errors::ObsctlError;
+
+        let error = ObsctlError::IpcTimeout { seconds: 30 };
+        assert_eq!(error.exit_code(), 6);
+
+        let code = public_error_code(&error);
+        assert_eq!(code, PublicErrorCode::IpcTimeout);
+        assert_eq!(code.as_str(), "IPC_TIMEOUT");
+        assert_eq!(code.exit_code(), 6);
     }
 }

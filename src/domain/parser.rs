@@ -525,6 +525,9 @@ fn tokenize(input: &str) -> Result<Vec<Token>> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use crate::domain::command::Command;
+    use crate::support::validation::MAX_TARGET_TOKEN_LENGTH;
 
     /// A command line that satisfies `spec`: the name followed by as many
     /// plausible arguments as its arity calls for. Derived from the table
@@ -635,9 +638,6 @@ mod tests {
             assert!(seen.insert(*name), "duplicate palette command: {name}");
         }
     }
-    use super::*;
-    use crate::domain::command::Command;
-    use crate::support::validation::MAX_TARGET_TOKEN_LENGTH;
 
     #[test]
     fn parse_volume_percent_validates_integer_bounds() {

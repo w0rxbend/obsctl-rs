@@ -566,20 +566,4 @@ mod tests {
 
         server_handle.abort();
     }
-
-    /// A timeout has to reach a script as a distinct, non-zero exit code, or
-    /// the caller cannot tell "the daemon is wedged" from "the command failed".
-    #[test]
-    fn the_timeout_error_maps_to_the_ipc_exit_code() {
-        use crate::domain::errors::ObsctlError;
-        use crate::ipc::protocol::{PublicErrorCode, public_error_code};
-
-        let error = ObsctlError::IpcTimeout { seconds: 30 };
-        assert_eq!(error.exit_code(), 6);
-
-        let code = public_error_code(&error);
-        assert_eq!(code, PublicErrorCode::IpcTimeout);
-        assert_eq!(code.as_str(), "IPC_TIMEOUT");
-        assert_eq!(code.exit_code(), 6);
-    }
 }

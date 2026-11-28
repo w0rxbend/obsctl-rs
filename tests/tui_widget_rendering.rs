@@ -466,7 +466,8 @@ fn status_pane_renders_without_a_snapshot() {
         out.contains(&block_top_row("IDLE")),
         "no snapshot reads as idle; got: {out}"
     );
-    assert!(out.contains("--:--") || out.contains("standing by"));
+    assert!(out.contains("standing by"), "the idle hint; got: {out}");
+    assert!(!out.contains("--:--"), "no timer while idle; got: {out}");
 }
 
 #[test]
@@ -561,7 +562,7 @@ fn connection_renders_obs_disconnected_with_error() {
     .unwrap();
     let out = buf_string(&t);
     assert!(
-        out.contains("connection refused") || out.contains("last error"),
+        out.contains("connection refused"),
         "should show last error; got: {out}"
     );
 }
@@ -934,14 +935,8 @@ fn scenes_renders_alias_and_shortcut() {
     })
     .unwrap();
     let out = buf_string(&t);
-    assert!(
-        out.contains("(m)") || out.contains("m"),
-        "should render alias"
-    );
-    assert!(
-        out.contains("[1]") || out.contains("1"),
-        "should render shortcut"
-    );
+    assert!(out.contains("(m)"), "should render alias; got:\n{out}");
+    assert!(out.contains("[1]"), "should render shortcut; got:\n{out}");
 }
 
 // ── audio widget ────────────────────────────────────────────────────────────
@@ -1350,8 +1345,8 @@ fn command_palette_renders_prompt_when_active() {
     .unwrap();
     let out = buf_string(&t);
     assert!(
-        out.contains(">") || out.contains("scene"),
-        "should show prompt or input; got: {out}"
+        out.contains("/scene main"),
+        "should show the typed input; got: {out}"
     );
 }
 
@@ -2359,7 +2354,7 @@ fn scene_profile_picker_asks_before_deleting_and_names_the_profile() {
         "the key that confirms is spelled out; got:\n{out}"
     );
     assert!(
-        out.contains("n/esc keep") || out.contains("n/Esc keep"),
+        out.contains("n/esc keep"),
         "and so is the way out; got:\n{out}"
     );
     assert!(

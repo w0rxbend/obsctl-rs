@@ -361,4 +361,18 @@ mod tests {
             "password_env=OBS_WEBSOCKET_PASSWORD auth mode disabled"
         );
     }
+
+    #[test]
+    fn redacts_json_like_secret_values_in_a_message() {
+        let redacted = redact_message(
+            r#"connect payload {"password":"hunter2","token":"abc.def","safe":"ok"}"#,
+        );
+
+        assert!(!redacted.contains("hunter2"));
+        assert!(!redacted.contains("abc.def"));
+        assert_eq!(
+            redacted,
+            r#"connect payload {"password":"[REDACTED]","token":"[REDACTED]","safe":"ok"}"#
+        );
+    }
 }

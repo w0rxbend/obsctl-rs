@@ -74,13 +74,28 @@ async fn state_subscriber_does_not_receive_log_events() {
     client.subscribe(&[TOPIC_STATE]).await.unwrap();
 
     hub.publish_log(LogEvent::new(LogLevel::Warn, "OBS unavailable"));
-
-    let received =
-        tokio::time::timeout(std::time::Duration::from_millis(50), client.next_event()).await;
-    assert!(
-        received.is_err(),
-        "state subscriber should not receive logs"
+    // A marker published after the log: had the log been routed here, it
+    // would arrive first.
+    let marker = serde_json::json!({ "marker": "after the log" });
+    hub.publish(
+        Topic::State,
+        ServerMessage::Event {
+            topic: Topic::State,
+            data: marker.clone(),
+        },
     );
+
+    let event = timeout(std::time::Duration::from_secs(2), client.next_event())
+        .await
+        .expect("timed out waiting for the state marker")
+        .unwrap();
+    match event {
+        ServerMessage::Event { topic, data } => {
+            assert_eq!(topic, Topic::State);
+            assert_eq!(data, marker, "state subscriber should not receive logs");
+        }
+        other => panic!("expected the state marker, got {other:?}"),
+    }
 }
 
 fn echo_handler(mut cmd_rx: mpsc::Receiver<CommandDispatch>) {
@@ -228,8 +243,8 @@ async fn raw_invalid_subscribe_returns_protocol_error_envelope() {
 
 #[tokio::test]
 async fn connection_refused_returns_error() {
-    let path = std::path::Path::new("/tmp/obsctl_nonexistent_test.sock");
-    let result = IpcClient::connect(path).await;
+    let dir = TempDir::new().unwrap();
+    let result = IpcClient::connect(&dir.path().join("absent.sock")).await;
     assert!(result.is_err());
 }
 

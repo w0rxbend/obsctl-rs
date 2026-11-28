@@ -69,11 +69,35 @@ async fn get_server_status_returns_fields() {
     let (ok, result, _) = extract_response(resp);
     assert!(ok);
     let data = result.unwrap();
-    assert!(data.get("pid").is_some());
-    assert!(data.get("uptime_seconds").is_some());
-    assert!(data["client_count"].as_u64().unwrap() >= 1);
+    let mut keys: Vec<&str> = data
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "client_count",
+            "last_error",
+            "obs_connected",
+            "pid",
+            "reconnecting",
+            "socket_path",
+            "uptime_seconds"
+        ]
+    );
+    assert_eq!(data["pid"], std::process::id());
+    assert!(data["uptime_seconds"].is_u64());
+    assert_eq!(data["socket_path"], daemon.socket_path.to_str().unwrap());
+    assert_eq!(
+        data["client_count"], 1,
+        "only this test's client is connected"
+    );
     assert_eq!(data["obs_connected"], false);
     assert_eq!(data["reconnecting"], false);
+    assert_eq!(data["last_error"], Value::Null);
 }
 
 #[tokio::test]

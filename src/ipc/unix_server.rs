@@ -599,9 +599,9 @@ mod tests {
         let socket_path = linked_parent.join("obsctl.sock");
         let hub = Arc::new(BroadcastHub::new());
         let err = IpcServer::bind(&socket_path, hub).err().unwrap();
-        assert!(
-            err.to_string().contains("unsafe socket path")
-                || err.to_string().contains("No such file or directory")
+        assert_eq!(
+            err.to_string(),
+            "unsafe socket path: socket path is symbolic link"
         );
     }
 
@@ -616,11 +616,10 @@ mod tests {
 
         let hub = Arc::new(BroadcastHub::new());
         let err = IpcServer::bind(&socket_path, hub).err().unwrap();
+        let message = err.to_string();
         assert!(
-            err.to_string().contains("unsafe socket path")
-                || err
-                    .to_string()
-                    .contains("unsafe socket path after directory preparation")
+            message.starts_with("unsafe socket path: path is not a private directory"),
+            "the first path check rejects the parent: {message}"
         );
     }
 

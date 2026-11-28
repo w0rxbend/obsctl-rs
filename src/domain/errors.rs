@@ -181,15 +181,15 @@ mod tests {
             (
                 ObsctlError::ConnectionFailed("closed".to_string()),
                 3,
-                "OBS connection failed",
+                "connection failed",
             ),
             (
                 ObsctlError::AuthenticationFailed,
                 3,
-                "OBS authentication failed",
+                "authentication failed",
             ),
             (ObsctlError::ObsUnavailable, 4, "OBS unavailable"),
-            (ObsctlError::RequestTimeout, 4, "request timeout"),
+            (ObsctlError::RequestTimeout, 4, "request timed out"),
             (
                 ObsctlError::ObsRequestFailed("request failed".to_string()),
                 4,
@@ -218,14 +218,18 @@ mod tests {
             (
                 ObsctlError::AliasAmbiguous("cam".to_string()),
                 1,
-                "ambiguous alias",
+                "ambiguous target",
             ),
             (
                 ObsctlError::CommandParseError("bad".to_string()),
                 5,
                 "command parse error",
             ),
-            (ObsctlError::ShutdownDisabled, 1, "shutdown disabled"),
+            (
+                ObsctlError::ShutdownDisabled,
+                1,
+                "remote shutdown is not enabled",
+            ),
             (
                 ObsctlError::DumpConfigFailed("write failed".to_string()),
                 1,
@@ -250,70 +254,11 @@ mod tests {
 
         for (error, expected_exit_code, description) in cases {
             assert_eq!(error.exit_code(), expected_exit_code, "{description}");
+            assert!(
+                error.to_string().starts_with(description),
+                "{error} should start with {description}"
+            );
         }
-    }
-
-    #[test]
-    fn config_errors_map_to_exit_2() {
-        assert_eq!(
-            ObsctlError::ConfigNotFound("/path".to_string()).exit_code(),
-            2
-        );
-        assert_eq!(ObsctlError::ConfigInvalid("bad".to_string()).exit_code(), 2);
-    }
-
-    #[test]
-    fn server_errors_map_to_exit_3() {
-        assert_eq!(
-            ObsctlError::ServerUnavailable {
-                socket_path: "/s".to_string(),
-                message: "refused".to_string()
-            }
-            .exit_code(),
-            3
-        );
-        assert_eq!(
-            ObsctlError::IpcConnectionFailed("x".to_string()).exit_code(),
-            3
-        );
-        assert_eq!(ObsctlError::AuthenticationFailed.exit_code(), 3);
-    }
-
-    #[test]
-    fn obs_errors_map_to_exit_4() {
-        assert_eq!(ObsctlError::ObsUnavailable.exit_code(), 4);
-        assert_eq!(ObsctlError::RequestTimeout.exit_code(), 4);
-        assert_eq!(ObsctlError::SceneNotFound("x".to_string()).exit_code(), 4);
-        assert_eq!(
-            ObsctlError::AudioInputNotFound("x".to_string()).exit_code(),
-            4
-        );
-        assert_eq!(ObsctlError::ProfileNotFound("x".to_string()).exit_code(), 4);
-        assert_eq!(
-            ObsctlError::SceneCollectionNotFound("x".to_string()).exit_code(),
-            4
-        );
-    }
-
-    #[test]
-    fn parse_error_maps_to_exit_5() {
-        assert_eq!(
-            ObsctlError::CommandParseError("bad".to_string()).exit_code(),
-            5
-        );
-    }
-
-    #[test]
-    fn ipc_protocol_error_maps_to_exit_6() {
-        assert_eq!(
-            ObsctlError::IpcProtocolError("bad frame".to_string()).exit_code(),
-            6
-        );
-    }
-
-    #[test]
-    fn shutdown_disabled_maps_to_generic_exit_1() {
-        assert_eq!(ObsctlError::ShutdownDisabled.exit_code(), 1);
     }
 
     #[test]

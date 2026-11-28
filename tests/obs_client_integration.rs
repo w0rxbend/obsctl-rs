@@ -297,14 +297,13 @@ fn obs_request_failure_returns_error() {
         let result = client
             .request(requests::set_current_program_scene("NonExistent").unwrap())
             .await;
-        assert!(result.is_err(), "expected error from OBS");
-        if let Err(e) = result {
-            let msg = e.to_string();
-            assert!(
-                msg.contains("scene not found") || msg.contains("OBS"),
-                "unexpected error: {msg}"
-            );
-        }
+        assert!(
+            matches!(
+                &result,
+                Err(ObsctlError::ObsRequestFailed(message)) if message.contains("scene not found")
+            ),
+            "OBS's comment reaches the caller: {result:?}"
+        );
         server.shutdown();
     });
 }
@@ -566,27 +565,6 @@ fn late_response_after_request_timeout_does_not_poison_next_request() {
 
         server.shutdown();
     });
-}
-
-#[test]
-fn connection_params_from_config_resolves_password_env() {
-    use obsctl_rs::config::model::ConnectionConfig;
-
-    // Safety: single-threaded test, no other threads reading this env var.
-    unsafe { std::env::set_var("TEST_OBS_PW_RESOLVE", "mypassword") };
-    let cfg = ConnectionConfig {
-        host: "127.0.0.1".to_string(),
-        port: 4455,
-        tls: false,
-        password: None,
-        password_env: "TEST_OBS_PW_RESOLVE".to_string(),
-        connect_timeout_ms: 3000,
-        request_timeout_ms: 2500,
-        reconnect: None,
-    };
-    let params = ObsConnectionParams::from_config(&cfg).unwrap();
-    assert_eq!(params.password.as_deref(), Some("mypassword"));
-    unsafe { std::env::remove_var("TEST_OBS_PW_RESOLVE") };
 }
 
 #[test]

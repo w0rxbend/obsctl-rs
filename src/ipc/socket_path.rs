@@ -320,7 +320,6 @@ mod tests {
         crate::support::fs::current_uid()
     }
 
-    use std::env;
     use std::path::{Path, PathBuf};
     use tempfile::TempDir;
 
@@ -332,24 +331,7 @@ mod tests {
     }
 
     fn with_xdg_runtime_dir_os<R>(value: Option<std::ffi::OsString>, f: impl FnOnce() -> R) -> R {
-        let _lock = crate::support::validation::test_env_lock()
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-
-        let previous = env::var_os("XDG_RUNTIME_DIR");
-        if let Some(value) = value {
-            unsafe { env::set_var("XDG_RUNTIME_DIR", value) };
-        } else {
-            unsafe { env::remove_var("XDG_RUNTIME_DIR") };
-        }
-
-        let result = f();
-
-        match previous {
-            Some(prev) => unsafe { env::set_var("XDG_RUNTIME_DIR", prev) },
-            None => unsafe { env::remove_var("XDG_RUNTIME_DIR") },
-        }
-        result
+        crate::support::validation::test_env::with_env_var_os("XDG_RUNTIME_DIR", value, f)
     }
 
     #[cfg(unix)]
@@ -465,18 +447,14 @@ mod tests {
     fn ensure_private_socket_parent_creates_private_directory() {
         use std::os::unix::fs::PermissionsExt;
 
-        let uid = current_uid();
-        let dir = PathBuf::from(format!("/tmp/obsctl-{uid}-parent-test"));
-        if dir.exists() {
-            std::fs::remove_dir_all(&dir).unwrap();
-        }
+        let base = private_tmp_dir();
+        let dir = base.path().join("parent");
         let socket_path = dir.join("obsctl.sock");
 
         super::ensure_private_socket_parent(&socket_path).unwrap();
         let metadata = std::fs::symlink_metadata(&dir).unwrap();
         assert!(metadata.is_dir());
         assert_eq!(metadata.permissions().mode() & 0o777, 0o700);
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[cfg(unix)]
@@ -484,10 +462,8 @@ mod tests {
     fn ensure_private_socket_parent_rejects_missing_unsafe_ancestor_symlink() {
         use std::os::unix::fs::symlink;
 
-        let uid = current_uid();
-        let base = PathBuf::from(format!("/tmp/obsctl-{uid}-unsafe-ancestor-test"));
-        let _ = std::fs::remove_dir_all(&base);
-        std::fs::create_dir(&base).unwrap();
+        let tmp = private_tmp_dir();
+        let base = tmp.path();
         let real_base = base.join("real");
         let linked_parent = base.join("linked-parent");
         std::fs::create_dir(&real_base).unwrap();
@@ -499,11 +475,17 @@ mod tests {
 
         let result = super::ensure_private_socket_parent(&socket_path);
         assert!(result.is_err());
+    }
 
-        if linked_parent.exists() {
-            std::fs::remove_file(&linked_parent).ok();
-        }
-        let _ = std::fs::remove_dir_all(base);
+    /// A fresh 0700 directory directly under `/tmp`, removed on drop.
+    #[cfg(unix)]
+    fn private_tmp_dir() -> TempDir {
+        let dir = tempfile::Builder::new()
+            .prefix("obsctl-")
+            .tempdir_in("/tmp")
+            .unwrap();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        dir
     }
 
     #[test]

@@ -151,11 +151,7 @@ fn status_without_server_exits_3() {
         .assert()
         .failure()
         .code(3)
-        .stderr(
-            contains("not running")
-                .or(contains("unavailable"))
-                .or(contains("failed")),
-        );
+        .stderr(contains("obsctl server is not running"));
 }
 
 #[test]
