@@ -5,7 +5,6 @@ mod support;
 
 use serde_json::Value;
 use tempfile::TempDir;
-use tokio::sync::mpsc;
 
 use obsctl_rs::{
     config::{loader, model::Config},
@@ -16,17 +15,15 @@ use obsctl_rs::{
         },
         unix_client::IpcClient,
     },
-    obs::{
-        connection::{ObsConnectionParams, connect},
-        state::{ObsSnapshot, SceneState},
-    },
+    obs::state::{ObsSnapshot, SceneState},
 };
 use support::daemon::{TestDaemon, TestDaemonHandle};
-use support::fake_obs_server::{PreparedResponse, spawn_fake_obs, spawn_silent_obs};
+use support::fake_obs_server::{FakeObsAuth, PreparedResponse, spawn_fake_obs, spawn_silent_obs};
 use support::ipc::{
     cmd, drain_logs_until_marker, expect_obs_event, extract_response, next_event_with_timeout,
     next_state_event_matching, publish_log_marker, send_ok, wait_for_obs_connected,
 };
+use support::obs::{config_for, connect_to};
 
 fn assert_logs_do_not_receive_obs_payloads(logs: &[Value], forbidden_types: &[&str]) {
     for data in logs {
@@ -114,7 +111,7 @@ async fn obs_command_timeout_returns_request_timeout_ipc_code_and_exit_4() {
     const TIMEOUT_MS: u64 = 75;
     let late_response_delay = Duration::from_millis(TIMEOUT_MS + 150);
 
-    let fake_obs = spawn_fake_obs(false, None).await;
+    let fake_obs = spawn_fake_obs(FakeObsAuth::None).await;
     fake_obs
         .set_response(
             "SetCurrentProgramScene",
@@ -122,16 +119,9 @@ async fn obs_command_timeout_returns_request_timeout_ipc_code_and_exit_4() {
         )
         .await;
 
-    let mut cfg = Config::default();
-    cfg.connection.host = "127.0.0.1".to_string();
-    cfg.connection.port = fake_obs.addr.port();
-    cfg.connection.password_env = String::new();
+    let mut cfg = config_for(fake_obs.addr);
     cfg.connection.request_timeout_ms = TIMEOUT_MS;
-    let params = ObsConnectionParams::from_config(&cfg.connection).unwrap();
-    let (event_tx, _event_rx) = mpsc::channel(8);
-    let session = connect(&params, event_tx).await.unwrap();
-    let obs_client = session.client;
-    let _disconnect = session.disconnect;
+    let obs_client = connect_to(&cfg).await.client;
 
     let snapshot = ObsSnapshot {
         connected: true,
@@ -201,12 +191,9 @@ async fn obs_command_timeout_returns_request_timeout_ipc_code_and_exit_4() {
 /// the event is emitted into it.
 #[tokio::test]
 async fn a_scene_change_during_a_refresh_is_not_left_reverted() {
-    let fake_obs = spawn_fake_obs(false, None).await;
+    let fake_obs = spawn_fake_obs(FakeObsAuth::None).await;
 
-    let mut cfg = Config::default();
-    cfg.connection.host = "127.0.0.1".to_string();
-    cfg.connection.port = fake_obs.addr.port();
-    cfg.connection.password_env = String::new();
+    let mut cfg = config_for(fake_obs.addr);
     cfg.connection.request_timeout_ms = 4000;
 
     let dir = TempDir::new().unwrap();
@@ -295,12 +282,9 @@ async fn a_scene_change_during_a_refresh_is_not_left_reverted() {
 
 #[tokio::test]
 async fn obs_supervisor_publishes_obs_events_only_to_events_subscribers() {
-    let fake_obs = spawn_fake_obs(false, None).await;
+    let fake_obs = spawn_fake_obs(FakeObsAuth::None).await;
 
-    let mut cfg = Config::default();
-    cfg.connection.host = "127.0.0.1".to_string();
-    cfg.connection.port = fake_obs.addr.port();
-    cfg.connection.password_env = String::new();
+    let mut cfg = config_for(fake_obs.addr);
     cfg.connection.request_timeout_ms = 500;
 
     let dir = TempDir::new().unwrap();
@@ -1517,17 +1501,10 @@ async fn a_scene_profile_survives_dump_config() {
     )
     .unwrap();
 
-    let fake_obs = spawn_fake_obs(false, None).await;
-    let mut cfg = Config::default();
-    cfg.connection.host = "127.0.0.1".to_string();
-    cfg.connection.port = fake_obs.addr.port();
-    cfg.connection.password_env = String::new();
+    let fake_obs = spawn_fake_obs(FakeObsAuth::None).await;
+    let mut cfg = config_for(fake_obs.addr);
     cfg.connection.request_timeout_ms = 500;
-    let params = ObsConnectionParams::from_config(&cfg.connection).unwrap();
-    let (event_tx, _event_rx) = mpsc::channel(8);
-    let session = connect(&params, event_tx).await.unwrap();
-    let obs_client = session.client;
-    let _disconnect = session.disconnect;
+    let obs_client = connect_to(&cfg).await.client;
 
     let daemon = TestDaemon::new(&dir)
         .config(cfg)
@@ -1653,7 +1630,7 @@ impl SceneProfileWorld {
 /// scene list is in place before anything connects), then the config file,
 /// then the daemon and its supervisor.
 async fn start_end_to_end_world(dir: &TempDir) -> SceneProfileWorld {
-    let fake_obs = spawn_fake_obs(false, None).await;
+    let fake_obs = spawn_fake_obs(FakeObsAuth::None).await;
     fake_obs
         .set_response(
             "GetSceneList",
@@ -1981,18 +1958,11 @@ async fn start_obs_connected_server(
     TestDaemonHandle,
     support::fake_obs_server::FakeObsHandle,
 ) {
-    let fake_obs = spawn_fake_obs(false, None).await;
+    let fake_obs = spawn_fake_obs(FakeObsAuth::None).await;
 
-    let mut cfg = Config::default();
-    cfg.connection.host = "127.0.0.1".to_string();
-    cfg.connection.port = fake_obs.addr.port();
-    cfg.connection.password_env = String::new();
+    let mut cfg = config_for(fake_obs.addr);
     cfg.connection.request_timeout_ms = 500;
-    let params = ObsConnectionParams::from_config(&cfg.connection).unwrap();
-    let (event_tx, _event_rx) = mpsc::channel(8);
-    let session = connect(&params, event_tx).await.unwrap();
-    let obs_client = session.client;
-    let _disconnect = session.disconnect;
+    let obs_client = connect_to(&cfg).await.client;
 
     let snapshot = ObsSnapshot {
         connected: true,
@@ -2105,10 +2075,7 @@ async fn shutdown_ends_the_supervisor_while_a_connection_attempt_is_stalled() {
     // supervisor gets past the connect step and sits in the handshake.
     let mut fake_obs = spawn_silent_obs().await;
 
-    let mut cfg = Config::default();
-    cfg.connection.host = "127.0.0.1".to_string();
-    cfg.connection.port = fake_obs.addr.port();
-    cfg.connection.password_env = String::new();
+    let mut cfg = config_for(fake_obs.addr);
     // Far longer than the test is willing to wait, so the handshake timeout
     // cannot be what ends the attempt — only the shutdown signal can.
     cfg.connection.connect_timeout_ms = 600_000;
@@ -2139,17 +2106,13 @@ async fn shutdown_ends_the_supervisor_while_a_connection_attempt_is_stalled() {
 /// A daemon whose OBS can be made to hold one command open for as long as a
 /// test likes.
 ///
-/// Everything the daemon needs kept alive is parked here, so a test only has to
-/// hold on to this one value: the OBS event channel (whose receiver going away
-/// would end the OBS client's read task), the disconnect signal, and the
-/// running daemon.
+/// Everything the test needs is parked here: the running daemon, the fake OBS
+/// and the gate that holds its reply.
 struct HoldableObsDaemon {
     running: TestDaemonHandle,
     fake_obs: support::fake_obs_server::FakeObsHandle,
     /// Releases the held `SetCurrentProgramScene`.
     gate: support::fake_obs_server::ResponseGate,
-    _obs_events: mpsc::Receiver<obsctl_rs::obs::client::ObsEvent>,
-    _obs_disconnected: tokio::sync::oneshot::Receiver<()>,
 }
 
 impl HoldableObsDaemon {
@@ -2157,24 +2120,17 @@ impl HoldableObsDaemon {
     /// — and therefore the `set_scene` command — until [`Self::gate`] is
     /// released.
     async fn start(dir: &TempDir) -> Self {
-        let fake_obs = spawn_fake_obs(false, None).await;
+        let fake_obs = spawn_fake_obs(FakeObsAuth::None).await;
         let (held, gate) = PreparedResponse::success(Value::Null).gated();
         fake_obs.set_response("SetCurrentProgramScene", held).await;
 
-        let mut cfg = Config::default();
-        cfg.connection.host = "127.0.0.1".to_string();
-        cfg.connection.port = fake_obs.addr.port();
-        cfg.connection.password_env = String::new();
+        let mut cfg = config_for(fake_obs.addr);
         // Comfortably longer than these tests take. The held command has to
         // stay held until the test says otherwise, rather than until the OBS
         // client gives up waiting on the reply.
         cfg.connection.request_timeout_ms = 30_000;
 
-        let params = ObsConnectionParams::from_config(&cfg.connection).unwrap();
-        let (event_tx, obs_events) = mpsc::channel(8);
-        let session = connect(&params, event_tx).await.unwrap();
-        let obs_client = session.client;
-        let obs_disconnected = session.disconnect;
+        let obs_client = connect_to(&cfg).await.client;
 
         let snapshot = ObsSnapshot {
             connected: true,
@@ -2197,8 +2153,6 @@ impl HoldableObsDaemon {
             running,
             fake_obs,
             gate,
-            _obs_events: obs_events,
-            _obs_disconnected: obs_disconnected,
         }
     }
 
@@ -2213,26 +2167,9 @@ impl HoldableObsDaemon {
     /// rather than timed: once the fake OBS reports the request, the command is
     /// known to be inside the daemon and stuck there until the gate opens.
     async fn wait_until_command_is_held(&mut self) {
-        let deadline = Duration::from_secs(5);
-        let request = tokio::time::timeout(deadline, async {
-            loop {
-                let (request_type, _) = self
-                    .fake_obs
-                    .requests
-                    .recv()
-                    .await
-                    .expect("the fake OBS stopped reporting requests");
-                if request_type == "SetCurrentProgramScene" {
-                    return request_type;
-                }
-            }
-        })
-        .await;
-
-        assert!(
-            request.is_ok(),
-            "the slow command never reached OBS, so it was never actually in flight"
-        );
+        self.fake_obs
+            .wait_for_request("SetCurrentProgramScene", Duration::from_secs(5))
+            .await;
     }
 }
 

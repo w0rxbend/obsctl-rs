@@ -2,9 +2,11 @@
 //! Each target compiles the whole tree, so helpers one target does not use
 //! must not fail `clippy -D warnings` there.
 
-#[allow(dead_code)]
+#[allow(dead_code, unused_imports)]
 pub mod daemon;
-#[allow(dead_code)]
+#[allow(dead_code, unused_imports)]
 pub mod fake_obs_server;
-#[allow(dead_code)]
+#[allow(dead_code, unused_imports)]
 pub mod ipc;
+#[allow(dead_code, unused_imports)]
+pub mod obs;

@@ -3,10 +3,7 @@
 // Uses FakeObsServer to exercise the obs::client handshake, request/response
 // correlation, event dispatch, and error paths without requiring a real OBS.
 
-mod support {
-    #[allow(dead_code)]
-    pub mod fake_obs_server;
-}
+mod support;
 
 use std::time::Duration;
 
@@ -16,7 +13,7 @@ use obsctl_rs::domain::errors::ObsctlError;
 use obsctl_rs::obs::client::{ObsEvent, handshake};
 use obsctl_rs::obs::connection::{ObsConnectionParams, connect};
 use obsctl_rs::obs::requests;
-use support::fake_obs_server::{PreparedResponse, spawn_fake_obs, spawn_silent_obs};
+use support::fake_obs_server::{FakeObsAuth, PreparedResponse, spawn_fake_obs, spawn_silent_obs};
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -72,7 +69,7 @@ async fn connect_to_fake_with_timeout(
 #[test]
 fn unauthenticated_handshake_succeeds() {
     rt().block_on(async {
-        let server = spawn_fake_obs(false, None).await;
+        let server = spawn_fake_obs(FakeObsAuth::None).await;
         let (_client, studio_ver, ws_ver, _ev) = connect_to_fake(server.addr, None).await;
         assert!(!studio_ver.is_empty());
         assert!(!ws_ver.is_empty());
@@ -83,7 +80,7 @@ fn unauthenticated_handshake_succeeds() {
 #[test]
 fn authenticated_handshake_succeeds_with_correct_password() {
     rt().block_on(async {
-        let server = spawn_fake_obs(true, Some("supersecretpassword")).await;
+        let server = spawn_fake_obs(FakeObsAuth::password("supersecretpassword")).await;
         let (_client, studio_ver, ws_ver, _ev) =
             connect_to_fake(server.addr, Some("supersecretpassword")).await;
         assert_eq!(studio_ver, "30.0.0");
@@ -95,7 +92,7 @@ fn authenticated_handshake_succeeds_with_correct_password() {
 #[test]
 fn authenticated_handshake_fails_with_wrong_password() {
     rt().block_on(async {
-        let server = spawn_fake_obs(true, Some("correct")).await;
+        let server = spawn_fake_obs(FakeObsAuth::password("correct")).await;
 
         let url = format!("ws://{}", server.addr);
         let ws_stream = tokio_tungstenite::connect_async(&url)
@@ -113,7 +110,7 @@ fn authenticated_handshake_fails_with_wrong_password() {
 #[test]
 fn get_scene_list_request_returns_scenes() {
     rt().block_on(async {
-        let server = spawn_fake_obs(false, None).await;
+        let server = spawn_fake_obs(FakeObsAuth::None).await;
         let (client, _, _, _) = connect_to_fake(server.addr, None).await;
 
         let result = client.request(requests::get_scene_list()).await;
@@ -130,7 +127,7 @@ fn get_scene_list_request_returns_scenes() {
 #[test]
 fn get_current_program_scene_returns_scene_name() {
     rt().block_on(async {
-        let server = spawn_fake_obs(false, None).await;
+        let server = spawn_fake_obs(FakeObsAuth::None).await;
         let (client, _, _, _) = connect_to_fake(server.addr, None).await;
 
         let result = client
@@ -149,7 +146,7 @@ fn get_current_program_scene_returns_scene_name() {
 #[test]
 fn get_stats_request_returns_performance_fields() {
     rt().block_on(async {
-        let server = spawn_fake_obs(false, None).await;
+        let server = spawn_fake_obs(FakeObsAuth::None).await;
         let (client, _, _, _) = connect_to_fake(server.addr, None).await;
 
         let result = client
@@ -165,7 +162,7 @@ fn get_stats_request_returns_performance_fields() {
 #[test]
 fn get_profile_list_request_returns_profiles_and_current() {
     rt().block_on(async {
-        let server = spawn_fake_obs(false, None).await;
+        let server = spawn_fake_obs(FakeObsAuth::None).await;
         let (client, _, _, _) = connect_to_fake(server.addr, None).await;
 
         let result = client
@@ -188,7 +185,7 @@ fn get_profile_list_request_returns_profiles_and_current() {
 #[test]
 fn set_current_profile_request_is_dispatched() {
     rt().block_on(async {
-        let server = spawn_fake_obs(false, None).await;
+        let server = spawn_fake_obs(FakeObsAuth::None).await;
         let (client, _, _, _) = connect_to_fake(server.addr, None).await;
 
         let result = client
@@ -202,7 +199,7 @@ fn set_current_profile_request_is_dispatched() {
 #[test]
 fn get_scene_collection_list_request_returns_collections_and_current() {
     rt().block_on(async {
-        let server = spawn_fake_obs(false, None).await;
+        let server = spawn_fake_obs(FakeObsAuth::None).await;
         let (client, _, _, _) = connect_to_fake(server.addr, None).await;
 
         let result = client
@@ -227,7 +224,7 @@ fn get_scene_collection_list_request_returns_collections_and_current() {
 #[test]
 fn set_current_scene_collection_request_is_dispatched() {
     rt().block_on(async {
-        let server = spawn_fake_obs(false, None).await;
+        let server = spawn_fake_obs(FakeObsAuth::None).await;
         let (client, _, _, _) = connect_to_fake(server.addr, None).await;
 
         let result = client
@@ -244,7 +241,7 @@ fn set_current_scene_collection_request_is_dispatched() {
 #[test]
 fn set_current_program_scene_request_is_dispatched() {
     rt().block_on(async {
-        let mut server = spawn_fake_obs(false, None).await;
+        let mut server = spawn_fake_obs(FakeObsAuth::None).await;
         let (client, _, _, _) = connect_to_fake(server.addr, None).await;
 
         client
@@ -252,25 +249,43 @@ fn set_current_program_scene_request_is_dispatched() {
             .await
             .expect("set scene");
 
-        // The request capture channel includes GetVersion from handshake; drain until we see it.
-        let mut found = false;
-        while let Ok(Some((req_type, _))) =
-            tokio::time::timeout(Duration::from_millis(200), server.requests.recv()).await
-        {
-            if req_type == "SetCurrentProgramScene" {
-                found = true;
-                break;
-            }
-        }
-        assert!(found, "SetCurrentProgramScene not dispatched");
+        let data = server
+            .wait_for_request("SetCurrentProgramScene", Duration::from_secs(2))
+            .await;
+        assert_eq!(data["sceneName"], "BRB");
         server.shutdown();
     });
+}
+
+/// OBS fails a request type it does not know; so does the fake, so no test
+/// can pass by sending a request the real OBS would reject.
+#[tokio::test]
+async fn unknown_request_type_fails_like_obs() {
+    let server = spawn_fake_obs(FakeObsAuth::None).await;
+    let (client, _, _, _) = connect_to_fake(server.addr, None).await;
+
+    let result = client
+        .request(obsctl_rs::obs::protocol::RequestData {
+            request_type: "GetNoSuchThing".to_string(),
+            request_id: "unknown-1".to_string(),
+            request_data: None,
+        })
+        .await;
+
+    let error = result
+        .expect_err("an unknown request type must fail")
+        .to_string();
+    assert!(
+        error.contains("GetNoSuchThing"),
+        "the failure names the request type: {error}"
+    );
+    server.shutdown();
 }
 
 #[test]
 fn obs_request_failure_returns_error() {
     rt().block_on(async {
-        let server = spawn_fake_obs(false, None).await;
+        let server = spawn_fake_obs(FakeObsAuth::None).await;
         server
             .set_response(
                 "SetCurrentProgramScene",
@@ -297,7 +312,7 @@ fn obs_request_failure_returns_error() {
 #[test]
 fn event_is_delivered_to_event_channel() {
     rt().block_on(async {
-        let server = spawn_fake_obs(false, None).await;
+        let server = spawn_fake_obs(FakeObsAuth::None).await;
         server
             .push_event(
                 "CurrentProgramSceneChanged",
@@ -326,7 +341,7 @@ fn event_is_delivered_to_event_channel() {
 #[test]
 fn get_input_list_returns_inputs() {
     rt().block_on(async {
-        let server = spawn_fake_obs(false, None).await;
+        let server = spawn_fake_obs(FakeObsAuth::None).await;
         let (client, _, _, _) = connect_to_fake(server.addr, None).await;
 
         let data = client
@@ -345,7 +360,7 @@ fn get_input_list_returns_inputs() {
 #[test]
 fn get_input_mute_returns_mute_state() {
     rt().block_on(async {
-        let server = spawn_fake_obs(false, None).await;
+        let server = spawn_fake_obs(FakeObsAuth::None).await;
         let (client, _, _, _) = connect_to_fake(server.addr, None).await;
 
         let data = client
@@ -360,7 +375,7 @@ fn get_input_mute_returns_mute_state() {
 #[test]
 fn multiple_requests_are_correlated_correctly() {
     rt().block_on(async {
-        let server = spawn_fake_obs(false, None).await;
+        let server = spawn_fake_obs(FakeObsAuth::None).await;
         let (client, _, _, _) = connect_to_fake(server.addr, None).await;
 
         // Fire multiple requests concurrently
@@ -382,7 +397,7 @@ fn multiple_requests_are_correlated_correctly() {
 #[test]
 fn requests_fail_when_server_drops_connection() {
     rt().block_on(async {
-        let server = spawn_fake_obs(false, None).await;
+        let server = spawn_fake_obs(FakeObsAuth::None).await;
         let (client, _, _, _) = connect_to_fake(server.addr, None).await;
 
         // Force-close all active connections while keeping the listener alive.
@@ -410,7 +425,7 @@ fn requests_fail_when_server_drops_connection() {
 #[test]
 fn auth_string_not_exposed_in_error_messages() {
     rt().block_on(async {
-        let server = spawn_fake_obs(true, Some("correct_pw")).await;
+        let server = spawn_fake_obs(FakeObsAuth::password("correct_pw")).await;
 
         let url = format!("ws://{}", server.addr);
         let ws_stream = tokio_tungstenite::connect_async(&url)
@@ -438,7 +453,7 @@ fn auth_string_not_exposed_in_error_messages() {
 #[test]
 fn new_connection_succeeds_after_previous_drops() {
     rt().block_on(async {
-        let server = spawn_fake_obs(false, None).await;
+        let server = spawn_fake_obs(FakeObsAuth::None).await;
 
         // First connection
         let (client1, _, _, _) = connect_to_fake(server.addr, None).await;
@@ -477,7 +492,7 @@ fn request_timeout_fires_when_server_does_not_reply() {
         // Use a very short timeout so the test completes quickly.
         const TIMEOUT_MS: u64 = 100;
 
-        let server = spawn_fake_obs(false, None).await;
+        let server = spawn_fake_obs(FakeObsAuth::None).await;
         // Tell the server to silently discard GetSceneList without replying.
         server
             .set_response("GetSceneList", PreparedResponse::no_reply())
@@ -516,7 +531,7 @@ fn late_response_after_request_timeout_does_not_poison_next_request() {
         const TIMEOUT_MS: u64 = 75;
         let late_response_delay = Duration::from_millis(TIMEOUT_MS + 150);
 
-        let server = spawn_fake_obs(false, None).await;
+        let server = spawn_fake_obs(FakeObsAuth::None).await;
         server
             .set_response(
                 "SetCurrentProgramScene",
