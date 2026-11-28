@@ -231,7 +231,9 @@ pub const MONO_ID: &str = "mono";
 /// default rather than crash the TUI.
 pub fn parse_hex(s: &str) -> Option<Color> {
     let s = s.strip_prefix('#').unwrap_or(s);
-    if s.len() != 6 {
+    // Checked before slicing: byte offsets 2 and 4 are only char boundaries
+    // when every byte is ASCII.
+    if s.len() != 6 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     let r = u8::from_str_radix(&s[0..2], 16).ok()?;
@@ -481,6 +483,15 @@ mod tests {
     fn parse_hex_accepts_with_and_without_hash() {
         assert_eq!(parse_hex("#ff0080"), Some(Color::Rgb(0xff, 0x00, 0x80)));
         assert_eq!(parse_hex("ff0080"), Some(Color::Rgb(0xff, 0x00, 0x80)));
+    }
+
+    /// Six bytes that are not six ASCII hex digits used to reach the slicing
+    /// below and panic on a char boundary; `ui.custom_theme` is user input.
+    #[test]
+    fn parse_hex_rejects_non_ascii_input_without_panicking() {
+        for input in ["aébcd", "#ééé", "🎨🎨", "#ab🎨", "ffff\u{a0}"] {
+            assert_eq!(parse_hex(input), None, "{input:?}");
+        }
     }
 
     #[test]
