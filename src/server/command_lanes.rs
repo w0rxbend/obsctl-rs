@@ -4,7 +4,7 @@ use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 use tracing::warn;
 
-use crate::ipc::session::{CommandDispatch, CommandLanes};
+use crate::ipc::dispatch::{CommandDispatch, CommandLanes};
 use crate::server::command_executor::CommandExecutor;
 
 /// How many commands one connection may have waiting behind the command of
@@ -115,9 +115,9 @@ mod tests {
     use tokio::sync::{Mutex as AsyncMutex, oneshot};
 
     use crate::config::model::Config;
+    use crate::ipc::broadcast::BroadcastHub;
     use crate::ipc::client_registry::ClientRegistry;
     use crate::ipc::protocol::{CommandPayload, ServerMessage};
-    use crate::ipc::session::BroadcastHub;
     use crate::server::command_executor::CommandExecutorConfig;
     use crate::server::state_store::StateStore;
 

@@ -584,8 +584,7 @@ mod tests {
     #[tokio::test]
     async fn a_new_session_stops_the_previous_forwarder() {
         use crate::ipc::{
-            session::{BroadcastHub, CommandDispatch},
-            unix_server::IpcServer,
+            broadcast::BroadcastHub, dispatch::CommandDispatch, unix_server::IpcServer,
         };
 
         let dir = tempfile::tempdir().unwrap();

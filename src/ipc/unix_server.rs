@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::{path::Path, sync::Arc};
 
 use tokio::task::JoinSet;
@@ -10,13 +11,14 @@ use tracing::{debug, error, warn};
 
 use crate::ipc::client_registry::ClientRegistry;
 use crate::ipc::{
+    broadcast::BroadcastHub,
     codec::{FrameEncodeError, FrameError, FrameReader, decode, encode_framed},
+    dispatch::{CommandDispatch, CommandLanes},
     protocol::{
         ClientMessage, CommandPayload, ErrorPayload, MAX_IPC_LINE_BYTES, PublicErrorCode,
         ServerCommand, ServerMessage, Topic, normalize_subscribe_topics, validate_command_name,
         validate_ipc_request_id,
     },
-    session::{BroadcastHub, CommandDispatch, CommandLanes, SessionSubscriptions},
     socket_path::ensure_socket_file,
 };
 use crate::support::fs;
@@ -195,6 +197,20 @@ impl AcceptBackoff {
 
     fn reset(&mut self) {
         self.failures = 0;
+    }
+}
+
+/// Tracks which topics a single IPC client has subscribed to.
+#[derive(Default)]
+struct SessionSubscriptions(HashSet<Topic>);
+
+impl SessionSubscriptions {
+    fn contains(&self, topic: Topic) -> bool {
+        self.0.contains(&topic)
+    }
+
+    fn insert(&mut self, topic: Topic) {
+        self.0.insert(topic);
     }
 }
 

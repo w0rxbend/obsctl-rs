@@ -10,8 +10,9 @@ use serde_json::Value;
 use tokio::sync::{mpsc, watch};
 
 use obsctl_rs::ipc::{
+    broadcast::BroadcastHub,
+    dispatch::CommandDispatch,
     protocol::{CommandPayload, ErrorPayload, ServerMessage},
-    session::{BroadcastHub, CommandDispatch},
     unix_server::IpcServer,
 };
 

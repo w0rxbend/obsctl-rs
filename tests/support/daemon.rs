@@ -11,7 +11,7 @@ use tokio::task::JoinHandle;
 
 use obsctl_rs::{
     config::{loader, model::Config},
-    ipc::{session::BroadcastHub, unix_client::IpcClient, unix_server::IpcServer},
+    ipc::{broadcast::BroadcastHub, unix_client::IpcClient, unix_server::IpcServer},
     obs::{client::ObsClient, state::ObsSnapshot},
     server::{
         command_lanes::ExecutorLanes,

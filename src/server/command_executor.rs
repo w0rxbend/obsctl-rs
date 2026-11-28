@@ -26,12 +26,13 @@ use crate::domain::{
 };
 use crate::ipc::client_registry::ClientRegistry;
 use crate::ipc::{
+    broadcast::BroadcastHub,
+    dispatch::CommandDispatch,
     protocol::{
         CommandPayload, DeleteSceneProfileResult, DumpConfigResult, ErrorPayload, RENAME_FROM,
         SaveSceneProfileResult, SceneProfileEntry, SceneProfileListing, ServerCommand,
         ServerMessage, SetSceneProfileResult, public_error_code,
     },
-    session::{BroadcastHub, CommandDispatch},
 };
 use crate::obs::{
     client::ObsClient,

@@ -3,8 +3,8 @@ use std::sync::Arc;
 use tracing::{info, warn};
 
 use crate::ipc::{
+    broadcast::BroadcastHub,
     protocol::{LogEvent, LogLevel},
-    session::BroadcastHub,
 };
 
 /// Say something once and have it reach both places a daemon message has to

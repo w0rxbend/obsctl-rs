@@ -8,7 +8,7 @@ use tracing::{info, warn};
 use crate::config::model::{Config, ReconnectConfig};
 use crate::domain::errors::ObsctlError;
 use crate::domain::result::Result;
-use crate::ipc::{protocol::LogLevel, session::BroadcastHub};
+use crate::ipc::{broadcast::BroadcastHub, protocol::LogLevel};
 use crate::obs::{
     client::{ObsClient, ObsEvent, ObsSession},
     connection::{ObsConnectionParams, connect},

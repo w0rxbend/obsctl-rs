@@ -6,7 +6,7 @@ use tracing::{debug, warn};
 use crate::config::model::Config;
 use crate::domain::errors::ObsctlError;
 use crate::domain::result::Result;
-use crate::ipc::session::BroadcastHub;
+use crate::ipc::broadcast::BroadcastHub;
 use crate::obs::{
     client::{ObsClient, ObsEvent},
     requests,

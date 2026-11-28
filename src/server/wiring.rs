@@ -10,8 +10,8 @@ use std::sync::atomic::AtomicBool;
 use tokio::sync::{Mutex, mpsc, watch};
 
 use crate::config::model::Config;
+use crate::ipc::broadcast::BroadcastHub;
 use crate::ipc::client_registry::ClientRegistry;
-use crate::ipc::session::BroadcastHub;
 use crate::obs::{client::ObsClient, state::ObsSnapshot};
 use crate::runtime::shutdown;
 use crate::server::{

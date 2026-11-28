@@ -6,8 +6,8 @@ use std::time::Duration;
 use serde_json::Value;
 
 use obsctl_rs::ipc::{
+    broadcast::BroadcastHub,
     protocol::{CommandPayload, LogEvent, LogLevel, ServerMessage, Topic},
-    session::BroadcastHub,
     unix_client::IpcClient,
 };
 

@@ -9,8 +9,8 @@ use crate::config::model::{AudioInputConfig, Config, SceneConfig};
 use crate::domain::aliases::AliasEntry;
 use crate::domain::scene_profiles::SceneVisibility;
 use crate::ipc::{
+    broadcast::BroadcastHub,
     protocol::{ServerMessage, Topic},
-    session::BroadcastHub,
 };
 use crate::obs::client::ObsEvent;
 use crate::obs::state::{AudioState, ObsSnapshot, ObsStats, SceneProfileState, SceneState};
@@ -696,7 +696,7 @@ fn alias_entries<'a>(
 mod tests {
     use super::*;
     use crate::config::model::{AudioConfig, SceneProfileConfig};
-    use crate::ipc::session::BroadcastHub;
+    use crate::ipc::broadcast::BroadcastHub;
 
     fn make_store() -> StateStore {
         let hub = Arc::new(BroadcastHub::new());
