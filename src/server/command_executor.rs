@@ -1114,4 +1114,48 @@ mod tests {
             Some("FromMemory")
         );
     }
+
+    // --- the daemon's hidden count, pinned beside the TUI's (T-012) ---
+    //
+    // The daemon counts *scenes* a profile hides; the TUI picker counts
+    // *entries* that match a scene (`tui::model::scenes_matching`). The two
+    // disagree when one scene is listed under two spellings.
+
+    use super::scenes_hidden_by;
+    use crate::obs::state::{ObsSnapshot, SceneState};
+
+    fn snapshot_with_scenes(names: &[&str]) -> ObsSnapshot {
+        ObsSnapshot {
+            scenes: names
+                .iter()
+                .map(|name| SceneState {
+                    name: name.to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..ObsSnapshot::default()
+        }
+    }
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|name| name.to_string()).collect()
+    }
+
+    #[test]
+    fn daemon_counts_a_scene_listed_under_two_spellings_once() {
+        let snapshot = snapshot_with_scenes(&["Main", "Live"]);
+        assert_eq!(scenes_hidden_by(&snapshot, &names(&["Main", "main"])), 1);
+    }
+
+    #[test]
+    fn daemon_matches_a_case_variant_spelling() {
+        let snapshot = snapshot_with_scenes(&["Main", "Live"]);
+        assert_eq!(scenes_hidden_by(&snapshot, &names(&["MAIN"])), 1);
+    }
+
+    #[test]
+    fn daemon_falls_back_to_the_list_length_without_a_scene_list() {
+        let snapshot = snapshot_with_scenes(&[]);
+        assert_eq!(scenes_hidden_by(&snapshot, &names(&["Main", "main"])), 2);
+    }
 }

@@ -3165,4 +3165,41 @@ mod tests {
 
         assert_eq!(model.scene_profile_names(), ["zeta", "alpha"]);
     }
+
+    // --- the picker's hidden count, pinned beside the daemon's (T-012) ---
+    //
+    // The picker counts *entries* that match a scene; the daemon counts
+    // *scenes* (`server::command_executor::scenes_hidden_by`).
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|name| name.to_string()).collect()
+    }
+
+    #[test]
+    fn picker_counts_duplicate_spellings_twice_currently() {
+        let model = model_with_scenes(vec![make_scene("Main", false), make_scene("Live", false)]);
+        assert_eq!(model.scenes_matching(&names(&["Main", "main"])), 2);
+    }
+
+    #[test]
+    fn picker_matches_a_case_variant_spelling() {
+        let model = model_with_scenes(vec![make_scene("Main", false), make_scene("Live", false)]);
+        assert_eq!(model.scenes_matching(&names(&["MAIN"])), 1);
+    }
+
+    #[test]
+    fn picker_falls_back_to_the_list_length_without_a_scene_list() {
+        let model = TuiModel::default();
+        assert_eq!(model.scenes_matching(&names(&["Main", "main"])), 2);
+    }
+
+    #[test]
+    fn editor_reports_no_stale_entry_for_a_duplicate_spelling() {
+        let mut model = model_with_scenes(vec![make_scene("Main", false)]);
+        model.open_scene_profiles();
+        let editor = model.scene_profile.as_mut().unwrap();
+        editor.hidden = names(&["Main", "main"]).into_iter().collect();
+
+        assert!(model.scene_profile_stale_hidden().is_empty());
+    }
 }
