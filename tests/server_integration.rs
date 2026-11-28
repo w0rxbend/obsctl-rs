@@ -1,15 +1,11 @@
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, atomic::AtomicBool};
 use std::time::Duration;
 
-mod support {
-    #[allow(dead_code)]
-    pub mod fake_obs_server;
-}
+mod support;
 
 use serde_json::Value;
 use tempfile::TempDir;
-use tokio::sync::{Mutex, mpsc, watch};
+use tokio::sync::mpsc;
 
 use obsctl_rs::{
     config::{loader, model::Config},
@@ -18,327 +14,19 @@ use obsctl_rs::{
             ClientMessage, CommandPayload, LogEvent, LogLevel, ServerMessage, TOPIC_EVENTS,
             TOPIC_LOGS, TOPIC_STATE, Topic, exit_code_for_public_error_code,
         },
-        session::BroadcastHub,
         unix_client::IpcClient,
-        unix_server::IpcServer,
     },
     obs::{
-        client::ObsClient,
         connection::{ObsConnectionParams, connect},
         state::{ObsSnapshot, SceneState},
     },
-    server::{
-        client_registry::ClientRegistry,
-        command_executor::{CommandExecutor, CommandExecutorConfig},
-        command_lanes::ExecutorLanes,
-        obs_supervisor::{ObsSupervisor, ObsSupervisorConfig},
-        state_store::StateStore,
-    },
 };
+use support::daemon::{TestDaemon, TestDaemonHandle};
 use support::fake_obs_server::{PreparedResponse, spawn_fake_obs, spawn_silent_obs};
-
-async fn start_test_server_with_config(
-    dir: &TempDir,
-    config_path: &std::path::Path,
-) -> (IpcClient, StateStore, watch::Sender<bool>) {
-    let socket_path = dir.path().join("server_cfg.sock");
-
-    let hub = Arc::new(BroadcastHub::new());
-    let state = StateStore::new(Arc::clone(&hub));
-    let obs_handle: Arc<Mutex<Option<ObsClient>>> = Arc::new(Mutex::new(None));
-    let reconnecting = Arc::new(AtomicBool::new(false));
-    let mut cfg = Config::default();
-    cfg.connection.password_env = String::new();
-    let config = Arc::new(Mutex::new(cfg));
-    let registry = ClientRegistry::new();
-    let (reconnect_tx, _reconnect_rx) = mpsc::channel::<()>(4);
-    let (shutdown_tx, shutdown_rx) = watch::channel(false);
-
-    let state_clone = state.clone();
-    let executor = CommandExecutor::new(CommandExecutorConfig {
-        state,
-        obs: obs_handle,
-        config,
-        config_path: Some(config_path.to_path_buf()),
-        socket_path: socket_path.clone(),
-        registry: registry.clone(),
-        reconnecting: Arc::clone(&reconnecting),
-        reconnect_tx,
-        shutdown_tx: shutdown_tx.clone(),
-        hub: Arc::clone(&hub),
-    });
-
-    let server = IpcServer::bind_with_registry(&socket_path, Arc::clone(&hub), registry).unwrap();
-    tokio::spawn(server.run(Arc::new(ExecutorLanes::new(executor)), shutdown_rx));
-
-    tokio::time::sleep(Duration::from_millis(20)).await;
-
-    let client = IpcClient::connect(&socket_path).await.unwrap();
-    (client, state_clone, shutdown_tx)
-}
-
-async fn start_test_server(dir: &TempDir) -> (IpcClient, watch::Sender<bool>) {
-    let socket_path = dir.path().join("server.sock");
-
-    let hub = Arc::new(BroadcastHub::new());
-    let state = StateStore::new(Arc::clone(&hub));
-    let obs_handle: Arc<Mutex<Option<ObsClient>>> = Arc::new(Mutex::new(None));
-    let reconnecting = Arc::new(AtomicBool::new(false));
-    let mut cfg = Config::default();
-    cfg.connection.password_env = String::new(); // no env var required in tests
-    let config = Arc::new(Mutex::new(cfg));
-    let registry = ClientRegistry::new();
-    let (reconnect_tx, _reconnect_rx) = mpsc::channel::<()>(4);
-    let (shutdown_tx, shutdown_rx) = watch::channel(false);
-
-    let executor = CommandExecutor::new(CommandExecutorConfig {
-        state,
-        obs: obs_handle,
-        config,
-        config_path: None,
-        socket_path: socket_path.clone(),
-        registry: registry.clone(),
-        reconnecting: Arc::clone(&reconnecting),
-        reconnect_tx,
-        shutdown_tx: shutdown_tx.clone(),
-        hub: Arc::clone(&hub),
-    });
-
-    let server = IpcServer::bind_with_registry(&socket_path, Arc::clone(&hub), registry).unwrap();
-    tokio::spawn(server.run(Arc::new(ExecutorLanes::new(executor)), shutdown_rx));
-
-    tokio::time::sleep(Duration::from_millis(20)).await;
-
-    let client = IpcClient::connect(&socket_path).await.unwrap();
-    (client, shutdown_tx)
-}
-
-async fn start_test_server_with_obs_client(
-    dir: &TempDir,
-    cfg: Config,
-    obs_client: ObsClient,
-    snapshot: ObsSnapshot,
-) -> (IpcClient, watch::Sender<bool>) {
-    let (socket_path, shutdown_tx) =
-        spawn_server_with_obs_client(dir, cfg, obs_client, snapshot, None).await;
-    let client = IpcClient::connect(&socket_path).await.unwrap();
-    (client, shutdown_tx)
-}
-
-/// The same daemon as [`start_test_server_with_obs_client`], handed back by its
-/// socket path instead of by one connected client — which is what a test needs
-/// when it wants two clients talking to the daemon at once.
-///
-/// `config_path` is what the commands that rewrite the config file work on;
-/// `None` is the daemon a test gets when it only cares about OBS requests.
-async fn spawn_server_with_obs_client(
-    dir: &TempDir,
-    cfg: Config,
-    obs_client: ObsClient,
-    snapshot: ObsSnapshot,
-    config_path: Option<&Path>,
-) -> (PathBuf, watch::Sender<bool>) {
-    let socket_path = dir.path().join("server_obs.sock");
-
-    let hub = Arc::new(BroadcastHub::new());
-    let state = StateStore::new(Arc::clone(&hub));
-    state.seed_for_tests(snapshot).await;
-    let obs_handle: Arc<Mutex<Option<ObsClient>>> = Arc::new(Mutex::new(Some(obs_client)));
-    let reconnecting = Arc::new(AtomicBool::new(false));
-    let config = Arc::new(Mutex::new(cfg));
-    let registry = ClientRegistry::new();
-    let (reconnect_tx, _reconnect_rx) = mpsc::channel::<()>(4);
-    let (shutdown_tx, shutdown_rx) = watch::channel(false);
-
-    let executor = CommandExecutor::new(CommandExecutorConfig {
-        state,
-        obs: obs_handle,
-        config,
-        config_path: config_path.map(Path::to_path_buf),
-        socket_path: socket_path.clone(),
-        registry: registry.clone(),
-        reconnecting: Arc::clone(&reconnecting),
-        reconnect_tx,
-        shutdown_tx: shutdown_tx.clone(),
-        hub: Arc::clone(&hub),
-    });
-
-    let server = IpcServer::bind_with_registry(&socket_path, Arc::clone(&hub), registry).unwrap();
-    tokio::spawn(server.run(Arc::new(ExecutorLanes::new(executor)), shutdown_rx));
-
-    wait_for_ipc_available(&socket_path).await;
-
-    (socket_path, shutdown_tx)
-}
-
-/// A daemon with a real [`ObsSupervisor`], so the snapshot under test is
-/// filled in by an actual connect-and-refresh against the fake OBS rather than
-/// seeded by the test.
-///
-/// `config_path` is the file the config-rewriting commands work on; `None` is
-/// the daemon a test gets when it only cares about what OBS reports.
-async fn start_test_server_with_obs_supervisor(
-    dir: &TempDir,
-    cfg: Config,
-    config_path: Option<&Path>,
-) -> (PathBuf, StateStore, Arc<BroadcastHub>, watch::Sender<bool>) {
-    let socket_path = dir.path().join("server_obs_supervisor.sock");
-
-    let hub = Arc::new(BroadcastHub::new());
-    let state = StateStore::new(Arc::clone(&hub));
-    let obs_handle: Arc<Mutex<Option<ObsClient>>> = Arc::new(Mutex::new(None));
-    let reconnecting = Arc::new(AtomicBool::new(false));
-    let config = Arc::new(Mutex::new(cfg));
-    let registry = ClientRegistry::new();
-    let (reconnect_tx, reconnect_rx) = mpsc::channel::<()>(4);
-    let (shutdown_tx, shutdown_rx) = watch::channel(false);
-
-    let executor = CommandExecutor::new(CommandExecutorConfig {
-        state: state.clone(),
-        obs: Arc::clone(&obs_handle),
-        config: Arc::clone(&config),
-        config_path: config_path.map(Path::to_path_buf),
-        socket_path: socket_path.clone(),
-        registry: registry.clone(),
-        reconnecting: Arc::clone(&reconnecting),
-        reconnect_tx,
-        shutdown_tx: shutdown_tx.clone(),
-        hub: Arc::clone(&hub),
-    });
-    let supervisor = ObsSupervisor::new(ObsSupervisorConfig {
-        config: Arc::clone(&config),
-        state: state.clone(),
-        obs_handle,
-        reconnecting: Arc::clone(&reconnecting),
-        reconnect_rx,
-        shutdown: shutdown_rx.clone(),
-        hub: Arc::clone(&hub),
-    });
-
-    let server = IpcServer::bind_with_registry(&socket_path, Arc::clone(&hub), registry).unwrap();
-    tokio::spawn(server.run(Arc::new(ExecutorLanes::new(executor)), shutdown_rx));
-    tokio::spawn(supervisor.run());
-
-    wait_for_ipc_available(&socket_path).await;
-
-    (socket_path, state, hub, shutdown_tx)
-}
-
-fn cmd(name: &str, args: Value) -> CommandPayload {
-    CommandPayload {
-        name: name.to_string(),
-        args,
-    }
-}
-
-fn extract_response(msg: ServerMessage) -> (bool, Option<Value>, Option<String>) {
-    match msg {
-        ServerMessage::Response {
-            ok, result, error, ..
-        } => (ok, result, error.map(|e| e.code)),
-        other => panic!("expected Response, got {other:?}"),
-    }
-}
-
-async fn wait_for_obs_connected(state: &StateStore) {
-    tokio::time::timeout(Duration::from_secs(2), async {
-        loop {
-            if state.snapshot().await.connected {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("OBS supervisor did not connect to fake OBS");
-}
-
-async fn wait_for_ipc_available(socket_path: &Path) {
-    tokio::time::timeout(Duration::from_secs(2), async {
-        loop {
-            if IpcClient::connect(socket_path).await.is_ok() {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("IPC server did not become available");
-}
-
-async fn next_event_with_timeout(client: &mut IpcClient) -> ServerMessage {
-    tokio::time::timeout(Duration::from_millis(500), client.next_event())
-        .await
-        .expect("timed out waiting for IPC event")
-        .expect("failed to read IPC event")
-}
-
-async fn expect_obs_event(client: &mut IpcClient, expected: Value) {
-    match next_event_with_timeout(client).await {
-        ServerMessage::Event { topic, data } => {
-            assert_eq!(topic, Topic::Events);
-            assert_eq!(data, expected);
-        }
-        other => panic!("expected OBS event, got {other:?}"),
-    }
-}
-
-async fn next_state_event_matching<F>(
-    client: &mut IpcClient,
-    description: &str,
-    matches: F,
-) -> Value
-where
-    F: Fn(&Value) -> bool,
-{
-    tokio::time::timeout(Duration::from_secs(2), async {
-        loop {
-            match client
-                .next_event()
-                .await
-                .expect("failed to read state event")
-            {
-                ServerMessage::Event { topic, data } => {
-                    assert_eq!(topic, Topic::State);
-                    assert_ne!(
-                        data.get("type").and_then(Value::as_str),
-                        Some("CurrentProgramSceneChanged")
-                    );
-                    assert_ne!(
-                        data.get("type").and_then(Value::as_str),
-                        Some("InputMuteStateChanged")
-                    );
-                    if matches(&data) {
-                        return data;
-                    }
-                }
-                other => panic!("expected state event, got {other:?}"),
-            }
-        }
-    })
-    .await
-    .unwrap_or_else(|_| panic!("timed out waiting for state event with {description}"))
-}
-
-async fn drain_logs_until_marker(client: &mut IpcClient, marker: &str) -> Vec<Value> {
-    let mut logs = Vec::new();
-    loop {
-        match next_event_with_timeout(client).await {
-            ServerMessage::Event { topic, data } => {
-                assert_eq!(topic, Topic::Logs);
-                if data.get("message").and_then(Value::as_str) == Some(marker) {
-                    return logs;
-                }
-                logs.push(data);
-            }
-            other => panic!("expected log event, got {other:?}"),
-        }
-    }
-}
-
-fn publish_log_marker(hub: &BroadcastHub, marker: &str) {
-    hub.publish_log(LogEvent::new(LogLevel::Info, marker).with_target("tests::server_integration"));
-}
+use support::ipc::{
+    cmd, drain_logs_until_marker, expect_obs_event, extract_response, next_event_with_timeout,
+    next_state_event_matching, publish_log_marker, send_ok, wait_for_obs_connected,
+};
 
 fn assert_logs_do_not_receive_obs_payloads(logs: &[Value], forbidden_types: &[&str]) {
     for data in logs {
@@ -362,7 +50,8 @@ fn assert_logs_do_not_contain_text(logs: &[Value], forbidden: &str) {
 #[tokio::test]
 async fn ping_returns_pong() {
     let dir = TempDir::new().unwrap();
-    let (mut client, _shutdown) = start_test_server(&dir).await;
+    let daemon = TestDaemon::new(&dir).start().await;
+    let mut client = daemon.client().await;
 
     let resp = client.send_command(cmd("ping", Value::Null)).await.unwrap();
     let (ok, result, _) = extract_response(resp);
@@ -373,7 +62,8 @@ async fn ping_returns_pong() {
 #[tokio::test]
 async fn get_server_status_returns_fields() {
     let dir = TempDir::new().unwrap();
-    let (mut client, _shutdown) = start_test_server(&dir).await;
+    let daemon = TestDaemon::new(&dir).start().await;
+    let mut client = daemon.client().await;
 
     let resp = client
         .send_command(cmd("get_server_status", Value::Null))
@@ -392,7 +82,8 @@ async fn get_server_status_returns_fields() {
 #[tokio::test]
 async fn get_obs_status_when_disconnected() {
     let dir = TempDir::new().unwrap();
-    let (mut client, _shutdown) = start_test_server(&dir).await;
+    let daemon = TestDaemon::new(&dir).start().await;
+    let mut client = daemon.client().await;
 
     let resp = client
         .send_command(cmd("get_obs_status", Value::Null))
@@ -406,7 +97,8 @@ async fn get_obs_status_when_disconnected() {
 #[tokio::test]
 async fn set_scene_returns_obs_unavailable_when_disconnected() {
     let dir = TempDir::new().unwrap();
-    let (mut client, _shutdown) = start_test_server(&dir).await;
+    let daemon = TestDaemon::new(&dir).start().await;
+    let mut client = daemon.client().await;
 
     let resp = client
         .send_command(cmd("set_scene", serde_json::json!({ "target": "Main" })))
@@ -452,8 +144,12 @@ async fn obs_command_timeout_returns_request_timeout_ipc_code_and_exit_4() {
         ..ObsSnapshot::default()
     };
     let dir = TempDir::new().unwrap();
-    let (mut client, _shutdown) =
-        start_test_server_with_obs_client(&dir, cfg, obs_client, snapshot).await;
+    let daemon = TestDaemon::new(&dir)
+        .config(cfg)
+        .obs_client(obs_client, snapshot)
+        .start()
+        .await;
+    let mut client = daemon.client().await;
 
     let resp = client
         .send_command(cmd("set_scene", serde_json::json!({ "target": "Main" })))
@@ -514,9 +210,13 @@ async fn a_scene_change_during_a_refresh_is_not_left_reverted() {
     cfg.connection.request_timeout_ms = 4000;
 
     let dir = TempDir::new().unwrap();
-    let (_socket_path, state, _hub, shutdown) =
-        start_test_server_with_obs_supervisor(&dir, cfg, None).await;
-    wait_for_obs_connected(&state).await;
+    let daemon = TestDaemon::new(&dir)
+        .config(cfg)
+        .with_supervisor()
+        .start()
+        .await;
+    let state = &daemon.state;
+    wait_for_obs_connected(state).await;
 
     // Every refresh now stalls here, part-way through, after the scene list
     // and current scene have been read.
@@ -589,7 +289,7 @@ async fn a_scene_change_during_a_refresh_is_not_left_reverted() {
         tokio::time::sleep(std::time::Duration::from_millis(25)).await;
     }
 
-    shutdown.send(true).unwrap();
+    daemon.shutdown.send(true).unwrap();
     fake_obs.shutdown();
 }
 
@@ -604,15 +304,19 @@ async fn obs_supervisor_publishes_obs_events_only_to_events_subscribers() {
     cfg.connection.request_timeout_ms = 500;
 
     let dir = TempDir::new().unwrap();
-    let (socket_path, state, hub, shutdown) =
-        start_test_server_with_obs_supervisor(&dir, cfg, None).await;
-    wait_for_obs_connected(&state).await;
+    let daemon = TestDaemon::new(&dir)
+        .config(cfg)
+        .with_supervisor()
+        .start()
+        .await;
+    let state = &daemon.state;
+    wait_for_obs_connected(state).await;
 
-    let mut events_client = IpcClient::connect(&socket_path).await.unwrap();
+    let mut events_client = daemon.client().await;
     events_client.subscribe(&[TOPIC_EVENTS]).await.unwrap();
-    let mut state_client = IpcClient::connect(&socket_path).await.unwrap();
+    let mut state_client = daemon.client().await;
     state_client.subscribe(&[TOPIC_STATE]).await.unwrap();
-    let mut logs_client = IpcClient::connect(&socket_path).await.unwrap();
+    let mut logs_client = daemon.client().await;
     logs_client.subscribe(&[TOPIC_LOGS]).await.unwrap();
 
     fake_obs.emit_event(
@@ -820,7 +524,7 @@ async fn obs_supervisor_publishes_obs_events_only_to_events_subscribers() {
     );
 
     let known_events_log_marker = "obs-event-routing-known-events-complete";
-    publish_log_marker(&hub, known_events_log_marker);
+    publish_log_marker(&daemon.hub, known_events_log_marker);
     let logs_before_marker =
         drain_logs_until_marker(&mut logs_client, known_events_log_marker).await;
     assert_logs_do_not_receive_obs_payloads(
@@ -836,12 +540,12 @@ async fn obs_supervisor_publishes_obs_events_only_to_events_subscribers() {
     );
 
     let state_before_unknown = serde_json::to_value(state.snapshot().await).unwrap();
-    let mut unknown_events_client = IpcClient::connect(&socket_path).await.unwrap();
+    let mut unknown_events_client = daemon.client().await;
     unknown_events_client
         .subscribe(&[TOPIC_EVENTS])
         .await
         .unwrap();
-    let mut unknown_logs_client = IpcClient::connect(&socket_path).await.unwrap();
+    let mut unknown_logs_client = daemon.client().await;
     unknown_logs_client.subscribe(&[TOPIC_LOGS]).await.unwrap();
 
     fake_obs.emit_event(
@@ -884,19 +588,20 @@ async fn obs_supervisor_publishes_obs_events_only_to_events_subscribers() {
         Some(true)
     );
     let unknown_event_log_marker = "obs-event-routing-unknown-event-complete";
-    publish_log_marker(&hub, unknown_event_log_marker);
+    publish_log_marker(&daemon.hub, unknown_event_log_marker);
     let unknown_logs_before_marker =
         drain_logs_until_marker(&mut unknown_logs_client, unknown_event_log_marker).await;
     assert_logs_do_not_contain_text(&unknown_logs_before_marker, "VendorSpecificEvent");
 
-    let _ = shutdown.send(true);
+    let _ = daemon.shutdown.send(true);
     fake_obs.shutdown();
 }
 
 #[tokio::test]
 async fn unknown_command_returns_error() {
     let dir = TempDir::new().unwrap();
-    let (mut client, _shutdown) = start_test_server(&dir).await;
+    let daemon = TestDaemon::new(&dir).start().await;
+    let mut client = daemon.client().await;
 
     let resp = client
         .send_command(cmd("nonexistent_cmd", Value::Null))
@@ -910,7 +615,8 @@ async fn unknown_command_returns_error() {
 #[tokio::test]
 async fn validate_config_succeeds_with_default_config() {
     let dir = TempDir::new().unwrap();
-    let (mut client, _shutdown) = start_test_server(&dir).await;
+    let daemon = TestDaemon::new(&dir).start().await;
+    let mut client = daemon.client().await;
 
     let resp = client
         .send_command(cmd("validate_config", Value::Null))
@@ -924,7 +630,8 @@ async fn validate_config_succeeds_with_default_config() {
 #[tokio::test]
 async fn get_snapshot_returns_state_fields() {
     let dir = TempDir::new().unwrap();
-    let (mut client, _shutdown) = start_test_server(&dir).await;
+    let daemon = TestDaemon::new(&dir).start().await;
+    let mut client = daemon.client().await;
 
     let resp = client
         .send_command(cmd("get_snapshot", Value::Null))
@@ -941,7 +648,8 @@ async fn get_snapshot_returns_state_fields() {
 #[tokio::test]
 async fn mute_target_missing_returns_obs_unavailable_without_obs() {
     let dir = TempDir::new().unwrap();
-    let (mut client, _shutdown) = start_test_server(&dir).await;
+    let daemon = TestDaemon::new(&dir).start().await;
+    let mut client = daemon.client().await;
 
     let resp = client
         .send_command(cmd("mute", serde_json::json!({ "target": "Mic" })))
@@ -955,83 +663,24 @@ async fn mute_target_missing_returns_obs_unavailable_without_obs() {
 #[tokio::test]
 async fn socket_file_exists_while_server_runs() {
     let dir = TempDir::new().unwrap();
-    let socket_path = dir.path().join("server.sock");
+    let daemon = TestDaemon::new(&dir).start().await;
 
-    let hub = Arc::new(BroadcastHub::new());
-    let state = StateStore::new(Arc::clone(&hub));
-    let obs_handle: Arc<Mutex<Option<ObsClient>>> = Arc::new(Mutex::new(None));
-    let reconnecting = Arc::new(AtomicBool::new(false));
-    let mut cfg = Config::default();
-    cfg.connection.password_env = String::new();
-    let config = Arc::new(Mutex::new(cfg));
-    let registry = ClientRegistry::new();
-    let (reconnect_tx, _reconnect_rx) = mpsc::channel::<()>(4);
-    let (shutdown_tx, shutdown_rx) = watch::channel(false);
-
-    let executor = CommandExecutor::new(CommandExecutorConfig {
-        state,
-        obs: obs_handle,
-        config,
-        config_path: None,
-        socket_path: socket_path.clone(),
-        registry: registry.clone(),
-        reconnecting: Arc::clone(&reconnecting),
-        reconnect_tx,
-        shutdown_tx: shutdown_tx.clone(),
-        hub: Arc::clone(&hub),
-    });
-
-    let server = IpcServer::bind_with_registry(&socket_path, Arc::clone(&hub), registry).unwrap();
-    tokio::spawn(server.run(Arc::new(ExecutorLanes::new(executor)), shutdown_rx));
-
-    tokio::time::sleep(Duration::from_millis(20)).await;
     assert!(
-        socket_path.exists(),
+        daemon.socket_path.exists(),
         "socket file should exist while server is running"
     );
 
-    // Signal shutdown
-    let _ = shutdown_tx.send(true);
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    daemon.shutdown.send(true).unwrap();
 }
 
 #[tokio::test]
 async fn server_handles_multiple_sequential_clients() {
     let dir = TempDir::new().unwrap();
-    let socket_path = dir.path().join("server.sock");
-
-    let hub = Arc::new(BroadcastHub::new());
-    let state = StateStore::new(Arc::clone(&hub));
-    let obs_handle: Arc<Mutex<Option<ObsClient>>> = Arc::new(Mutex::new(None));
-    let reconnecting = Arc::new(AtomicBool::new(false));
-    let mut cfg = Config::default();
-    cfg.connection.password_env = String::new();
-    let config = Arc::new(Mutex::new(cfg));
-    let registry = ClientRegistry::new();
-    let (reconnect_tx, _reconnect_rx) = mpsc::channel::<()>(4);
-    let (shutdown_tx, shutdown_rx) = watch::channel(false);
-
-    let executor = CommandExecutor::new(CommandExecutorConfig {
-        state,
-        obs: obs_handle,
-        config,
-        config_path: None,
-        socket_path: socket_path.clone(),
-        registry: registry.clone(),
-        reconnecting: Arc::clone(&reconnecting),
-        reconnect_tx,
-        shutdown_tx: shutdown_tx.clone(),
-        hub: Arc::clone(&hub),
-    });
-
-    let server = IpcServer::bind_with_registry(&socket_path, Arc::clone(&hub), registry).unwrap();
-    tokio::spawn(server.run(Arc::new(ExecutorLanes::new(executor)), shutdown_rx));
-
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let daemon = TestDaemon::new(&dir).start().await;
 
     // Connect multiple clients sequentially and verify each gets a valid response.
     for i in 0..3 {
-        let mut client = IpcClient::connect(&socket_path).await.unwrap();
+        let mut client = daemon.client().await;
         let resp = client.send_command(cmd("ping", Value::Null)).await.unwrap();
         let (ok, result, _) = extract_response(resp);
         assert!(ok, "client {i} ping failed");
@@ -1086,10 +735,15 @@ async fn reload_config_updates_scene_aliases_in_snapshot() {
     let config_path = dir.path().join("config.yml");
     std::fs::write(&config_path, VALID_TEST_CONFIG_YAML).unwrap();
 
-    let (mut client, state, _shutdown) = start_test_server_with_config(&dir, &config_path).await;
+    let daemon = TestDaemon::new(&dir)
+        .config_path(&config_path)
+        .start()
+        .await;
+    let mut client = daemon.client().await;
 
     // Pre-seed the state as if OBS had reported a scene list.
-    state
+    daemon
+        .state
         .seed_for_tests(ObsSnapshot {
             scenes: vec![SceneState {
                 name: "Main Scene".to_string(),
@@ -1135,12 +789,14 @@ async fn reload_config_updates_scene_aliases_in_snapshot() {
 async fn reload_config_publishes_typed_log_event() {
     let dir = TempDir::new().unwrap();
     let config_path = dir.path().join("config.yml");
-    let socket_path = dir.path().join("server_cfg.sock");
     std::fs::write(&config_path, VALID_TEST_CONFIG_YAML).unwrap();
 
-    let (mut command_client, _state, _shutdown) =
-        start_test_server_with_config(&dir, &config_path).await;
-    let mut logs_client = IpcClient::connect(&socket_path).await.unwrap();
+    let daemon = TestDaemon::new(&dir)
+        .config_path(&config_path)
+        .start()
+        .await;
+    let mut command_client = daemon.client().await;
+    let mut logs_client = daemon.client().await;
     logs_client.subscribe(&[TOPIC_LOGS]).await.unwrap();
 
     let resp = command_client
@@ -1173,7 +829,11 @@ async fn reload_config_returns_config_invalid_for_bad_file() {
     let config_path = dir.path().join("config.yml");
     std::fs::write(&config_path, VALID_TEST_CONFIG_YAML).unwrap();
 
-    let (mut client, _state, _shutdown) = start_test_server_with_config(&dir, &config_path).await;
+    let daemon = TestDaemon::new(&dir)
+        .config_path(&config_path)
+        .start()
+        .await;
+    let mut client = daemon.client().await;
 
     // Overwrite with a config that will fail schema validation.
     std::fs::write(&config_path, "version: 99\n").unwrap();
@@ -1220,12 +880,13 @@ scene_profiles:
 /// A daemon holding [`SCENE_PROFILE_CONFIG_YAML`], with the snapshot seeded as
 /// if OBS had reported both scenes. Hands back the config file path, because
 /// what these tests care about is what ends up written there.
-async fn start_scene_profile_server(dir: &TempDir) -> (IpcClient, PathBuf, watch::Sender<bool>) {
+async fn start_scene_profile_server(dir: &TempDir) -> (IpcClient, PathBuf, TestDaemonHandle) {
     let config_path = dir.path().join("config.yml");
     std::fs::write(&config_path, SCENE_PROFILE_CONFIG_YAML).unwrap();
 
-    let (client, state, shutdown) = start_test_server_with_config(dir, &config_path).await;
-    state
+    let daemon = TestDaemon::new(dir).config_path(&config_path).start().await;
+    daemon
+        .state
         .seed_for_tests(ObsSnapshot {
             connected: true,
             scenes: vec![
@@ -1242,7 +903,7 @@ async fn start_scene_profile_server(dir: &TempDir) -> (IpcClient, PathBuf, watch
         })
         .await;
 
-    (client, config_path, shutdown)
+    (daemon.client().await, config_path, daemon)
 }
 
 /// What the config file itself says, loaded the way the daemon loads it.
@@ -1254,13 +915,6 @@ fn read_config_from_disk(path: &Path) -> Config {
     loader::load_with_warnings(path)
         .expect("the config file the daemon just wrote must still load")
         .0
-}
-
-async fn send_ok(client: &mut IpcClient, name: &str, args: Value) -> Value {
-    let resp = client.send_command(cmd(name, args)).await.unwrap();
-    let (ok, result, code) = extract_response(resp);
-    assert!(ok, "{name} failed with {code:?}");
-    result.expect("a successful command answers with a result")
 }
 
 /// The `hidden` flag the snapshot reports for one scene.
@@ -1278,14 +932,12 @@ fn scene_hidden(snapshot: &Value, name: &str) -> bool {
 #[tokio::test]
 async fn save_scene_profile_writes_the_config_and_appears_in_the_snapshot() {
     let dir = TempDir::new().unwrap();
-    let (mut client, config_path, _shutdown) = start_scene_profile_server(&dir).await;
+    let (mut client, config_path, daemon) = start_scene_profile_server(&dir).await;
 
     // Subscribed before the save, so the broadcast the save causes cannot be
     // missed. The initial snapshot pushed on subscribe arrives first and does
     // not carry the new profile, which is what the predicate skips past.
-    let mut subscriber = IpcClient::connect(&dir.path().join("server_cfg.sock"))
-        .await
-        .unwrap();
+    let mut subscriber = daemon.client().await;
     subscriber.subscribe(&[TOPIC_STATE]).await.unwrap();
 
     let result = send_ok(
@@ -1327,7 +979,7 @@ async fn save_scene_profile_writes_the_config_and_appears_in_the_snapshot() {
 #[tokio::test]
 async fn activating_a_scene_profile_hides_exactly_its_scenes_in_the_snapshot() {
     let dir = TempDir::new().unwrap();
-    let (mut client, config_path, _shutdown) = start_scene_profile_server(&dir).await;
+    let (mut client, config_path, _daemon) = start_scene_profile_server(&dir).await;
 
     let result = send_ok(
         &mut client,
@@ -1359,7 +1011,7 @@ async fn activating_a_scene_profile_hides_exactly_its_scenes_in_the_snapshot() {
 #[tokio::test]
 async fn clearing_the_scene_profile_restores_the_per_scene_baseline() {
     let dir = TempDir::new().unwrap();
-    let (mut client, config_path, _shutdown) = start_scene_profile_server(&dir).await;
+    let (mut client, config_path, _daemon) = start_scene_profile_server(&dir).await;
 
     send_ok(
         &mut client,
@@ -1395,7 +1047,7 @@ async fn clearing_the_scene_profile_restores_the_per_scene_baseline() {
 #[tokio::test]
 async fn a_scene_profile_reports_the_scenes_it_really_hides_not_what_it_lists() {
     let dir = TempDir::new().unwrap();
-    let (mut client, _config_path, _shutdown) = start_scene_profile_server(&dir).await;
+    let (mut client, _config_path, _daemon) = start_scene_profile_server(&dir).await;
 
     // "Renamed Away" is not one of the two scenes the daemon has been told
     // about, so it can never hide anything.
@@ -1441,7 +1093,7 @@ async fn a_scene_profile_reports_the_scenes_it_really_hides_not_what_it_lists() 
 #[tokio::test]
 async fn a_save_says_whether_it_touched_the_profile_in_effect() {
     let dir = TempDir::new().unwrap();
-    let (mut client, _config_path, _shutdown) = start_scene_profile_server(&dir).await;
+    let (mut client, _config_path, _daemon) = start_scene_profile_server(&dir).await;
 
     // Nothing is active yet, so this save moves nothing on screen.
     let result = send_ok(
@@ -1507,7 +1159,7 @@ async fn a_save_says_whether_it_touched_the_profile_in_effect() {
 #[tokio::test]
 async fn a_scene_profile_command_that_changes_nothing_leaves_the_file_alone() {
     let dir = TempDir::new().unwrap();
-    let (mut client, config_path, _shutdown) = start_scene_profile_server(&dir).await;
+    let (mut client, config_path, _daemon) = start_scene_profile_server(&dir).await;
 
     send_ok(
         &mut client,
@@ -1571,7 +1223,7 @@ async fn a_scene_profile_command_that_changes_nothing_leaves_the_file_alone() {
 #[tokio::test]
 async fn deleting_the_active_scene_profile_also_clears_it() {
     let dir = TempDir::new().unwrap();
-    let (mut client, config_path, _shutdown) = start_scene_profile_server(&dir).await;
+    let (mut client, config_path, _daemon) = start_scene_profile_server(&dir).await;
 
     send_ok(
         &mut client,
@@ -1611,7 +1263,7 @@ async fn deleting_the_active_scene_profile_also_clears_it() {
 #[tokio::test]
 async fn renaming_the_active_scene_profile_keeps_it_active() {
     let dir = TempDir::new().unwrap();
-    let (mut client, config_path, _shutdown) = start_scene_profile_server(&dir).await;
+    let (mut client, config_path, _daemon) = start_scene_profile_server(&dir).await;
 
     send_ok(
         &mut client,
@@ -1665,7 +1317,7 @@ async fn renaming_the_active_scene_profile_keeps_it_active() {
 #[tokio::test]
 async fn renaming_a_scene_profile_onto_an_existing_name_is_refused() {
     let dir = TempDir::new().unwrap();
-    let (mut client, config_path, _shutdown) = start_scene_profile_server(&dir).await;
+    let (mut client, config_path, _daemon) = start_scene_profile_server(&dir).await;
 
     send_ok(
         &mut client,
@@ -1714,7 +1366,7 @@ async fn renaming_a_scene_profile_onto_an_existing_name_is_refused() {
 #[tokio::test]
 async fn saving_a_scene_profile_under_its_own_name_is_not_a_rename() {
     let dir = TempDir::new().unwrap();
-    let (mut client, config_path, _shutdown) = start_scene_profile_server(&dir).await;
+    let (mut client, config_path, _daemon) = start_scene_profile_server(&dir).await;
 
     send_ok(
         &mut client,
@@ -1756,7 +1408,7 @@ async fn saving_a_scene_profile_under_its_own_name_is_not_a_rename() {
 #[tokio::test]
 async fn a_scene_profile_save_refuses_to_overwrite_an_unreadable_config() {
     let dir = TempDir::new().unwrap();
-    let (mut client, config_path, _shutdown) = start_scene_profile_server(&dir).await;
+    let (mut client, config_path, _daemon) = start_scene_profile_server(&dir).await;
 
     let hand_edited = format!("{SCENE_PROFILE_CONFIG_YAML}      - \"unterminated\n");
     std::fs::write(&config_path, &hand_edited).unwrap();
@@ -1782,7 +1434,7 @@ async fn a_scene_profile_save_refuses_to_overwrite_an_unreadable_config() {
 #[tokio::test]
 async fn set_scene_profile_for_an_unknown_name_returns_config_invalid() {
     let dir = TempDir::new().unwrap();
-    let (mut client, config_path, _shutdown) = start_scene_profile_server(&dir).await;
+    let (mut client, config_path, _daemon) = start_scene_profile_server(&dir).await;
 
     let resp = client
         .send_command(cmd(
@@ -1806,7 +1458,7 @@ async fn set_scene_profile_for_an_unknown_name_returns_config_invalid() {
 #[tokio::test]
 async fn save_scene_profile_rejects_an_oversized_hidden_list() {
     let dir = TempDir::new().unwrap();
-    let (mut client, config_path, _shutdown) = start_scene_profile_server(&dir).await;
+    let (mut client, config_path, _daemon) = start_scene_profile_server(&dir).await;
 
     // One past the 128-scene cap the executor enforces.
     let hidden: Vec<String> = (0..129).map(|index| format!("Scene {index}")).collect();
@@ -1832,7 +1484,7 @@ async fn save_scene_profile_rejects_an_oversized_hidden_list() {
 #[tokio::test]
 async fn list_scene_profiles_reports_what_the_config_holds() {
     let dir = TempDir::new().unwrap();
-    let (mut client, _config_path, _shutdown) = start_scene_profile_server(&dir).await;
+    let (mut client, _config_path, _daemon) = start_scene_profile_server(&dir).await;
 
     // The test daemon starts holding a default config and only learns what is
     // in the file when something reads it, so read it first.
@@ -1881,18 +1533,19 @@ async fn a_scene_profile_survives_dump_config() {
     let obs_client = session.client;
     let _disconnect = session.disconnect;
 
-    let (socket_path, _shutdown) = spawn_server_with_obs_client(
-        &dir,
-        cfg,
-        obs_client,
-        ObsSnapshot {
-            connected: true,
-            ..ObsSnapshot::default()
-        },
-        Some(&config_path),
-    )
-    .await;
-    let mut client = IpcClient::connect(&socket_path).await.unwrap();
+    let daemon = TestDaemon::new(&dir)
+        .config(cfg)
+        .config_path(&config_path)
+        .obs_client(
+            obs_client,
+            ObsSnapshot {
+                connected: true,
+                ..ObsSnapshot::default()
+            },
+        )
+        .start()
+        .await;
+    let mut client = daemon.client().await;
 
     send_ok(&mut client, "dump_config", Value::Null).await;
 
@@ -1911,7 +1564,7 @@ async fn a_scene_profile_survives_dump_config() {
 #[tokio::test]
 async fn reload_config_picks_up_a_hand_edited_scene_profile() {
     let dir = TempDir::new().unwrap();
-    let (mut client, config_path, _shutdown) = start_scene_profile_server(&dir).await;
+    let (mut client, config_path, _daemon) = start_scene_profile_server(&dir).await;
 
     // Spelled in a different case than the profile it names, because a user
     // editing the file by hand is not required to match it exactly.
@@ -1986,9 +1639,8 @@ struct SceneProfileWorld {
     /// Subscribed to `state` at startup, so no broadcast a test causes can be
     /// missed. Its first event is the snapshot pushed on subscribe.
     state: IpcClient,
-    socket_path: PathBuf,
     config_path: PathBuf,
-    shutdown: watch::Sender<bool>,
+    daemon: TestDaemonHandle,
     fake_obs: support::fake_obs_server::FakeObsHandle,
 }
 
@@ -1996,7 +1648,7 @@ impl SceneProfileWorld {
     /// Stop the daemon and the fake OBS. Both handles are explicit, so a test
     /// never has to wait out a timer to know they are gone.
     fn close(self) {
-        let _ = self.shutdown.send(true);
+        let _ = self.daemon.shutdown.send(true);
         self.fake_obs.shutdown();
     }
 }
@@ -2031,19 +1683,22 @@ async fn start_end_to_end_world(dir: &TempDir) -> SceneProfileWorld {
     // silently discarded at the first save.
     let cfg = loader::load_with_warnings(&config_path).unwrap().0;
 
-    let (socket_path, _store, _hub, shutdown) =
-        start_test_server_with_obs_supervisor(dir, cfg, Some(&config_path)).await;
+    let daemon = TestDaemon::new(dir)
+        .config(cfg)
+        .config_path(&config_path)
+        .with_supervisor()
+        .start()
+        .await;
 
-    let commands = IpcClient::connect(&socket_path).await.unwrap();
-    let mut state = IpcClient::connect(&socket_path).await.unwrap();
+    let commands = daemon.client().await;
+    let mut state = daemon.client().await;
     state.subscribe(&[TOPIC_STATE]).await.unwrap();
 
     SceneProfileWorld {
         commands,
         state,
-        socket_path,
         config_path,
-        shutdown,
+        daemon,
         fake_obs,
     }
 }
@@ -2303,7 +1958,7 @@ async fn a_client_that_connects_later_is_pushed_the_filtered_scene_list() {
     .await;
     await_visible_under(&mut world.state, Some("streaming")).await;
 
-    let mut latecomer = IpcClient::connect(&world.socket_path).await.unwrap();
+    let mut latecomer = world.daemon.client().await;
     latecomer.subscribe(&[TOPIC_STATE]).await.unwrap();
 
     // The *first* event, deliberately: this is the initial push, not a change
@@ -2330,7 +1985,7 @@ async fn start_obs_connected_server(
     dir: &TempDir,
 ) -> (
     IpcClient,
-    watch::Sender<bool>,
+    TestDaemonHandle,
     support::fake_obs_server::FakeObsHandle,
 ) {
     let fake_obs = spawn_fake_obs(false, None).await;
@@ -2351,15 +2006,18 @@ async fn start_obs_connected_server(
         ..ObsSnapshot::default()
     };
 
-    let (client, shutdown) =
-        start_test_server_with_obs_client(dir, cfg, obs_client, snapshot).await;
-    (client, shutdown, fake_obs)
+    let daemon = TestDaemon::new(dir)
+        .config(cfg)
+        .obs_client(obs_client, snapshot)
+        .start()
+        .await;
+    (daemon.client().await, daemon, fake_obs)
 }
 
 #[tokio::test]
 async fn toggle_stream_returns_streaming_started_when_active() {
     let dir = TempDir::new().unwrap();
-    let (mut client, _shutdown, fake_obs) = start_obs_connected_server(&dir).await;
+    let (mut client, _daemon, fake_obs) = start_obs_connected_server(&dir).await;
 
     fake_obs
         .set_response(
@@ -2382,7 +2040,7 @@ async fn toggle_stream_returns_streaming_started_when_active() {
 #[tokio::test]
 async fn toggle_stream_returns_streaming_stopped_when_inactive() {
     let dir = TempDir::new().unwrap();
-    let (mut client, _shutdown, fake_obs) = start_obs_connected_server(&dir).await;
+    let (mut client, _daemon, fake_obs) = start_obs_connected_server(&dir).await;
 
     fake_obs
         .set_response(
@@ -2405,7 +2063,7 @@ async fn toggle_stream_returns_streaming_stopped_when_inactive() {
 #[tokio::test]
 async fn toggle_record_returns_recording_started_when_active() {
     let dir = TempDir::new().unwrap();
-    let (mut client, _shutdown, fake_obs) = start_obs_connected_server(&dir).await;
+    let (mut client, _daemon, fake_obs) = start_obs_connected_server(&dir).await;
 
     fake_obs
         .set_response(
@@ -2428,7 +2086,7 @@ async fn toggle_record_returns_recording_started_when_active() {
 #[tokio::test]
 async fn toggle_record_returns_recording_stopped_when_inactive() {
     let dir = TempDir::new().unwrap();
-    let (mut client, _shutdown, fake_obs) = start_obs_connected_server(&dir).await;
+    let (mut client, _daemon, fake_obs) = start_obs_connected_server(&dir).await;
 
     fake_obs
         .set_response(
@@ -2462,34 +2120,24 @@ async fn shutdown_ends_the_supervisor_while_a_connection_attempt_is_stalled() {
     // cannot be what ends the attempt — only the shutdown signal can.
     cfg.connection.connect_timeout_ms = 600_000;
 
-    let hub = Arc::new(BroadcastHub::new());
-    let state = StateStore::new(Arc::clone(&hub));
-    let obs_handle: Arc<Mutex<Option<ObsClient>>> = Arc::new(Mutex::new(None));
-    let (reconnect_tx, reconnect_rx) = mpsc::channel::<()>(4);
-    let (shutdown_tx, shutdown_rx) = watch::channel(false);
-
-    let supervisor = ObsSupervisor::new(ObsSupervisorConfig {
-        config: Arc::new(Mutex::new(cfg)),
-        state,
-        obs_handle,
-        reconnecting: Arc::new(AtomicBool::new(false)),
-        reconnect_rx,
-        shutdown: shutdown_rx,
-        hub,
-    });
-    let supervising = tokio::spawn(supervisor.run());
+    let dir = TempDir::new().unwrap();
+    let mut daemon = TestDaemon::new(&dir)
+        .config(cfg)
+        .with_supervisor()
+        .start()
+        .await;
+    let supervising = daemon.supervisor.take().expect("started with a supervisor");
 
     // Deterministic readiness: the attempt is provably in flight once the fake
     // server has a client on the other end of a completed WebSocket upgrade.
     fake_obs.wait_for_connection().await;
-    shutdown_tx.send(true).unwrap();
+    daemon.shutdown.send(true).unwrap();
 
     tokio::time::timeout(Duration::from_secs(5), supervising)
         .await
         .expect("shutdown must interrupt a stalled connection attempt")
         .expect("supervisor task should not panic");
 
-    drop(reconnect_tx);
     fake_obs.shutdown();
 }
 
@@ -2501,15 +2149,14 @@ async fn shutdown_ends_the_supervisor_while_a_connection_attempt_is_stalled() {
 /// Everything the daemon needs kept alive is parked here, so a test only has to
 /// hold on to this one value: the OBS event channel (whose receiver going away
 /// would end the OBS client's read task), the disconnect signal, and the
-/// shutdown sender the IPC server watches.
+/// running daemon.
 struct HoldableObsDaemon {
-    socket_path: PathBuf,
+    running: TestDaemonHandle,
     fake_obs: support::fake_obs_server::FakeObsHandle,
     /// Releases the held `SetCurrentProgramScene`.
     gate: support::fake_obs_server::ResponseGate,
     _obs_events: mpsc::Receiver<obsctl_rs::obs::client::ObsEvent>,
     _obs_disconnected: tokio::sync::oneshot::Receiver<()>,
-    _shutdown: watch::Sender<bool>,
 }
 
 impl HoldableObsDaemon {
@@ -2547,16 +2194,18 @@ impl HoldableObsDaemon {
             ..ObsSnapshot::default()
         };
 
-        let (socket_path, shutdown) =
-            spawn_server_with_obs_client(dir, cfg, obs_client, snapshot, None).await;
+        let running = TestDaemon::new(dir)
+            .config(cfg)
+            .obs_client(obs_client, snapshot)
+            .start()
+            .await;
 
         Self {
-            socket_path,
+            running,
             fake_obs,
             gate,
             _obs_events: obs_events,
             _obs_disconnected: obs_disconnected,
-            _shutdown: shutdown,
         }
     }
 
@@ -2608,8 +2257,8 @@ async fn a_slow_command_does_not_hold_up_another_clients_command() {
     let dir = TempDir::new().unwrap();
     let mut daemon = HoldableObsDaemon::start(&dir).await;
 
-    let mut slow_client = IpcClient::connect(&daemon.socket_path).await.unwrap();
-    let mut fast_client = IpcClient::connect(&daemon.socket_path).await.unwrap();
+    let mut slow_client = daemon.running.client().await;
+    let mut fast_client = daemon.running.client().await;
 
     let slow = tokio::spawn(async move {
         slow_client
@@ -2651,7 +2300,7 @@ async fn one_clients_commands_run_in_the_order_it_sent_them() {
     let dir = TempDir::new().unwrap();
     let mut daemon = HoldableObsDaemon::start(&dir).await;
 
-    let mut client = PipelinedClient::connect(&daemon.socket_path).await;
+    let mut client = PipelinedClient::connect(&daemon.running.socket_path).await;
     client
         .send("cmd-1", HoldableObsDaemon::held_command())
         .await;

@@ -26,8 +26,13 @@ builds tagged releases, so the checks above are the only gate and must be run lo
 
 Tests never require a real OBS or a real daemon: `tests/support/fake_obs_server.rs` implements the
 obs-websocket 5.x handshake over a random local port, and IPC tests bind sockets in `tempfile` dirs.
-The support module is pulled in per-file via an inline `mod support { ... }` block (see
-`tests/server_integration.rs`), not via a shared crate.
+Shared helpers live in `tests/support/` and are pulled in per target with `mod support;` (which
+compiles `tests/support/mod.rs`; see `tests/server_integration.rs`), not via a shared crate. Each
+`pub mod` there carries `#[allow(dead_code)]`, since a target rarely uses every helper. Daemon tests
+start the daemon with `support::daemon::TestDaemon`, which builds it through the production
+composition root `server::wiring::DaemonServices::build`; do not wire `CommandExecutor`,
+`ObsSupervisor` or `StateStore` by hand. `tests/obs_client_integration.rs` still uses an inline
+`mod support { pub mod fake_obs_server; }` block.
 
 ## Architecture
 
@@ -47,7 +52,7 @@ Crate layout — package `obsctl-rs`, lib crate `obsctl_rs`, binary `obsctl`. `m
 |---|---|
 | `cli` | `args` (clap derive), `router` (mode dispatch + logger init), `client_commands` (proxy commands → IPC → exit code) |
 | `ipc` | Public wire contract: `protocol` (message enums, `PublicErrorCode`, `Topic`), `codec` (newline-framed JSON), `unix_server`/`unix_client`, `session` (`BroadcastHub`, `CommandDispatch`), `socket_path` |
-| `server` | Daemon internals: `daemon` (startup/socket lifecycle), `command_executor` (IPC command → OBS request), `obs_supervisor` (connect/reconnect loop), `state_store` (cached `ObsSnapshot`, broadcasts), `client_registry`, `obs_event_adapter` (OBS events → IPC payloads) |
+| `server` | Daemon internals: `daemon` (startup/socket lifecycle), `wiring` (composition root: builds the object graph for `daemon` and tests), `command_executor` (IPC command → OBS request), `obs_supervisor` (connect/reconnect loop), `state_store` (cached `ObsSnapshot`, broadcasts), `client_registry`, `obs_event_adapter` (OBS events → IPC payloads) |
 | `obs` | obs-websocket client: `connection`, `auth`, `client` (implementation — *restricted*), `requests` (typed builders), `state` (`ObsSnapshot`, shared with clients), `protocol` |
 | `domain` | Pure logic: `command`, `parser` (TUI/palette command strings), `aliases` (alias/shortcut resolution), `volume`, `errors` (`ObsctlError`), `result` |
 | `tui` | `app` (event loop), `session` (subscribes to `state`/`events`/`logs`), `event_applier` (`ServerMessage` → `TuiModel`), `model`, `widgets/*`, `theme`, `layout`, `anim`, `completion`, `input` |
