@@ -236,4 +236,102 @@ mod tests {
         let stats = ObsStats::from_response(&serde_json::json!({}));
         assert_eq!(stats, ObsStats::default());
     }
+
+    /// A snapshot with every field set to a non-default value, so a rename or
+    /// a changed serde attribute anywhere in it shows up in the wire shape.
+    fn fully_populated_snapshot() -> ObsSnapshot {
+        let mut mic = AudioState {
+            name: "Mic".to_string(),
+            alias: Some("mic".to_string()),
+            shortcut: Some("m".to_string()),
+            kind: Some("alsa_input_capture".to_string()),
+            muted: Some(true),
+            ..AudioState::default()
+        };
+        mic.set_level_with_db(0.25, -12.0);
+        ObsSnapshot {
+            connected: true,
+            obs_studio_version: Some("30.0.0".to_string()),
+            obs_websocket_version: Some("5.0.0".to_string()),
+            current_scene: Some("Main".to_string()),
+            scenes: vec![SceneState {
+                name: "Main".to_string(),
+                alias: Some("main".to_string()),
+                shortcut: Some("1".to_string()),
+                group: Some("Live".to_string()),
+                active: true,
+                hidden: true,
+            }],
+            audio_inputs: vec![mic],
+            streaming: true,
+            recording: true,
+            profiles: vec!["Default".to_string()],
+            current_profile: Some("Default".to_string()),
+            scene_collections: vec!["Podcast".to_string()],
+            current_scene_collection: Some("Podcast".to_string()),
+            scene_profiles: vec![SceneProfileState {
+                name: "streaming".to_string(),
+                hidden: vec!["Main".to_string()],
+            }],
+            active_scene_profile: Some("streaming".to_string()),
+            last_error: Some("connection refused".to_string()),
+            stats: Some(ObsStats {
+                cpu_usage_percent: 12.5,
+                memory_usage_mb: 512.0,
+                available_disk_space_mb: 100_000.0,
+                active_fps: 60.0,
+                average_frame_render_time_ms: 3.2,
+                render_skipped_frames: 1,
+                render_total_frames: 1000,
+                output_skipped_frames: 2,
+                output_total_frames: 999,
+            }),
+            stream_bitrate_kbps: Some(6000.5),
+            stream_duration_ms: Some(61_000),
+            record_duration_ms: Some(62_000),
+            updated_at: time::macros::datetime!(2026-01-01 00:00:00 UTC),
+        }
+    }
+
+    /// Compare the exact JSON text (key order included) with a fixture under
+    /// `tests/fixtures/ipc/`, or write it when `OBSCTL_BLESS=1`.
+    fn assert_wire_shape(fixture: &str, snapshot: &ObsSnapshot) {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/ipc")
+            .join(fixture);
+        let rendered = format!("{}\n", serde_json::to_string_pretty(snapshot).unwrap());
+        if std::env::var_os("OBSCTL_BLESS").is_some_and(|v| v == "1") {
+            std::fs::write(&path, rendered).unwrap();
+            return;
+        }
+        let expected = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(
+            rendered, expected,
+            "ObsSnapshot is the `state` topic payload: its wire shape changed"
+        );
+    }
+
+    #[test]
+    fn snapshot_wire_shape_is_pinned() {
+        assert_wire_shape("state_snapshot.json", &fully_populated_snapshot());
+    }
+
+    #[test]
+    fn default_snapshot_wire_shape_is_pinned() {
+        let snapshot = ObsSnapshot {
+            updated_at: time::macros::datetime!(2026-01-01 00:00:00 UTC),
+            ..ObsSnapshot::default()
+        };
+        assert_wire_shape("state_snapshot_default.json", &snapshot);
+    }
+
+    #[test]
+    fn pinned_snapshot_reads_back_unchanged() {
+        let text = include_str!("../../tests/fixtures/ipc/state_snapshot.json");
+        let read: ObsSnapshot = serde_json::from_str(text).unwrap();
+        assert_eq!(
+            serde_json::to_value(read).unwrap(),
+            serde_json::to_value(fully_populated_snapshot()).unwrap()
+        );
+    }
 }

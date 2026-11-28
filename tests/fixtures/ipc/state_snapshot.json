@@ -1,0 +1,63 @@
+{
+  "connected": true,
+  "obs_studio_version": "30.0.0",
+  "obs_websocket_version": "5.0.0",
+  "current_scene": "Main",
+  "scenes": [
+    {
+      "name": "Main",
+      "alias": "main",
+      "shortcut": "1",
+      "group": "Live",
+      "active": true,
+      "hidden": true
+    }
+  ],
+  "audio_inputs": [
+    {
+      "name": "Mic",
+      "alias": "mic",
+      "shortcut": "m",
+      "kind": "alsa_input_capture",
+      "muted": true,
+      "volume_mul": 0.25,
+      "volume_db": -12.0,
+      "volume_percent": 50
+    }
+  ],
+  "streaming": true,
+  "recording": true,
+  "profiles": [
+    "Default"
+  ],
+  "current_profile": "Default",
+  "scene_collections": [
+    "Podcast"
+  ],
+  "current_scene_collection": "Podcast",
+  "scene_profiles": [
+    {
+      "name": "streaming",
+      "hidden": [
+        "Main"
+      ]
+    }
+  ],
+  "active_scene_profile": "streaming",
+  "last_error": "connection refused",
+  "stats": {
+    "cpu_usage_percent": 12.5,
+    "memory_usage_mb": 512.0,
+    "available_disk_space_mb": 100000.0,
+    "active_fps": 60.0,
+    "average_frame_render_time_ms": 3.2,
+    "render_skipped_frames": 1,
+    "render_total_frames": 1000,
+    "output_skipped_frames": 2,
+    "output_total_frames": 999
+  },
+  "stream_bitrate_kbps": 6000.5,
+  "stream_duration_ms": 61000,
+  "record_duration_ms": 62000,
+  "updated_at": "2026-01-01T00:00:00Z"
+}
