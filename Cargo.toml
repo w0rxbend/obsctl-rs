@@ -43,3 +43,7 @@ tokio = { version = "1", features = ["full", "test-util"] }
 tempfile = "3"
 assert_cmd = "2"
 predicates = "3"
+# The architecture guard parses `src/` instead of matching `use` text;
+# `span-locations` gives its violation messages line numbers.
+syn = { version = "2", features = ["full", "visit"] }
+proc-macro2 = { version = "1", features = ["span-locations"] }

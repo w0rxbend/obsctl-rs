@@ -1,4 +1,3 @@
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, atomic::AtomicBool};
 use std::time::Duration;
@@ -37,35 +36,6 @@ use obsctl_rs::{
     },
 };
 use support::fake_obs_server::{PreparedResponse, spawn_fake_obs, spawn_silent_obs};
-
-#[test]
-fn ipc_protocol_cli_and_tui_do_not_import_obs_client() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    assert_no_obs_client_import(&root.join("src/ipc/protocol.rs"));
-    assert_no_obs_client_imports_in_dir(&root.join("src/cli"));
-    assert_no_obs_client_imports_in_dir(&root.join("src/tui"));
-}
-
-fn assert_no_obs_client_imports_in_dir(dir: &Path) {
-    for entry in fs::read_dir(dir).unwrap() {
-        let entry = entry.unwrap();
-        let path = entry.path();
-        if path.is_dir() {
-            assert_no_obs_client_imports_in_dir(&path);
-        } else if path.extension().is_some_and(|ext| ext == "rs") {
-            assert_no_obs_client_import(&path);
-        }
-    }
-}
-
-fn assert_no_obs_client_import(path: &Path) {
-    let source = fs::read_to_string(path).unwrap();
-    assert!(
-        !source.contains("obs::client"),
-        "{} must not import obs::client",
-        path.display()
-    );
-}
 
 async fn start_test_server_with_config(
     dir: &TempDir,

@@ -52,7 +52,7 @@ Crate layout — package `obsctl-rs`, lib crate `obsctl_rs`, binary `obsctl`. `m
 | `domain` | Pure logic: `command`, `parser` (TUI/palette command strings), `aliases` (alias/shortcut resolution), `volume`, `errors` (`ObsctlError`), `result` |
 | `tui` | `app` (event loop), `session` (subscribes to `state`/`events`/`logs`), `event_applier` (`ServerMessage` → `TuiModel`), `model`, `widgets/*`, `theme`, `layout`, `anim`, `completion`, `input` |
 | `config` | `model`/`schema` (validation, env-var expansion), `loader`, `writer`, `dump`, `paths` |
-| `support` | `validation` (token/env-var hardening), `redaction`, `fs`, `json` |
+| `support` | `validation` (token/env-var hardening), `redaction`, `fs` |
 | `runtime` | `logger` (separate CLI vs server init), `reconnect_policy`, `shutdown` |
 | `service` | systemd `--user` unit install/management |
 
@@ -73,15 +73,17 @@ snapshot before any change events; tests must account for it.
 
 ## Enforced boundaries
 
-`tests/architecture_boundaries.rs` and `tests/dependency_boundaries.rs` parse `src/` (comments and
-`#[cfg(test)]` modules stripped) and fail the build on violations:
+`tests/architecture_boundaries/` (`cargo test --test architecture_boundaries`) parses `src/` with `syn`
+and fails the build on violations. It resolves `use` trees (groups, aliases, `self`/`super`) and inline
+paths, including paths inside macro calls, and skips `#[cfg(test)]` items and the files they declare.
+The rules live in `tests/architecture_boundaries/rules.rs`:
 
-- `src/cli` and `src/tui` must not import `obs::client` — they may use `obs::state` types.
-- `src/ipc` must not import **any** `obs::*` implementation module.
-- `src/domain` must not import `ipc::protocol` wire types or `obs::client` types.
+- `src/cli` and `src/tui` must not reference `obs::client` — they may use `obs::state` types.
+- `src/ipc` must not reference **any** `obs::*` module.
+- `src/domain` must not reference `ipc::protocol` wire types or `obs::client` types.
 
-These guards match `use` statements only; fully-qualified inline paths (`crate::obs::client::X::y()`)
-slip past them, so keep the rule in mind rather than trusting the test alone.
+Blind spots: names reached only through a glob import (`use x::*`), and paths assembled from
+`macro_rules!` fragments (`$m::x`), are not resolved.
 
 ## Conventions
 
