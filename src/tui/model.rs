@@ -1874,27 +1874,21 @@ mod tests {
     }
 
     fn model_with_scenes(scenes: Vec<SceneState>) -> TuiModel {
-        let mut model = TuiModel {
-            snapshot: Some(ObsSnapshot {
-                scenes,
-                ..Default::default()
-            }),
+        let mut model = TuiModel::default();
+        model.set_snapshot(ObsSnapshot {
+            scenes,
             ..Default::default()
-        };
-        model.clamp_cursors();
+        });
         model
     }
 
     fn model_with_audio(inputs: Vec<AudioState>) -> TuiModel {
-        let mut model = TuiModel {
-            snapshot: Some(ObsSnapshot {
-                audio_inputs: inputs,
-                ..Default::default()
-            }),
-            focus: FocusPanel::Audio,
+        let mut model = TuiModel::default();
+        model.set_snapshot(ObsSnapshot {
+            audio_inputs: inputs,
             ..Default::default()
-        };
-        model.clamp_cursors();
+        });
+        model.focus = FocusPanel::Audio;
         model
     }
 
@@ -1998,15 +1992,12 @@ mod tests {
 
     #[test]
     fn profile_navigation_clamps_and_focuses() {
-        let mut model = TuiModel {
-            snapshot: Some(ObsSnapshot {
-                profiles: vec!["Default".to_string(), "Streaming".to_string()],
-                ..Default::default()
-            }),
-            focus: FocusPanel::Profiles,
+        let mut model = TuiModel::default();
+        model.set_snapshot(ObsSnapshot {
+            profiles: vec!["Default".to_string(), "Streaming".to_string()],
             ..Default::default()
-        };
-        model.clamp_cursors();
+        });
+        model.focus = FocusPanel::Profiles;
 
         assert_eq!(model.focused_profile(), Some("Default"));
         model.move_down();
@@ -2030,14 +2021,12 @@ mod tests {
     }
 
     fn model_with_stats(streaming: bool, stats: ObsStats) -> TuiModel {
-        let mut model = TuiModel {
-            snapshot: Some(ObsSnapshot {
-                streaming,
-                stats: Some(stats),
-                ..Default::default()
-            }),
+        let mut model = TuiModel::default();
+        model.set_snapshot(ObsSnapshot {
+            streaming,
+            stats: Some(stats),
             ..Default::default()
-        };
+        });
         model.record_metric_sample();
         model
     }
@@ -2140,15 +2129,12 @@ mod tests {
 
     #[test]
     fn scene_collection_navigation_clamps_and_focuses() {
-        let mut model = TuiModel {
-            snapshot: Some(ObsSnapshot {
-                scene_collections: vec!["Podcast".to_string(), "Gaming".to_string()],
-                ..Default::default()
-            }),
-            focus: FocusPanel::Collections,
+        let mut model = TuiModel::default();
+        model.set_snapshot(ObsSnapshot {
+            scene_collections: vec!["Podcast".to_string(), "Gaming".to_string()],
             ..Default::default()
-        };
-        model.clamp_cursors();
+        });
+        model.focus = FocusPanel::Collections;
 
         assert_eq!(model.focused_scene_collection(), Some("Podcast"));
         model.move_down();
@@ -2944,5 +2930,239 @@ mod tests {
             model.scene_flash.is_none(),
             "set_snapshot must not flash the scenes panel"
         );
+    }
+
+    // --- public API with no other direct test (characterization) ---
+
+    #[test]
+    fn nav_up_on_the_dashboard_moves_the_focused_cursor_and_stops_at_zero() {
+        let mut model = model_with_scenes(vec![
+            make_scene("A", false),
+            make_scene("B", false),
+            make_scene("C", false),
+        ]);
+        model.set_panel_cursor(FocusPanel::Scenes, 2);
+
+        model.nav_up(1);
+        assert_eq!(model.panel_cursor(FocusPanel::Scenes), 1);
+        model.nav_up(5);
+        assert_eq!(model.panel_cursor(FocusPanel::Scenes), 0);
+    }
+
+    #[test]
+    fn nav_up_in_settings_previews_the_theme_above() {
+        let mut model = TuiModel::default();
+        model.open_theme_picker();
+        model.preview_theme(2);
+
+        model.nav_up(1);
+
+        assert_eq!(model.settings_cursor, 1);
+        assert_eq!(model.theme, theme::at(1));
+    }
+
+    #[test]
+    fn preview_theme_clamps_and_keeps_the_origin_for_cancel() {
+        let mut model = TuiModel::default();
+        let original = model.theme;
+        model.open_theme_picker();
+
+        model.preview_theme(usize::MAX);
+        assert_eq!(model.settings_cursor, theme::ALL.len() - 1);
+        assert_eq!(model.theme, theme::at(theme::ALL.len() - 1));
+
+        model.cancel_theme_picker();
+        assert_eq!(model.theme, original);
+    }
+
+    fn palette_with_completions() -> CommandPaletteState {
+        CommandPaletteState {
+            active: true,
+            input: ":sc".to_string(),
+            completions: vec![":scene".to_string(), ":scenes".to_string()],
+            completion_idx: None,
+        }
+    }
+
+    #[test]
+    fn cycle_next_starts_at_the_first_completion_and_wraps() {
+        let mut palette = palette_with_completions();
+
+        palette.cycle_next();
+        assert_eq!(
+            (palette.completion_idx, palette.input.as_str()),
+            (Some(0), ":scene")
+        );
+        palette.cycle_next();
+        palette.cycle_next();
+        assert_eq!(
+            (palette.completion_idx, palette.input.as_str()),
+            (Some(0), ":scene")
+        );
+    }
+
+    #[test]
+    fn cycle_prev_starts_at_the_last_completion_and_wraps() {
+        let mut palette = palette_with_completions();
+
+        palette.cycle_prev();
+        assert_eq!(
+            (palette.completion_idx, palette.input.as_str()),
+            (Some(1), ":scenes")
+        );
+        palette.cycle_prev();
+        palette.cycle_prev();
+        assert_eq!(
+            (palette.completion_idx, palette.input.as_str()),
+            (Some(1), ":scenes")
+        );
+    }
+
+    #[test]
+    fn cycling_without_completions_changes_nothing() {
+        let mut palette = CommandPaletteState {
+            input: ":x".to_string(),
+            ..palette_with_completions()
+        };
+        palette.completions.clear();
+
+        palette.cycle_next();
+        palette.cycle_prev();
+
+        assert_eq!(
+            (palette.completion_idx, palette.input.as_str()),
+            (None, ":x")
+        );
+    }
+
+    #[test]
+    fn text_field_backspace_drops_one_char_and_tolerates_empty() {
+        let mut field = TextField {
+            value: "кіт".to_string(),
+        };
+        field.backspace();
+        assert_eq!(field.value, "кі");
+
+        let mut empty = TextField::default();
+        empty.backspace();
+        assert_eq!(empty.value, "");
+    }
+
+    #[test]
+    fn panel_len_counts_each_list_and_hides_hidden_scenes() {
+        let mut model = TuiModel::default();
+        model.set_snapshot(ObsSnapshot {
+            scenes: vec![make_scene("A", false), make_scene("B", true)],
+            audio_inputs: vec![audio("Mic", 50)],
+            profiles: vec!["Default".to_string(), "Streaming".to_string()],
+            scene_collections: vec!["Podcast".to_string()],
+            ..Default::default()
+        });
+
+        assert_eq!(model.panel_len(FocusPanel::Scenes), 1);
+        assert_eq!(model.panel_len(FocusPanel::Audio), 1);
+        assert_eq!(model.panel_len(FocusPanel::Profiles), 2);
+        assert_eq!(model.panel_len(FocusPanel::Collections), 1);
+    }
+
+    #[test]
+    fn focused_rows_are_none_without_a_snapshot() {
+        let model = TuiModel::default();
+        assert!(model.focused_scene().is_none());
+        assert!(model.focused_audio().is_none());
+        for panel in FocusPanel::ALL {
+            assert_eq!(model.panel_len(panel), 0);
+        }
+    }
+
+    #[test]
+    fn focused_rows_follow_the_cursors() {
+        let mut model = TuiModel::default();
+        model.set_snapshot(ObsSnapshot {
+            scenes: vec![make_scene("A", false), make_scene("B", false)],
+            audio_inputs: vec![audio("Mic", 50), audio("Desktop", 80)],
+            ..Default::default()
+        });
+        model.set_panel_cursor(FocusPanel::Scenes, 1);
+        model.set_panel_cursor(FocusPanel::Audio, 1);
+
+        assert_eq!(model.focused_scene().map(|s| s.name.as_str()), Some("B"));
+        assert_eq!(
+            model.focused_audio().map(|a| a.name.as_str()),
+            Some("Desktop")
+        );
+    }
+
+    #[test]
+    fn rich_ui_needs_both_icons_and_advanced_ui() {
+        let mut model = TuiModel::default();
+        for (show_icons, advanced_ui, rich) in [
+            (true, true, true),
+            (true, false, false),
+            (false, true, false),
+            (false, false, false),
+        ] {
+            model.show_icons = show_icons;
+            model.advanced_ui = advanced_ui;
+            assert_eq!(
+                model.rich_ui(),
+                rich,
+                "icons={show_icons} advanced={advanced_ui}"
+            );
+            assert_eq!(model.symbol("●", "*"), if rich { "●" } else { "*" });
+        }
+    }
+
+    #[test]
+    fn scene_profile_name_errors_name_their_locale_keys() {
+        assert_eq!(
+            SceneProfileNameError::Unusable.message_key(),
+            "tui.panels.scene_profiles.name_blank"
+        );
+        assert_eq!(
+            SceneProfileNameError::Taken.message_key(),
+            "tui.panels.scene_profiles.name_taken"
+        );
+    }
+
+    #[test]
+    fn frame_counters_copy_the_four_frame_fields() {
+        let counters = FrameCounters::from_stats(&ObsStats {
+            render_skipped_frames: 1,
+            render_total_frames: 2,
+            output_skipped_frames: 3,
+            output_total_frames: 4,
+            ..ObsStats::default()
+        });
+
+        assert_eq!(
+            counters,
+            FrameCounters {
+                render_skipped: 1,
+                render_total: 2,
+                output_skipped: 3,
+                output_total: 4,
+            }
+        );
+    }
+
+    #[test]
+    fn scene_profile_names_keep_the_snapshot_order() {
+        let mut model = TuiModel::default();
+        model.set_snapshot(ObsSnapshot {
+            scene_profiles: vec![
+                SceneProfileState {
+                    name: "zeta".to_string(),
+                    hidden: vec![],
+                },
+                SceneProfileState {
+                    name: "alpha".to_string(),
+                    hidden: vec![],
+                },
+            ],
+            ..Default::default()
+        });
+
+        assert_eq!(model.scene_profile_names(), ["zeta", "alpha"]);
     }
 }
