@@ -1,0 +1,168 @@
+== connected / rich ==
+╭ ◈ OBSCTL // BROADCAST COMMAND CENTER ────────────────────────────────────────╮
+│⚡  obsctl   studio automation console  •  frame 000000                        │
+│ ● daemon: connected    ● OBS: connected (v30.1.0)   ◆   scene: Main  ◇   prof│
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+== connected / ascii ==
++ OBSCTL // BROADCAST COMMAND CENTER ------------------------------------------+
+|# obsctl   studio automation console  |  frame 000000                         |
+|[* daemon: connected]  [* OBS: connected (v30.1.0)]  >   scene: Main  -   prof|
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
++------------------------------------------------------------------------------+
+== daemon_disconnected / rich ==
+╭ ◈ OBSCTL // BROADCAST COMMAND CENTER ────────────────────────────────────────╮
+│⚡  obsctl   studio automation console  •  frame 000000                        │
+│ ○ daemon: disconnected    ○ OBS: disconnected                                │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+== daemon_disconnected / ascii ==
++ OBSCTL // BROADCAST COMMAND CENTER ------------------------------------------+
+|# obsctl   studio automation console  |  frame 000000                         |
+|[- daemon: disconnected]  [- OBS: disconnected]                               |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
++------------------------------------------------------------------------------+
+== obs_error / rich ==
+╭ ◈ OBSCTL // BROADCAST COMMAND CENTER ────────────────────────────────────────╮
+│⚡  obsctl   studio automation console  •  frame 000000                        │
+│ ● daemon: connected    ○ OBS: disconnected                                   │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+== obs_error / ascii ==
++ OBSCTL // BROADCAST COMMAND CENTER ------------------------------------------+
+|# obsctl   studio automation console  |  frame 000000                         |
+|[* daemon: connected]  [- OBS: disconnected]                                  |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
++------------------------------------------------------------------------------+
+== empty / rich ==
+╭ ◈ OBSCTL // BROADCAST COMMAND CENTER ────────────────────────────────────────╮
+│⚡  obsctl   studio automation console  •  frame 000000                        │
+│ ● daemon: connected    ● OBS: connected (v?)                                 │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+== empty / ascii ==
++ OBSCTL // BROADCAST COMMAND CENTER ------------------------------------------+
+|# obsctl   studio automation console  |  frame 000000                         |
+|[* daemon: connected]  [* OBS: connected (v?)]                                |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
++------------------------------------------------------------------------------+

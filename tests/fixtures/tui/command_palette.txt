@@ -1,0 +1,168 @@
+== connected / rich ==
+┏ ⌘  Command Palette  03   type command  ↵ run  ⇥ complete  esc close ━━━━━━━━━┓
+┃                                                                              ┃
+┃❯  :scene █                                                                   ┃
+┃  [:scene Cam] [:scene m] [:scene Main]                                       ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+== connected / ascii ==
++ >  Command Palette  03   type command  Enter run  Tab complete  Esc close ---+
+|                                                                              |
+|>  :scene _                                                                   |
+|  [:scene Cam] [:scene m] [:scene Main]                                       |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
++------------------------------------------------------------------------------+
+== daemon_disconnected / rich ==
+┏ ⌘  Command Palette  00   type command  ↵ run  ⇥ complete  esc close ━━━━━━━━━┓
+┃                                                                              ┃
+┃❯  :scene █                                                                   ┃
+┃  no completions                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+== daemon_disconnected / ascii ==
++ >  Command Palette  00   type command  Enter run  Tab complete  Esc close ---+
+|                                                                              |
+|>  :scene _                                                                   |
+|  no completions                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
++------------------------------------------------------------------------------+
+== obs_error / rich ==
+┏ ⌘  Command Palette  00   type command  ↵ run  ⇥ complete  esc close ━━━━━━━━━┓
+┃                                                                              ┃
+┃❯  :scene █                                                                   ┃
+┃  no completions                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+== obs_error / ascii ==
++ >  Command Palette  00   type command  Enter run  Tab complete  Esc close ---+
+|                                                                              |
+|>  :scene _                                                                   |
+|  no completions                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
++------------------------------------------------------------------------------+
+== empty / rich ==
+┏ ⌘  Command Palette  00   type command  ↵ run  ⇥ complete  esc close ━━━━━━━━━┓
+┃                                                                              ┃
+┃❯  :scene █                                                                   ┃
+┃  no completions                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+== empty / ascii ==
++ >  Command Palette  00   type command  Enter run  Tab complete  Esc close ---+
+|                                                                              |
+|>  :scene _                                                                   |
+|  no completions                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
++------------------------------------------------------------------------------+

@@ -1,0 +1,168 @@
+== connected / rich ==
+╔ obsctl — daemon unavailable ═════════════════════════════════════════════════╗
+║⚠  obsctl server is not running                                               ║
+║                                                                              ║
+║Could not connect to obsctl daemon.                                           ║
+║                                                                              ║
+║Start the daemon with:                                                        ║
+║  obsctl server --headless                                                    ║
+║Or install the service:                                                       ║
+║  obsctl service install                                                      ║
+║  systemctl --user enable --now obsctl.service                                ║
+║                                                                              ║
+║Press R to retry, q to quit.                                                  ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+== connected / ascii ==
++ obsctl - daemon unavailable -------------------------------------------------+
+|!  obsctl server is not running                                               |
+|                                                                              |
+|Could not connect to obsctl daemon.                                           |
+|                                                                              |
+|Start the daemon with:                                                        |
+|  obsctl server --headless                                                    |
+|Or install the service:                                                       |
+|  obsctl service install                                                      |
+|  systemctl --user enable --now obsctl.service                                |
+|                                                                              |
+|Press R to retry, q to quit.                                                  |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
++------------------------------------------------------------------------------+
+== daemon_disconnected / rich ==
+╔ obsctl — daemon unavailable ═════════════════════════════════════════════════╗
+║⚠  obsctl server is not running                                               ║
+║                                                                              ║
+║Could not connect to obsctl daemon.                                           ║
+║                                                                              ║
+║Start the daemon with:                                                        ║
+║  obsctl server --headless                                                    ║
+║Or install the service:                                                       ║
+║  obsctl service install                                                      ║
+║  systemctl --user enable --now obsctl.service                                ║
+║                                                                              ║
+║Press R to retry, q to quit.                                                  ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+== daemon_disconnected / ascii ==
++ obsctl - daemon unavailable -------------------------------------------------+
+|!  obsctl server is not running                                               |
+|                                                                              |
+|Could not connect to obsctl daemon.                                           |
+|                                                                              |
+|Start the daemon with:                                                        |
+|  obsctl server --headless                                                    |
+|Or install the service:                                                       |
+|  obsctl service install                                                      |
+|  systemctl --user enable --now obsctl.service                                |
+|                                                                              |
+|Press R to retry, q to quit.                                                  |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
++------------------------------------------------------------------------------+
+== obs_error / rich ==
+╔ obsctl — daemon unavailable ═════════════════════════════════════════════════╗
+║⚠  obsctl server is not running                                               ║
+║                                                                              ║
+║Could not connect to obsctl daemon.                                           ║
+║                                                                              ║
+║Start the daemon with:                                                        ║
+║  obsctl server --headless                                                    ║
+║Or install the service:                                                       ║
+║  obsctl service install                                                      ║
+║  systemctl --user enable --now obsctl.service                                ║
+║                                                                              ║
+║Press R to retry, q to quit.                                                  ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+== obs_error / ascii ==
++ obsctl - daemon unavailable -------------------------------------------------+
+|!  obsctl server is not running                                               |
+|                                                                              |
+|Could not connect to obsctl daemon.                                           |
+|                                                                              |
+|Start the daemon with:                                                        |
+|  obsctl server --headless                                                    |
+|Or install the service:                                                       |
+|  obsctl service install                                                      |
+|  systemctl --user enable --now obsctl.service                                |
+|                                                                              |
+|Press R to retry, q to quit.                                                  |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
++------------------------------------------------------------------------------+
+== empty / rich ==
+╔ obsctl — daemon unavailable ═════════════════════════════════════════════════╗
+║⚠  obsctl server is not running                                               ║
+║                                                                              ║
+║Could not connect to obsctl daemon.                                           ║
+║                                                                              ║
+║Start the daemon with:                                                        ║
+║  obsctl server --headless                                                    ║
+║Or install the service:                                                       ║
+║  obsctl service install                                                      ║
+║  systemctl --user enable --now obsctl.service                                ║
+║                                                                              ║
+║Press R to retry, q to quit.                                                  ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+== empty / ascii ==
++ obsctl - daemon unavailable -------------------------------------------------+
+|!  obsctl server is not running                                               |
+|                                                                              |
+|Could not connect to obsctl daemon.                                           |
+|                                                                              |
+|Start the daemon with:                                                        |
+|  obsctl server --headless                                                    |
+|Or install the service:                                                       |
+|  obsctl service install                                                      |
+|  systemctl --user enable --now obsctl.service                                |
+|                                                                              |
+|Press R to retry, q to quit.                                                  |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
++------------------------------------------------------------------------------+

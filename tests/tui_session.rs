@@ -26,7 +26,7 @@ fn make_snapshot(connected: bool) -> ObsSnapshot {
         }],
         streaming: false,
         recording: false,
-        updated_at: OffsetDateTime::now_utc(),
+        updated_at: time::macros::datetime!(2026-01-01 00:00:00 UTC),
         ..ObsSnapshot::default()
     }
 }

@@ -1,0 +1,168 @@
+== connected / rich ==
+╔ ⚙ Settings // Appearance Lab // ↑↓/jk preview · Enter apply · Esc cancel ════╗
+║╭ Themes // 29 palettes ──────────╮╭ Preview: Claude ────────────────────────╮║
+║│████████  Claude                 ││◈ OBSCTL // THEME PREVIEW                │║
+║│████████  Codex                  ││                                         │║
+║│████████  Btop                   ││● LIVE   ◉ REC   ◆ SCENE ACTIVE          │║
+║│████████  Nord                   ││✓ connected                              │║
+║│████████  Dracula                ││⚠ warning                                │║
+║│████████  Gruvbox                ││ℹ info                                   │║
+║│████████  Solarized Dark         ││▰▰▰▰▰▰▰▰▰▱▱▱  -12.4 dB                   │║
+║│████████  Monokai                ││CPU  ▁▂▃▅▄▆▇█▆▄   NET  ▁▁▂▃▅▇▅▃          │║
+║│████████  One Dark               ││muted text                               │║
+║│████████  Tokyo Night            ││                                         │║
+║│████████  Catppuccin Mocha       ││ selected row                            │║
+║│████████  Rose Pine              ││                                         │║
+║│████████  Kanagawa Wave          ││                                         │║
+║│████████  Everforest Dark        ││                                         │║
+║│████████  Ayu Mirage             ││                                         │║
+║│████████  GitHub Dark            ││                                         │║
+║╰─────────────────────────────────╯╰─────────────────────────────────────────╯║
+╚══════════════════════════════════════════════════════════════════════════════╝
+== connected / ascii ==
++ Settings // Appearance // arrows preview | Enter apply | Esc cancel ---------+
+|+ Themes // 29 palettes ----------++ Preview: Claude ------------------------+|
+||########  Claude                 ||OBSCTL // THEME PREVIEW                  ||
+||########  Codex                  ||                                         ||
+||########  Btop                   ||* LIVE   * REC   > SCENE ACTIVE          ||
+||########  Nord                   ||+ connected                              ||
+||########  Dracula                ||! warning                                ||
+||########  Gruvbox                ||i info                                   ||
+||########  Solarized Dark         ||#######...  -12.4 dB                     ||
+||########  Monokai                ||CPU  .-=+*#*+   NET  ..-=*#+-            ||
+||########  One Dark               ||muted text                               ||
+||########  Tokyo Night            ||                                         ||
+||########  Catppuccin Mocha       || selected row                            ||
+||########  Rose Pine              ||                                         ||
+||########  Kanagawa Wave          ||                                         ||
+||########  Everforest Dark        ||                                         ||
+||########  Ayu Mirage             ||                                         ||
+||########  GitHub Dark            ||                                         ||
+|+---------------------------------++-----------------------------------------+|
++------------------------------------------------------------------------------+
+== daemon_disconnected / rich ==
+╔ ⚙ Settings // Appearance Lab // ↑↓/jk preview · Enter apply · Esc cancel ════╗
+║╭ Themes // 29 palettes ──────────╮╭ Preview: Claude ────────────────────────╮║
+║│████████  Claude                 ││◈ OBSCTL // THEME PREVIEW                │║
+║│████████  Codex                  ││                                         │║
+║│████████  Btop                   ││● LIVE   ◉ REC   ◆ SCENE ACTIVE          │║
+║│████████  Nord                   ││✓ connected                              │║
+║│████████  Dracula                ││⚠ warning                                │║
+║│████████  Gruvbox                ││ℹ info                                   │║
+║│████████  Solarized Dark         ││▰▰▰▰▰▰▰▰▰▱▱▱  -12.4 dB                   │║
+║│████████  Monokai                ││CPU  ▁▂▃▅▄▆▇█▆▄   NET  ▁▁▂▃▅▇▅▃          │║
+║│████████  One Dark               ││muted text                               │║
+║│████████  Tokyo Night            ││                                         │║
+║│████████  Catppuccin Mocha       ││ selected row                            │║
+║│████████  Rose Pine              ││                                         │║
+║│████████  Kanagawa Wave          ││                                         │║
+║│████████  Everforest Dark        ││                                         │║
+║│████████  Ayu Mirage             ││                                         │║
+║│████████  GitHub Dark            ││                                         │║
+║╰─────────────────────────────────╯╰─────────────────────────────────────────╯║
+╚══════════════════════════════════════════════════════════════════════════════╝
+== daemon_disconnected / ascii ==
++ Settings // Appearance // arrows preview | Enter apply | Esc cancel ---------+
+|+ Themes // 29 palettes ----------++ Preview: Claude ------------------------+|
+||########  Claude                 ||OBSCTL // THEME PREVIEW                  ||
+||########  Codex                  ||                                         ||
+||########  Btop                   ||* LIVE   * REC   > SCENE ACTIVE          ||
+||########  Nord                   ||+ connected                              ||
+||########  Dracula                ||! warning                                ||
+||########  Gruvbox                ||i info                                   ||
+||########  Solarized Dark         ||#######...  -12.4 dB                     ||
+||########  Monokai                ||CPU  .-=+*#*+   NET  ..-=*#+-            ||
+||########  One Dark               ||muted text                               ||
+||########  Tokyo Night            ||                                         ||
+||########  Catppuccin Mocha       || selected row                            ||
+||########  Rose Pine              ||                                         ||
+||########  Kanagawa Wave          ||                                         ||
+||########  Everforest Dark        ||                                         ||
+||########  Ayu Mirage             ||                                         ||
+||########  GitHub Dark            ||                                         ||
+|+---------------------------------++-----------------------------------------+|
++------------------------------------------------------------------------------+
+== obs_error / rich ==
+╔ ⚙ Settings // Appearance Lab // ↑↓/jk preview · Enter apply · Esc cancel ════╗
+║╭ Themes // 29 palettes ──────────╮╭ Preview: Claude ────────────────────────╮║
+║│████████  Claude                 ││◈ OBSCTL // THEME PREVIEW                │║
+║│████████  Codex                  ││                                         │║
+║│████████  Btop                   ││● LIVE   ◉ REC   ◆ SCENE ACTIVE          │║
+║│████████  Nord                   ││✓ connected                              │║
+║│████████  Dracula                ││⚠ warning                                │║
+║│████████  Gruvbox                ││ℹ info                                   │║
+║│████████  Solarized Dark         ││▰▰▰▰▰▰▰▰▰▱▱▱  -12.4 dB                   │║
+║│████████  Monokai                ││CPU  ▁▂▃▅▄▆▇█▆▄   NET  ▁▁▂▃▅▇▅▃          │║
+║│████████  One Dark               ││muted text                               │║
+║│████████  Tokyo Night            ││                                         │║
+║│████████  Catppuccin Mocha       ││ selected row                            │║
+║│████████  Rose Pine              ││                                         │║
+║│████████  Kanagawa Wave          ││                                         │║
+║│████████  Everforest Dark        ││                                         │║
+║│████████  Ayu Mirage             ││                                         │║
+║│████████  GitHub Dark            ││                                         │║
+║╰─────────────────────────────────╯╰─────────────────────────────────────────╯║
+╚══════════════════════════════════════════════════════════════════════════════╝
+== obs_error / ascii ==
++ Settings // Appearance // arrows preview | Enter apply | Esc cancel ---------+
+|+ Themes // 29 palettes ----------++ Preview: Claude ------------------------+|
+||########  Claude                 ||OBSCTL // THEME PREVIEW                  ||
+||########  Codex                  ||                                         ||
+||########  Btop                   ||* LIVE   * REC   > SCENE ACTIVE          ||
+||########  Nord                   ||+ connected                              ||
+||########  Dracula                ||! warning                                ||
+||########  Gruvbox                ||i info                                   ||
+||########  Solarized Dark         ||#######...  -12.4 dB                     ||
+||########  Monokai                ||CPU  .-=+*#*+   NET  ..-=*#+-            ||
+||########  One Dark               ||muted text                               ||
+||########  Tokyo Night            ||                                         ||
+||########  Catppuccin Mocha       || selected row                            ||
+||########  Rose Pine              ||                                         ||
+||########  Kanagawa Wave          ||                                         ||
+||########  Everforest Dark        ||                                         ||
+||########  Ayu Mirage             ||                                         ||
+||########  GitHub Dark            ||                                         ||
+|+---------------------------------++-----------------------------------------+|
++------------------------------------------------------------------------------+
+== empty / rich ==
+╔ ⚙ Settings // Appearance Lab // ↑↓/jk preview · Enter apply · Esc cancel ════╗
+║╭ Themes // 29 palettes ──────────╮╭ Preview: Claude ────────────────────────╮║
+║│████████  Claude                 ││◈ OBSCTL // THEME PREVIEW                │║
+║│████████  Codex                  ││                                         │║
+║│████████  Btop                   ││● LIVE   ◉ REC   ◆ SCENE ACTIVE          │║
+║│████████  Nord                   ││✓ connected                              │║
+║│████████  Dracula                ││⚠ warning                                │║
+║│████████  Gruvbox                ││ℹ info                                   │║
+║│████████  Solarized Dark         ││▰▰▰▰▰▰▰▰▰▱▱▱  -12.4 dB                   │║
+║│████████  Monokai                ││CPU  ▁▂▃▅▄▆▇█▆▄   NET  ▁▁▂▃▅▇▅▃          │║
+║│████████  One Dark               ││muted text                               │║
+║│████████  Tokyo Night            ││                                         │║
+║│████████  Catppuccin Mocha       ││ selected row                            │║
+║│████████  Rose Pine              ││                                         │║
+║│████████  Kanagawa Wave          ││                                         │║
+║│████████  Everforest Dark        ││                                         │║
+║│████████  Ayu Mirage             ││                                         │║
+║│████████  GitHub Dark            ││                                         │║
+║╰─────────────────────────────────╯╰─────────────────────────────────────────╯║
+╚══════════════════════════════════════════════════════════════════════════════╝
+== empty / ascii ==
++ Settings // Appearance // arrows preview | Enter apply | Esc cancel ---------+
+|+ Themes // 29 palettes ----------++ Preview: Claude ------------------------+|
+||########  Claude                 ||OBSCTL // THEME PREVIEW                  ||
+||########  Codex                  ||                                         ||
+||########  Btop                   ||* LIVE   * REC   > SCENE ACTIVE          ||
+||########  Nord                   ||+ connected                              ||
+||########  Dracula                ||! warning                                ||
+||########  Gruvbox                ||i info                                   ||
+||########  Solarized Dark         ||#######...  -12.4 dB                     ||
+||########  Monokai                ||CPU  .-=+*#*+   NET  ..-=*#+-            ||
+||########  One Dark               ||muted text                               ||
+||########  Tokyo Night            ||                                         ||
+||########  Catppuccin Mocha       || selected row                            ||
+||########  Rose Pine              ||                                         ||
+||########  Kanagawa Wave          ||                                         ||
+||########  Everforest Dark        ||                                         ||
+||########  Ayu Mirage             ||                                         ||
+||########  GitHub Dark            ||                                         ||
+|+---------------------------------++-----------------------------------------+|
++------------------------------------------------------------------------------+

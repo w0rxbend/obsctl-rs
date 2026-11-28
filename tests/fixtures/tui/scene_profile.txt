@@ -1,0 +1,168 @@
+== connected / rich ==
+                                                                                
+                                                                                
+                                                                                
+            ╭ Scene Profiles ──────────────────────────────────────╮            
+            │ ＋  new scene profile                                 │            
+            │no scene profiles yet — press Enter to make one       │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │↑↓ move · ↵ edit · a activate · c clear · d delete ·  │            
+            │esc close                                             │            
+            ╰──────────────────────────────────────────────────────╯            
+                                                                                
+                                                                                
+                                                                                
+== connected / ascii ==
+                                                                                
+                                                                                
+                                                                                
+            + Scene Profiles --------------------------------------+            
+            | + new scene profile                                  |            
+            |no scene profiles yet - press Enter to make one       |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |jk move | Enter edit | a activate | c clear | d delete|            
+            || Esc close                                           |            
+            +------------------------------------------------------+            
+                                                                                
+                                                                                
+                                                                                
+== daemon_disconnected / rich ==
+                                                                                
+                                                                                
+                                                                                
+            ╭ Scene Profiles ──────────────────────────────────────╮            
+            │ ＋  new scene profile                                 │            
+            │no scene profiles yet — press Enter to make one       │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │↑↓ move · ↵ edit · a activate · c clear · d delete ·  │            
+            │esc close                                             │            
+            ╰──────────────────────────────────────────────────────╯            
+                                                                                
+                                                                                
+                                                                                
+== daemon_disconnected / ascii ==
+                                                                                
+                                                                                
+                                                                                
+            + Scene Profiles --------------------------------------+            
+            | + new scene profile                                  |            
+            |no scene profiles yet - press Enter to make one       |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |jk move | Enter edit | a activate | c clear | d delete|            
+            || Esc close                                           |            
+            +------------------------------------------------------+            
+                                                                                
+                                                                                
+                                                                                
+== obs_error / rich ==
+                                                                                
+                                                                                
+                                                                                
+            ╭ Scene Profiles ──────────────────────────────────────╮            
+            │ ＋  new scene profile                                 │            
+            │no scene profiles yet — press Enter to make one       │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │↑↓ move · ↵ edit · a activate · c clear · d delete ·  │            
+            │esc close                                             │            
+            ╰──────────────────────────────────────────────────────╯            
+                                                                                
+                                                                                
+                                                                                
+== obs_error / ascii ==
+                                                                                
+                                                                                
+                                                                                
+            + Scene Profiles --------------------------------------+            
+            | + new scene profile                                  |            
+            |no scene profiles yet - press Enter to make one       |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |jk move | Enter edit | a activate | c clear | d delete|            
+            || Esc close                                           |            
+            +------------------------------------------------------+            
+                                                                                
+                                                                                
+                                                                                
+== empty / rich ==
+                                                                                
+                                                                                
+                                                                                
+            ╭ Scene Profiles ──────────────────────────────────────╮            
+            │ ＋  new scene profile                                 │            
+            │no scene profiles yet — press Enter to make one       │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │                                                      │            
+            │↑↓ move · ↵ edit · a activate · c clear · d delete ·  │            
+            │esc close                                             │            
+            ╰──────────────────────────────────────────────────────╯            
+                                                                                
+                                                                                
+                                                                                
+== empty / ascii ==
+                                                                                
+                                                                                
+                                                                                
+            + Scene Profiles --------------------------------------+            
+            | + new scene profile                                  |            
+            |no scene profiles yet - press Enter to make one       |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |                                                      |            
+            |jk move | Enter edit | a activate | c clear | d delete|            
+            || Esc close                                           |            
+            +------------------------------------------------------+            
+                                                                                
+                                                                                
+                                                                                

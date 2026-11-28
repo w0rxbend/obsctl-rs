@@ -1,0 +1,168 @@
+== connected / rich ==
+╭ ◉ LIVE TELEMETRY ────────────────────────────────────────────────────────────╮
+│🎬  Main  │  waiting for OBS metrics…                                          │
+│⌁ telemetry idle — no CPU or memory samples yet                               │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+== connected / ascii ==
++ LIVE TELEMETRY --------------------------------------------------------------+
+|SCN Main  |  waiting for OBS metrics...                                       |
+|~ telemetry idle - no CPU or memory samples yet                               |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
++------------------------------------------------------------------------------+
+== daemon_disconnected / rich ==
+╭ ◉ LIVE TELEMETRY ────────────────────────────────────────────────────────────╮
+│🎬  no active scene  │  waiting for OBS metrics…                               │
+│⌁ telemetry idle — no CPU or memory samples yet                               │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+== daemon_disconnected / ascii ==
++ LIVE TELEMETRY --------------------------------------------------------------+
+|SCN no active scene  |  waiting for OBS metrics...                            |
+|~ telemetry idle - no CPU or memory samples yet                               |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
++------------------------------------------------------------------------------+
+== obs_error / rich ==
+╭ ◉ LIVE TELEMETRY ────────────────────────────────────────────────────────────╮
+│🎬  no active scene  │  waiting for OBS metrics…                               │
+│⌁ telemetry idle — no CPU or memory samples yet                               │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+== obs_error / ascii ==
++ LIVE TELEMETRY --------------------------------------------------------------+
+|SCN no active scene  |  waiting for OBS metrics...                            |
+|~ telemetry idle - no CPU or memory samples yet                               |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
++------------------------------------------------------------------------------+
+== empty / rich ==
+╭ ◉ LIVE TELEMETRY ────────────────────────────────────────────────────────────╮
+│🎬  no active scene  │  waiting for OBS metrics…                               │
+│⌁ telemetry idle — no CPU or memory samples yet                               │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+== empty / ascii ==
++ LIVE TELEMETRY --------------------------------------------------------------+
+|SCN no active scene  |  waiting for OBS metrics...                            |
+|~ telemetry idle - no CPU or memory samples yet                               |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
++------------------------------------------------------------------------------+

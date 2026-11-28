@@ -1,0 +1,168 @@
+== connected / rich ==
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+             ╭ <leader> ──────────────────────────────────────────╮             
+             │   f → +find              p → +panel                │             
+             │   s → +stream            c → +config               │             
+             │   o → +obs               u → +ui                   │             
+             │   P → scene profiles     N → next scene profi      │             
+             │   : → command palette    q → quit                  │             
+             ╰────────────────────────────────────────────────────╯             
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+== connected / ascii ==
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+             + <leader> ------------------------------------------+             
+             |   f > +find              p > +panel                |             
+             |   s > +stream            c > +config               |             
+             |   o > +obs               u > +ui                   |             
+             |   P > scene profiles     N > next scene profi      |             
+             |   : > command palette    q > quit                  |             
+             +----------------------------------------------------+             
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+== daemon_disconnected / rich ==
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+             ╭ <leader> ──────────────────────────────────────────╮             
+             │   f → +find              p → +panel                │             
+             │   s → +stream            c → +config               │             
+             │   o → +obs               u → +ui                   │             
+             │   P → scene profiles     N → next scene profi      │             
+             │   : → command palette    q → quit                  │             
+             ╰────────────────────────────────────────────────────╯             
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+== daemon_disconnected / ascii ==
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+             + <leader> ------------------------------------------+             
+             |   f > +find              p > +panel                |             
+             |   s > +stream            c > +config               |             
+             |   o > +obs               u > +ui                   |             
+             |   P > scene profiles     N > next scene profi      |             
+             |   : > command palette    q > quit                  |             
+             +----------------------------------------------------+             
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+== obs_error / rich ==
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+             ╭ <leader> ──────────────────────────────────────────╮             
+             │   f → +find              p → +panel                │             
+             │   s → +stream            c → +config               │             
+             │   o → +obs               u → +ui                   │             
+             │   P → scene profiles     N → next scene profi      │             
+             │   : → command palette    q → quit                  │             
+             ╰────────────────────────────────────────────────────╯             
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+== obs_error / ascii ==
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+             + <leader> ------------------------------------------+             
+             |   f > +find              p > +panel                |             
+             |   s > +stream            c > +config               |             
+             |   o > +obs               u > +ui                   |             
+             |   P > scene profiles     N > next scene profi      |             
+             |   : > command palette    q > quit                  |             
+             +----------------------------------------------------+             
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+== empty / rich ==
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+             ╭ <leader> ──────────────────────────────────────────╮             
+             │   f → +find              p → +panel                │             
+             │   s → +stream            c → +config               │             
+             │   o → +obs               u → +ui                   │             
+             │   P → scene profiles     N → next scene profi      │             
+             │   : → command palette    q → quit                  │             
+             ╰────────────────────────────────────────────────────╯             
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+== empty / ascii ==
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+             + <leader> ------------------------------------------+             
+             |   f > +find              p > +panel                |             
+             |   s > +stream            c > +config               |             
+             |   o > +obs               u > +ui                   |             
+             |   P > scene profiles     N > next scene profi      |             
+             |   : > command palette    q > quit                  |             
+             +----------------------------------------------------+             
+                                                                                
+                                                                                
+                                                                                
+                                                                                

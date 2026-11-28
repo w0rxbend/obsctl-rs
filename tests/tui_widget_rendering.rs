@@ -15,6 +15,9 @@ use obsctl_rs::{
 use ratatui::{Terminal, backend::TestBackend, layout::Rect};
 use time::OffsetDateTime;
 
+/// Fixtures never read the wall clock, so no render can depend on "now".
+const FIXED_TIME: OffsetDateTime = time::macros::datetime!(2026-01-01 00:00:00 UTC);
+
 fn term(width: u16, height: u16) -> Terminal<TestBackend> {
     Terminal::new(TestBackend::new(width, height)).expect("terminal")
 }
@@ -71,7 +74,7 @@ fn snap_connected() -> ObsSnapshot {
         current_profile: Some("Default".into()),
         scene_collections: vec!["Podcast".into(), "Gaming".into()],
         current_scene_collection: Some("Podcast".into()),
-        updated_at: OffsetDateTime::now_utc(),
+        updated_at: FIXED_TIME,
         ..ObsSnapshot::default()
     }
 }
@@ -79,7 +82,7 @@ fn snap_connected() -> ObsSnapshot {
 fn snap_disconnected_with_error() -> ObsSnapshot {
     ObsSnapshot {
         last_error: Some("connection refused".into()),
-        updated_at: OffsetDateTime::now_utc(),
+        updated_at: FIXED_TIME,
         ..ObsSnapshot::default()
     }
 }
@@ -1205,41 +1208,6 @@ fn collections_renders_empty_list_without_panic() {
 
 // ── full dashboard layout ────────────────────────────────────────────────────
 
-#[test]
-fn full_dashboard_renders_all_panels_with_new_layout() {
-    use obsctl_rs::tui::layout;
-
-    let model = model_connected();
-    let mut t = term(100, 40);
-    t.draw(|f| {
-        let areas = layout::compute(f, model.streaming());
-        widgets::header::render(f, areas.header, &model);
-        widgets::live_bar::render(f, areas.live_bar, &model, areas.status.is_none());
-        if let Some(status) = areas.status {
-            widgets::status::render(f, status, &model);
-        }
-        let _ = widgets::scenes::render(f, areas.scenes, &model);
-        widgets::audio::render(f, areas.audio, &model);
-        let _ = widgets::profiles::render(f, areas.profiles, &model);
-        let _ = widgets::collections::render(f, areas.collections, &model);
-        widgets::logs::render(f, areas.logs, &model);
-        widgets::command_palette::render(f, areas.palette, &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
-    assert!(out.contains("Scenes"), "scenes panel should render");
-    assert!(out.contains("Audio"), "audio panel should render");
-    assert!(out.contains("Profiles"), "profiles panel should render");
-    assert!(
-        out.contains("Collections"),
-        "collections panel should render"
-    );
-    assert!(out.contains("Main"), "scene name should render");
-    assert!(out.contains("Mic"), "audio input name should render");
-    assert!(out.contains("Streaming"), "profile name should render");
-    assert!(out.contains("Gaming"), "collection name should render");
-}
-
 // ── logs widget ──────────────────────────────────────────────────────────────
 
 #[test]
@@ -1592,34 +1560,15 @@ fn splash_survives_minimum_terminal_size() {
     .unwrap();
 }
 
+/// The dashboard half of this check lives in `src/tui/render.rs`, where it
+/// goes through the real frame renderer.
 #[test]
-fn simplified_ui_renders_the_dashboard_and_splash_as_ascii_only() {
+fn simplified_ui_renders_settings_unavailable_and_splash_as_ascii_only() {
     let mut model = model_connected();
     model.advanced_ui = false;
     // Icons remain enabled in config by default; simplified mode must still
     // force every widget onto its ASCII fallback.
     model.show_icons = true;
-    model.record_meter_level("Mic".into(), 0.42);
-
-    let mut dashboard = term(120, 34);
-    dashboard
-        .draw(|f| {
-            widgets::header::render(f, Rect::new(0, 0, 88, 4), &model);
-            widgets::live_bar::render(f, Rect::new(0, 4, 88, 4), &model, false);
-            widgets::status::render(f, Rect::new(88, 0, 32, 8), &model);
-            let _ = widgets::scenes::render(f, Rect::new(0, 8, 40, 10), &model);
-            widgets::audio::render(f, Rect::new(40, 8, 40, 10), &model);
-            let _ = widgets::profiles::render(f, Rect::new(80, 8, 20, 10), &model);
-            let _ = widgets::collections::render(f, Rect::new(100, 8, 20, 10), &model);
-            widgets::logs::render(f, Rect::new(0, 18, 120, 8), &model);
-            widgets::command_palette::render(f, Rect::new(0, 26, 120, 4), &model);
-        })
-        .unwrap();
-    let dashboard_output = buf_string(&dashboard);
-    assert!(
-        dashboard_output.is_ascii(),
-        "simplified dashboard emitted non-ASCII characters: {dashboard_output}"
-    );
 
     let mut settings = term(100, 20);
     settings
@@ -2010,41 +1959,6 @@ fn stats_pane_survives_minimum_terminal_size() {
         widgets::stats::render(f, Rect::new(0, 0, 12, 3), &model);
     })
     .unwrap();
-}
-
-#[test]
-fn dashboard_shows_the_stats_pane_only_while_streaming() {
-    use obsctl_rs::tui::layout;
-
-    fn dashboard(model: &TuiModel) -> String {
-        let mut t = term(120, 40);
-        t.draw(|f| {
-            let areas = layout::compute(f, model.streaming());
-            widgets::logs::render(f, areas.logs, model);
-            if let Some(stats) = areas.stats {
-                widgets::stats::render(f, stats, model);
-            }
-        })
-        .unwrap();
-        buf_string(&t)
-    }
-
-    let idle = dashboard(&model_connected());
-    assert!(idle.contains("Logs"), "logs should always render");
-    assert!(
-        !idle.contains("Stream Health"),
-        "stats pane should stay hidden while idle; got:\n{idle}"
-    );
-
-    let live = dashboard(&model_streaming(healthy_stats()));
-    assert!(
-        live.contains("Logs"),
-        "logs should keep its pane while streaming"
-    );
-    assert!(
-        live.contains("Stream Health"),
-        "stats pane should appear beside logs while streaming; got:\n{live}"
-    );
 }
 
 /// Clicking a row in a scrolled panel must select the item actually drawn
@@ -2727,5 +2641,154 @@ fn the_scenes_panel_title_reads_as_shown_out_of_total() {
     assert!(
         out.contains("1 hidden"),
         "and the profile badge is the rest of the total; got:\n{out}"
+    );
+}
+
+// ── state matrix and golden master ──────────────────────────────────────────
+
+type DrawWidget = fn(&mut ratatui::Frame, Rect, &TuiModel);
+
+/// Every widget that draws from the model, as one call each. Overlays get a
+/// model with themselves opened.
+const MATRIX_WIDGETS: &[(&str, DrawWidget)] = &[
+    ("header", |f, area, model| {
+        widgets::header::render(f, area, model)
+    }),
+    ("live_bar_badges", |f, area, model| {
+        widgets::live_bar::render(f, area, model, true)
+    }),
+    ("live_bar_plain", |f, area, model| {
+        widgets::live_bar::render(f, area, model, false)
+    }),
+    ("status", |f, area, model| {
+        widgets::status::render(f, area, model)
+    }),
+    ("connection", |f, area, model| {
+        widgets::connection::render(f, area, model)
+    }),
+    ("connection_unavailable", |f, area, model| {
+        widgets::connection::render_unavailable(f, area, model)
+    }),
+    ("scenes", |f, area, model| {
+        let _ = widgets::scenes::render(f, area, model);
+    }),
+    ("audio", |f, area, model| {
+        widgets::audio::render(f, area, model)
+    }),
+    ("profiles", |f, area, model| {
+        let _ = widgets::profiles::render(f, area, model);
+    }),
+    ("collections", |f, area, model| {
+        let _ = widgets::collections::render(f, area, model);
+    }),
+    ("logs", |f, area, model| {
+        widgets::logs::render(f, area, model)
+    }),
+    ("command_palette", |f, area, model| {
+        let mut model = model.clone();
+        model.open_palette(Some(':'), "scene ");
+        widgets::command_palette::render(f, area, &model)
+    }),
+    ("stats", |f, area, model| {
+        widgets::stats::render(f, area, model)
+    }),
+    ("settings", |f, area, model| {
+        let _ = widgets::settings::render(f, area, model);
+    }),
+    ("scene_profile", |f, area, model| {
+        let mut model = model.clone();
+        model.open_scene_profiles();
+        let _ = widgets::scene_profile::render(f, area, &model);
+    }),
+    ("which_key", |f, area, model| {
+        let mut model = model.clone();
+        model.pending = Pending::Leader;
+        widgets::which_key::render(f, area, &model)
+    }),
+];
+
+/// The four states every widget must handle.
+fn matrix_states() -> Vec<(&'static str, TuiModel)> {
+    let mut obs_error = model_connected();
+    obs_error.set_snapshot(snap_disconnected_with_error());
+
+    let mut empty = model_connected();
+    empty.logs.clear();
+    empty.set_snapshot(ObsSnapshot {
+        connected: true,
+        updated_at: FIXED_TIME,
+        ..ObsSnapshot::default()
+    });
+
+    vec![
+        ("connected", model_connected()),
+        ("daemon_disconnected", model_daemon_disconnected()),
+        ("obs_error", obs_error),
+        ("empty", empty),
+    ]
+}
+
+fn with_appearance(model: &TuiModel, rich: bool) -> TuiModel {
+    let mut model = model.clone();
+    model.advanced_ui = rich;
+    model.show_icons = rich;
+    model
+}
+
+fn draw(widget: DrawWidget, model: &TuiModel, width: u16, height: u16) -> String {
+    let mut t = term(width, height);
+    t.draw(|f| widget(f, f.area(), model)).unwrap();
+    buf_string(&t)
+}
+
+/// No widget panics at any size, emits non-ASCII in ASCII mode, or shows a
+/// raw i18n key, in any of the four states.
+#[test]
+fn every_widget_handles_every_state_size_and_appearance() {
+    for (widget_name, widget) in MATRIX_WIDGETS {
+        for (state, model) in matrix_states() {
+            for rich in [true, false] {
+                let model = with_appearance(&model, rich);
+                for (width, height) in [(80, 20), (20, 4), (4, 2)] {
+                    let out = draw(*widget, &model, width, height);
+                    let case = format!("{widget_name}/{state}/rich={rich}/{width}x{height}");
+                    assert!(!out.contains("tui."), "{case} shows a raw i18n key:\n{out}");
+                    if !rich {
+                        assert!(out.is_ascii(), "{case} is not ASCII:\n{out}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// What each widget draws at 80x20, per state and appearance, compared with
+/// `tests/fixtures/tui/<widget>.txt`. `OBSCTL_BLESS=1` re-records; review the
+/// diff, since a change here is a visible change.
+#[test]
+fn widget_output_matches_the_golden_master() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tui");
+    let bless = std::env::var_os("OBSCTL_BLESS").is_some_and(|v| v == "1");
+    let mut changed = Vec::new();
+    for (widget_name, widget) in MATRIX_WIDGETS {
+        let mut rendered = String::new();
+        for (state, model) in matrix_states() {
+            for rich in [true, false] {
+                let mode = if rich { "rich" } else { "ascii" };
+                rendered.push_str(&format!("== {state} / {mode} ==\n"));
+                rendered.push_str(&draw(*widget, &with_appearance(&model, rich), 80, 20));
+            }
+        }
+        let path = dir.join(format!("{widget_name}.txt"));
+        if bless {
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(&path, &rendered).unwrap();
+        } else if std::fs::read_to_string(&path).ok().as_deref() != Some(rendered.as_str()) {
+            changed.push(path.display().to_string());
+        }
+    }
+    assert!(
+        changed.is_empty(),
+        "widget output changed (review, then OBSCTL_BLESS=1): {changed:?}"
     );
 }

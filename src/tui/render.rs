@@ -140,3 +140,151 @@ pub(super) fn half_page(hits: &Hitboxes, model: &TuiModel) -> usize {
     };
     (items / 2).max(1)
 }
+
+/// Whole-frame tests through [`render`] itself, so a panel dropped from the
+/// frame or drawn in the wrong order fails here.
+#[cfg(test)]
+mod tests {
+    use ratatui::{Terminal, backend::TestBackend};
+
+    use super::*;
+    use crate::obs::state::{AudioState, ObsSnapshot, ObsStats, SceneState};
+
+    fn snapshot() -> ObsSnapshot {
+        ObsSnapshot {
+            connected: true,
+            current_scene: Some("Main".into()),
+            scenes: vec![
+                SceneState {
+                    name: "Main".into(),
+                    alias: Some("m".into()),
+                    shortcut: Some("1".into()),
+                    active: true,
+                    ..SceneState::default()
+                },
+                SceneState {
+                    name: "Cam".into(),
+                    ..SceneState::default()
+                },
+            ],
+            audio_inputs: vec![
+                AudioState {
+                    name: "Mic".into(),
+                    muted: Some(false),
+                    volume_percent: Some(80),
+                    ..AudioState::default()
+                },
+                AudioState {
+                    name: "Desktop".into(),
+                    muted: Some(true),
+                    volume_percent: Some(0),
+                    ..AudioState::default()
+                },
+            ],
+            profiles: vec!["Default".into(), "Streaming".into()],
+            current_profile: Some("Default".into()),
+            scene_collections: vec!["Podcast".into(), "Gaming".into()],
+            current_scene_collection: Some("Podcast".into()),
+            updated_at: time::macros::datetime!(2026-01-01 00:00:00 UTC),
+            ..ObsSnapshot::default()
+        }
+    }
+
+    fn connected_model() -> TuiModel {
+        let mut model = TuiModel::default();
+        model.set_snapshot(snapshot());
+        model.connected_to_daemon = true;
+        model
+    }
+
+    fn streaming_model() -> TuiModel {
+        let mut model = connected_model();
+        model.set_snapshot(ObsSnapshot {
+            streaming: true,
+            stats: Some(ObsStats {
+                cpu_usage_percent: 12.5,
+                memory_usage_mb: 512.0,
+                available_disk_space_mb: 100_000.0,
+                active_fps: 60.0,
+                average_frame_render_time_ms: 3.2,
+                render_total_frames: 10_000,
+                output_total_frames: 9_999,
+                ..ObsStats::default()
+            }),
+            ..snapshot()
+        });
+        model.record_metric_sample();
+        model
+    }
+
+    fn frame_text(model: &TuiModel, width: u16, height: u16) -> String {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal
+            .draw(|f| {
+                render(f, model);
+            })
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        let mut out = String::new();
+        for y in 0..height {
+            for x in 0..width {
+                out.push_str(buffer.cell((x, y)).unwrap().symbol());
+            }
+            out.push('\n');
+        }
+        out
+    }
+
+    #[test]
+    fn full_dashboard_renders_all_panels_with_new_layout() {
+        let out = frame_text(&connected_model(), 100, 40);
+        for text in [
+            "Scenes",
+            "Audio",
+            "Profiles",
+            "Collections",
+            "Main",
+            "Mic",
+            "Streaming",
+            "Gaming",
+        ] {
+            assert!(out.contains(text), "{text} missing from the frame:\n{out}");
+        }
+    }
+
+    #[test]
+    fn simplified_ui_renders_the_dashboard_as_ascii_only() {
+        let mut model = connected_model();
+        model.advanced_ui = false;
+        // Icons remain enabled in config by default; simplified mode must still
+        // force every widget onto its ASCII fallback.
+        model.show_icons = true;
+        model.record_meter_level("Mic".into(), 0.42);
+
+        let out = frame_text(&model, 120, 34);
+        assert!(
+            out.is_ascii(),
+            "simplified dashboard emitted non-ASCII characters: {out}"
+        );
+    }
+
+    #[test]
+    fn dashboard_shows_the_stats_pane_only_while_streaming() {
+        let idle = frame_text(&connected_model(), 120, 40);
+        assert!(idle.contains("Logs"), "logs should always render");
+        assert!(
+            !idle.contains("Stream Health"),
+            "stats pane should stay hidden while idle; got:\n{idle}"
+        );
+
+        let live = frame_text(&streaming_model(), 120, 40);
+        assert!(
+            live.contains("Logs"),
+            "logs should keep its pane while streaming"
+        );
+        assert!(
+            live.contains("Stream Health"),
+            "stats pane should appear beside logs while streaming; got:\n{live}"
+        );
+    }
+}
