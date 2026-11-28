@@ -10,4 +10,5 @@ pub mod options;
 pub mod snapshot_refresh;
 pub mod state_store;
 pub mod stats_poller;
+pub mod supervisor;
 pub mod wiring;

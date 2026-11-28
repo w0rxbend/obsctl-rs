@@ -19,6 +19,7 @@ use crate::server::log_relay::ServerLog;
 use crate::server::snapshot_refresh::{SnapshotRefresher, spawn_event_pump, spawn_refresh_worker};
 use crate::server::state_store::{ObsVersions, StateStore};
 use crate::server::stats_poller::spawn_stats_poller;
+use crate::server::supervisor::connection_params::connection_params;
 
 pub struct ObsSupervisor {
     config: Arc<Mutex<Config>>,
@@ -106,10 +107,7 @@ impl ObsSupervisor {
     ) -> ConnectOutcome {
         let (params, latest_reconnect_cfg) = {
             let cfg = self.config.lock().await;
-            (
-                ObsConnectionParams::from_config(&cfg.connection),
-                cfg.reconnect.clone(),
-            )
+            (connection_params(&cfg.connection), cfg.reconnect.clone())
         };
 
         // Raised before the attempt, not after it. Connecting takes up to

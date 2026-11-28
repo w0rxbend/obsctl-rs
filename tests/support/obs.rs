@@ -6,10 +6,8 @@ use tokio::sync::{mpsc, oneshot};
 
 use obsctl_rs::{
     config::model::Config,
-    obs::{
-        client::ObsClient,
-        connection::{ObsConnectionParams, connect},
-    },
+    obs::{client::ObsClient, connection::connect},
+    server::supervisor::connection_params::connection_params,
 };
 
 /// A config whose connection points at the fake OBS on `addr`, with no
@@ -35,7 +33,7 @@ pub struct ConnectedObs {
 /// closed channel, while a kept but unread receiver fills up and stalls the
 /// client's read loop, replies included.
 pub async fn connect_to(config: &Config) -> ConnectedObs {
-    let params = ObsConnectionParams::from_config(&config.connection).unwrap();
+    let params = connection_params(&config.connection).unwrap();
     let (event_tx, _) = mpsc::channel(8);
     let session = connect(&params, event_tx)
         .await
