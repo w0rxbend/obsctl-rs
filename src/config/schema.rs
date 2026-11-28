@@ -1,10 +1,11 @@
 use std::collections::HashSet;
 
+use crate::config::secrets::resolve_connection_password_or_config_error;
 use crate::domain::aliases::ensure_unique_aliases_and_shortcuts;
 use crate::domain::errors::ObsctlError;
 use crate::domain::names::{ResourceKind, checked_name, normalized_name};
 use crate::domain::result::Result;
-use crate::support::validation::{resolve_connection_password, validate_no_control_or_whitespace};
+use crate::support::validation::validate_no_control_or_whitespace;
 
 use super::model::{Config, ConnectionConfig};
 
@@ -112,9 +113,10 @@ fn validate_socket_path(config: &Config) -> Result<()> {
 /// resolves but was written in plaintext, or an env var that is simply not
 /// set, are warnings: both leave a config that still connects.
 fn validate_password_config(connection: &ConnectionConfig) -> Result<Vec<ValidationWarning>> {
-    let resolved_password =
-        resolve_connection_password(connection.password.as_deref(), &connection.password_env)
-            .map_err(|error| config_invalid(error.config_field_message()))?;
+    let resolved_password = resolve_connection_password_or_config_error(
+        connection.password.as_deref(),
+        &connection.password_env,
+    )?;
 
     let mut warnings = Vec::new();
 
@@ -316,7 +318,8 @@ fn validate_scene_profiles(config: &Config) -> Result<Vec<ValidationWarning>> {
 mod tests {
     use super::*;
     use crate::config::model::{AudioInputConfig, SceneConfig, SceneProfileConfig};
-    use crate::support::validation::{MAX_PASSWORD_LENGTH, MAX_TARGET_TOKEN_LENGTH};
+    use crate::config::secrets::MAX_PASSWORD_LENGTH;
+    use crate::support::validation::MAX_TARGET_TOKEN_LENGTH;
     use crate::test_support::env::with_env_var;
     use crate::test_support::fs::set_permissions_for_test;
     use tempfile::TempDir;

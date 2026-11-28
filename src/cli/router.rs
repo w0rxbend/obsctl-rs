@@ -9,6 +9,7 @@ use crate::{
         args::{Cli, Commands, ServiceAction},
         client_commands::{self, ProxyCtx},
     },
+    config::secrets::resolve_connection_password,
     config::{loader, model, schema, writer},
     domain::errors::ObsctlError,
     ipc::protocol::CommandPayload,
@@ -19,7 +20,7 @@ use crate::{
         installer::{self, ServiceInstaller},
         systemd_user_service::{self, SystemctlRunner},
     },
-    support::validation::{read_env_token, resolve_connection_password},
+    support::validation::read_env_token,
 };
 
 /// Resolve the config file this launch will use.

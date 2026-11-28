@@ -4,17 +4,19 @@
 
 use crate::config::model::ConnectionConfig;
 use crate::config::schema::validate_connection_config;
-use crate::domain::{errors::ObsctlError, result::Result};
+use crate::config::secrets::resolve_connection_password_or_config_error;
+use crate::domain::result::Result;
 use crate::obs::connection::ObsConnectionParams;
-use crate::support::validation::resolve_connection_password;
 
 /// Validate `config` and derive the connection parameters, resolving the
 /// password from its environment variable when one is named.
 pub fn connection_params(config: &ConnectionConfig) -> Result<ObsConnectionParams> {
     validate_connection_config(config)?;
 
-    let password = resolve_connection_password(config.password.as_deref(), &config.password_env)
-        .map_err(|error| ObsctlError::ConfigInvalid(error.config_field_message().to_string()))?;
+    let password = resolve_connection_password_or_config_error(
+        config.password.as_deref(),
+        &config.password_env,
+    )?;
 
     let scheme = if config.tls { "wss" } else { "ws" };
     Ok(ObsConnectionParams {
@@ -28,7 +30,7 @@ pub fn connection_params(config: &ConnectionConfig) -> Result<ObsConnectionParam
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::support::validation::MAX_PASSWORD_LENGTH;
+    use crate::config::secrets::MAX_PASSWORD_LENGTH;
     use crate::test_support::env::{with_env_var, with_env_var_os};
 
     #[test]
