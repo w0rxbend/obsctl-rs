@@ -178,7 +178,7 @@ connection:
 reconnect:
   enabled: true
   endless: true
-  initial_delay_ms: 500
+  initial_delay_ms: 500      # every wait is at least 50 ms, even if set lower
   max_delay_ms: 10000
   multiplier: 1.8
   jitter_ms: 250

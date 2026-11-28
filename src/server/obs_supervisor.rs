@@ -251,7 +251,9 @@ impl ObsSupervisor {
             info!("Reconnecting in {delay:?}");
             tokio::select! {
                 _ = tokio::time::sleep(delay) => break,
-                _ = self.reconnect_rx.recv() => {
+                // `Some` only: a closed channel resolves at once, every time,
+                // and is not anybody asking for a reconnect.
+                Some(()) = self.reconnect_rx.recv() => {
                     self.log.info("OBS reconnect requested immediately");
                     break;
                 }

@@ -4,6 +4,11 @@ use rand::Rng as _;
 
 use crate::config::model::ReconnectConfig;
 
+/// The shortest wait between attempts, whatever the config says. Zero
+/// delays validate, and without a floor a failing connect retried in a tight
+/// loop, logging and broadcasting a snapshot on every pass.
+pub const MIN_RECONNECT_DELAY: Duration = Duration::from_millis(50);
+
 #[derive(Debug, Clone)]
 pub struct ReconnectPolicy {
     config: ReconnectConfig,
@@ -73,7 +78,7 @@ impl ReconnectPolicy {
         let jitter = rand::thread_rng().gen_range(0..=self.config.jitter_ms) as f64;
         let ms = (capped + jitter) as u64;
         self.attempts = self.attempts.saturating_add(1);
-        Some(Duration::from_millis(ms))
+        Some(Duration::from_millis(ms).max(MIN_RECONNECT_DELAY))
     }
 
     /// Start the backoff over, after a connection succeeded.
@@ -227,5 +232,20 @@ mod tests {
             ..ReconnectConfig::default()
         });
         assert!(p.next_delay().is_none());
+    }
+
+    /// A config of all zeros validates, and used to make the supervisor retry
+    /// in a tight loop, logging and broadcasting on every pass.
+    #[test]
+    fn a_zero_delay_config_still_waits_the_floor() {
+        let mut p = ReconnectPolicy::new(ReconnectConfig {
+            initial_delay_ms: 0,
+            max_delay_ms: 0,
+            jitter_ms: 0,
+            ..ReconnectConfig::default()
+        });
+        for _ in 0..3 {
+            assert_eq!(p.next_delay(), Some(MIN_RECONNECT_DELAY));
+        }
     }
 }
