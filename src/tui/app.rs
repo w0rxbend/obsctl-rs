@@ -213,9 +213,8 @@ async fn run_splash(
 /// The channels the event loop selects over, opened together by
 /// [`start_session`] because they are only meaningful as a set.
 struct LoopChannels {
-    /// Kept alongside the receiver so a reconnect can hand a fresh forwarder
-    /// task somewhere to send.
-    ipc_tx: mpsc::Sender<std::result::Result<ServerMessage, String>>,
+    /// Feeds `ipc_rx`; a reconnect hands it the new session.
+    forwarder: SessionForwarder,
     ipc_rx: mpsc::Receiver<std::result::Result<ServerMessage, String>>,
     /// Desired volume per input, drained by the debouncer task.
     vol_tx: mpsc::UnboundedSender<(String, u8)>,
@@ -235,6 +234,7 @@ async fn start_session(options: &TuiOptions, socket_path: &Path) -> (TuiModel, L
     model.palette_prefix = options.palette_prefix;
 
     let (ipc_tx, ipc_rx) = mpsc::channel::<std::result::Result<ServerMessage, String>>(64);
+    let forwarder = SessionForwarder::new(ipc_tx);
 
     // Volume changes are applied to the model optimistically on every keypress
     // and the latest target per input is forwarded to a background debouncer,
@@ -248,7 +248,7 @@ async fn start_session(options: &TuiOptions, socket_path: &Path) -> (TuiModel, L
     match TuiEventSession::connect(socket_path).await {
         Ok(session) => {
             model.connected_to_daemon = true;
-            spawn_session_forwarder(session, ipc_tx.clone());
+            forwarder.forward(session);
         }
         Err(e) => report_connect_failure(&mut model, e),
     }
@@ -256,7 +256,7 @@ async fn start_session(options: &TuiOptions, socket_path: &Path) -> (TuiModel, L
     (
         model,
         LoopChannels {
-            ipc_tx,
+            forwarder,
             ipc_rx,
             vol_tx,
             status_rx,
@@ -360,7 +360,7 @@ async fn run_loop(
                 let ctx = ActionCtx {
                     socket_path,
                     config_path: config_path.as_deref(),
-                    ipc_tx: &channels.ipc_tx,
+                    session: &channels.forwarder,
                     vol_tx: &channels.vol_tx,
                     hits: &hits,
                 };
@@ -433,25 +433,52 @@ fn draw(
     Ok(())
 }
 
-pub(super) fn spawn_session_forwarder(
-    mut session: TuiEventSession,
+/// The task that forwards this TUI's event session into the event loop.
+///
+/// At most one runs at a time: a new session replaces the previous forwarder
+/// and aborts it. `R` reconnects even while connected, and the old forwarder
+/// used to keep running beside the new one, so every log line and event
+/// arrived once per press and a socket leaked each time.
+pub(super) struct SessionForwarder {
     tx: mpsc::Sender<std::result::Result<ServerMessage, String>>,
-) {
-    tokio::spawn(async move {
-        loop {
-            match session.next_event().await {
-                Ok(msg) => {
-                    if tx.send(Ok(msg)).await.is_err() {
+    current: std::sync::Mutex<Option<tokio::task::AbortHandle>>,
+}
+
+impl SessionForwarder {
+    pub(super) fn new(tx: mpsc::Sender<std::result::Result<ServerMessage, String>>) -> Self {
+        Self {
+            tx,
+            current: std::sync::Mutex::new(None),
+        }
+    }
+
+    /// Forward `session` from now on, stopping whatever was forwarded before.
+    pub(super) fn forward(&self, mut session: TuiEventSession) {
+        let tx = self.tx.clone();
+        let task = tokio::spawn(async move {
+            loop {
+                match session.next_event().await {
+                    Ok(msg) => {
+                        if tx.send(Ok(msg)).await.is_err() {
+                            break;
+                        }
+                    }
+                    Err(e) => {
+                        let _ = tx.send(Err(e.to_string())).await;
                         break;
                     }
                 }
-                Err(e) => {
-                    let _ = tx.send(Err(e.to_string())).await;
-                    break;
-                }
             }
+        });
+        let previous = self
+            .current
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .replace(task.abort_handle());
+        if let Some(previous) = previous {
+            previous.abort();
         }
-    });
+    }
 }
 
 /// Trailing-edge debounce for volume changes. Receives the latest desired
@@ -550,5 +577,40 @@ mod tests {
         let options = TuiOptions::from_config(&config, Some(path.clone()));
         assert_eq!(options.refresh_ms, 1234);
         assert_eq!(options.config_path, Some(path));
+    }
+
+    /// Pressing `R` while connected used to start a second forwarder without
+    /// stopping the first, so every log line and event arrived once per press.
+    #[tokio::test]
+    async fn a_new_session_stops_the_previous_forwarder() {
+        use crate::ipc::{
+            session::{BroadcastHub, CommandDispatch},
+            unix_server::IpcServer,
+        };
+
+        let dir = tempfile::tempdir().unwrap();
+        let socket_path = dir.path().join("obsctl.sock");
+        let hub = std::sync::Arc::new(BroadcastHub::new());
+        let server = IpcServer::bind(&socket_path, hub).unwrap();
+        let (command_tx, _commands) = mpsc::channel::<CommandDispatch>(8);
+        let (_shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+        tokio::spawn(server.run(command_tx, shutdown_rx));
+
+        let (ipc_tx, _ipc_rx) = mpsc::channel(64);
+        let forwarder = SessionForwarder::new(ipc_tx);
+        forwarder.forward(TuiEventSession::connect(&socket_path).await.unwrap());
+        let first = forwarder.current.lock().unwrap().clone().unwrap();
+
+        forwarder.forward(TuiEventSession::connect(&socket_path).await.unwrap());
+        for _ in 0..10 {
+            tokio::task::yield_now().await;
+        }
+
+        assert!(
+            first.is_finished(),
+            "the replaced forwarder is still running"
+        );
+        let second = forwarder.current.lock().unwrap().clone().unwrap();
+        assert!(!second.is_finished(), "the new forwarder runs");
     }
 }

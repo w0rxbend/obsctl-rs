@@ -12,9 +12,9 @@ use tokio::sync::mpsc;
 
 use crate::{
     config::{loader, writer},
-    ipc::protocol::{ServerCommand, ServerMessage},
+    ipc::protocol::ServerCommand,
     tui::{
-        app::spawn_session_forwarder,
+        app::SessionForwarder,
         daemon::{
             PaletteOutcome, ReplyStyle, activate_scene_profile, clear_scene_profile,
             dispatch_palette_command, save_and_maybe_activate_scene_profile,
@@ -36,7 +36,7 @@ const VOLUME_STEP: i16 = 5;
 pub(super) struct ActionCtx<'a> {
     pub(super) socket_path: &'a Path,
     pub(super) config_path: Option<&'a Path>,
-    pub(super) ipc_tx: &'a mpsc::Sender<std::result::Result<ServerMessage, String>>,
+    pub(super) session: &'a SessionForwarder,
     pub(super) vol_tx: &'a mpsc::UnboundedSender<(String, u8)>,
     pub(super) hits: &'a Hitboxes,
 }
@@ -136,7 +136,7 @@ impl DaemonWork {
             DaemonWork::RetryConnect => match TuiEventSession::connect(socket_path).await {
                 Ok(session) => {
                     model.connected_to_daemon = true;
-                    spawn_session_forwarder(session, ctx.ipc_tx.clone());
+                    ctx.session.forward(session);
                     ActionOutcome::status(t!("tui.actions.reconnected"))
                 }
                 Err(e) => ActionOutcome::status(t!("tui.actions.retry_failed", error = e)),
@@ -722,7 +722,7 @@ mod tests {
     /// Local actions never touch the socket, so the paths and channels here
     /// exist only to satisfy the struct — nothing in this test reads them.
     struct LocalCtx {
-        ipc_tx: mpsc::Sender<std::result::Result<crate::ipc::protocol::ServerMessage, String>>,
+        session: crate::tui::app::SessionForwarder,
         vol_tx: mpsc::UnboundedSender<(String, u8)>,
         hits: Hitboxes,
     }
@@ -730,7 +730,7 @@ mod tests {
     impl LocalCtx {
         fn new() -> Self {
             Self {
-                ipc_tx: mpsc::channel(1).0,
+                session: crate::tui::app::SessionForwarder::new(mpsc::channel(1).0),
                 vol_tx: mpsc::unbounded_channel().0,
                 hits: Hitboxes::default(),
             }
@@ -740,7 +740,7 @@ mod tests {
             ActionCtx {
                 socket_path: Path::new("/nonexistent/obsctl.sock"),
                 config_path: None,
-                ipc_tx: &self.ipc_tx,
+                session: &self.session,
                 vol_tx: &self.vol_tx,
                 hits: &self.hits,
             }
