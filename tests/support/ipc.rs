@@ -5,13 +5,10 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use obsctl_rs::{
-    ipc::{
-        protocol::{CommandPayload, LogEvent, LogLevel, ServerMessage, Topic},
-        session::BroadcastHub,
-        unix_client::IpcClient,
-    },
-    server::state_store::StateStore,
+use obsctl_rs::ipc::{
+    protocol::{CommandPayload, LogEvent, LogLevel, ServerMessage, Topic},
+    session::BroadcastHub,
+    unix_client::IpcClient,
 };
 
 pub fn cmd(name: &str, args: Value) -> CommandPayload {
@@ -28,19 +25,6 @@ pub fn extract_response(msg: ServerMessage) -> (bool, Option<Value>, Option<Stri
         } => (ok, result, error.map(|e| e.code)),
         other => panic!("expected Response, got {other:?}"),
     }
-}
-
-pub async fn wait_for_obs_connected(state: &StateStore) {
-    tokio::time::timeout(Duration::from_secs(2), async {
-        loop {
-            if state.snapshot().await.connected {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("OBS supervisor did not connect to fake OBS");
 }
 
 pub async fn next_event_with_timeout(client: &mut IpcClient) -> ServerMessage {

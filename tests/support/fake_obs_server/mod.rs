@@ -103,6 +103,12 @@ impl FakeObsHandle {
         found.unwrap_or_else(|_| panic!("no {request_type} request within {timeout:?}"))
     }
 
+    /// Drop every request recorded so far, so the next `wait_for_request`
+    /// only sees requests sent from now on.
+    pub fn forget_requests(&mut self) {
+        while self.requests.try_recv().is_ok() {}
+    }
+
     /// Clients that finished the handshake and are still connected.
     pub fn active_connections(&self) -> usize {
         self.connections.load(Ordering::SeqCst)
@@ -276,7 +282,11 @@ async fn handle_connection(stream: TcpStream, ctx: ConnectionCtx) {
 
     drain_pending_events(&mut sink, &ctx.state).await;
     loop {
+        // Biased, events first: an event emitted while a reply was held is
+        // delivered right after that reply, before any later request is
+        // answered, as OBS does for events it has already raised.
         tokio::select! {
+            biased;
             event = event_rx.recv() => {
                 if !forward_event(&mut sink, event).await {
                     break;
@@ -355,12 +365,9 @@ async fn handle_incoming(
         .is_ok()
 }
 
-/// Wait out the prepared delay and gate; `None` means the gate was dropped,
-/// which ends the connection.
+/// Wait out the prepared gate; `None` means the gate was dropped, which ends
+/// the connection.
 async fn wait_for_release(prepared: &PreparedResponse) -> Option<()> {
-    if let Some(delay) = prepared.delay {
-        tokio::time::sleep(delay).await;
-    }
     if let Some(gate) = &prepared.gate {
         // One permit per held request: the request stays here until the test
         // calls `ResponseGate::release`.

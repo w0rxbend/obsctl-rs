@@ -40,8 +40,6 @@ async fn logs_subscriber_receives_typed_log_event_json() {
     let socket_path = dir.path().join("logs.sock");
     let (hub, _cmd_rx, _shutdown) = start_test_server(&socket_path).await;
 
-    tokio::time::sleep(std::time::Duration::from_millis(30)).await;
-
     let mut client = IpcClient::connect(&socket_path).await.unwrap();
     client.subscribe(&[TOPIC_LOGS]).await.unwrap();
 
@@ -67,8 +65,6 @@ async fn state_subscriber_does_not_receive_log_events() {
     let dir = TempDir::new().unwrap();
     let socket_path = dir.path().join("non_logs.sock");
     let (hub, _cmd_rx, _shutdown) = start_test_server(&socket_path).await;
-
-    tokio::time::sleep(std::time::Duration::from_millis(30)).await;
 
     let mut client = IpcClient::connect(&socket_path).await.unwrap();
     client.subscribe(&[TOPIC_STATE]).await.unwrap();
@@ -119,8 +115,6 @@ async fn command_round_trip() {
     let (_, cmd_rx, _shutdown) = start_test_server(&socket_path).await;
     echo_handler(cmd_rx);
 
-    tokio::time::sleep(std::time::Duration::from_millis(30)).await;
-
     let mut client = IpcClient::connect(&socket_path).await.unwrap();
     let resp = client
         .send_command(CommandPayload {
@@ -146,8 +140,6 @@ async fn multiple_commands_in_sequence() {
     let (_, cmd_rx, _shutdown) = start_test_server(&socket_path).await;
     echo_handler(cmd_rx);
 
-    tokio::time::sleep(std::time::Duration::from_millis(30)).await;
-
     let mut client = IpcClient::connect(&socket_path).await.unwrap();
     for _ in 0..5 {
         let resp = client
@@ -167,8 +159,6 @@ async fn invalid_topic_returns_error() {
     let socket_path = dir.path().join("invalid_topic.sock");
     let (_, _cmd_rx, _shutdown) = start_test_server(&socket_path).await;
 
-    tokio::time::sleep(std::time::Duration::from_millis(30)).await;
-
     let mut client = IpcClient::connect(&socket_path).await.unwrap();
     let result = client.subscribe(&["not_a_real_topic"]).await;
     let err = result.expect_err("invalid topic should be rejected");
@@ -187,8 +177,6 @@ async fn raw_invalid_subscribe_returns_protocol_error_envelope() {
     let dir = TempDir::new().unwrap();
     let socket_path = dir.path().join("raw_invalid_topic.sock");
     let (_, _cmd_rx, _shutdown) = start_test_server(&socket_path).await;
-
-    tokio::time::sleep(std::time::Duration::from_millis(30)).await;
 
     let stream = UnixStream::connect(&socket_path).await.unwrap();
     let (reader, mut writer) = stream.into_split();

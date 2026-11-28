@@ -21,7 +21,7 @@ use support::daemon::{TestDaemon, TestDaemonHandle};
 use support::fake_obs_server::{FakeObsAuth, PreparedResponse, spawn_fake_obs, spawn_silent_obs};
 use support::ipc::{
     cmd, drain_logs_until_marker, expect_obs_event, extract_response, next_event_with_timeout,
-    next_state_event_matching, publish_log_marker, send_ok, wait_for_obs_connected,
+    next_state_event_matching, publish_log_marker, send_ok,
 };
 use support::obs::{config_for, connect_to};
 
@@ -133,15 +133,11 @@ async fn set_scene_returns_obs_unavailable_when_disconnected() {
 #[tokio::test]
 async fn obs_command_timeout_returns_request_timeout_ipc_code_and_exit_4() {
     const TIMEOUT_MS: u64 = 75;
-    let late_response_delay = Duration::from_millis(TIMEOUT_MS + 150);
 
     let fake_obs = spawn_fake_obs(FakeObsAuth::None).await;
-    fake_obs
-        .set_response(
-            "SetCurrentProgramScene",
-            PreparedResponse::success(Value::Null).delayed(late_response_delay),
-        )
-        .await;
+    // Held until after the daemon has given up on it: the reply is late.
+    let (late, gate) = PreparedResponse::success(Value::Null).gated();
+    fake_obs.set_response("SetCurrentProgramScene", late).await;
 
     let mut cfg = config_for(fake_obs.addr);
     cfg.connection.request_timeout_ms = TIMEOUT_MS;
@@ -181,13 +177,15 @@ async fn obs_command_timeout_returns_request_timeout_ipc_code_and_exit_4() {
     assert_eq!(exit_code_for_public_error_code(&code), 4);
     assert_eq!(message, "request timed out");
 
-    tokio::time::sleep(late_response_delay + Duration::from_millis(50)).await;
+    // The next request is answered right after the late reply, on the same
+    // connection, so the late reply reaches the client first.
     fake_obs
         .set_response(
             "SetCurrentProgramScene",
             PreparedResponse::success(Value::Null),
         )
         .await;
+    gate.release();
 
     let resp = client
         .send_command(cmd("set_scene", serde_json::json!({ "target": "Main" })))
@@ -210,12 +208,13 @@ async fn obs_command_timeout_returns_request_timeout_ipc_code_and_exit_4() {
 /// make the data current, which is what two comments in the daemon used to
 /// claim.
 ///
-/// The delay on `GetInputList` puts a window in the middle of the refresh —
-/// after the current scene has been read, before the refresh completes — and
-/// the event is emitted into it.
+/// Holding `GetInputList` at a gate puts a window in the middle of the
+/// refresh — after the current scene has been read, before the refresh
+/// completes — and the scene change is emitted into it. The fake delivers that
+/// event right after the held reply, before the refresh's next reply.
 #[tokio::test]
 async fn a_scene_change_during_a_refresh_is_not_left_reverted() {
-    let fake_obs = spawn_fake_obs(FakeObsAuth::None).await;
+    let mut fake_obs = spawn_fake_obs(FakeObsAuth::None).await;
 
     let mut cfg = config_for(fake_obs.addr);
     cfg.connection.request_timeout_ms = 4000;
@@ -226,18 +225,13 @@ async fn a_scene_change_during_a_refresh_is_not_left_reverted() {
         .with_supervisor()
         .start()
         .await;
-    let state = &daemon.state;
-    wait_for_obs_connected(state).await;
+    daemon.wait_for_obs_connected().await;
 
-    // Every refresh now stalls here, part-way through, after the scene list
+    // The next refresh stalls here, part-way through, after the scene list
     // and current scene have been read.
-    fake_obs
-        .set_response(
-            "GetInputList",
-            PreparedResponse::success(serde_json::json!({ "inputs": [] }))
-                .delayed(std::time::Duration::from_millis(400)),
-        )
-        .await;
+    let empty_inputs = PreparedResponse::success(serde_json::json!({ "inputs": [] }));
+    let (held_inputs, gate) = empty_inputs.clone().gated();
+    fake_obs.set_response("GetInputList", held_inputs).await;
     fake_obs
         .set_response(
             "GetSceneList",
@@ -253,13 +247,14 @@ async fn a_scene_change_during_a_refresh_is_not_left_reverted() {
 
     // Start a full refresh. `SceneCreated` is one of the events the supervisor
     // answers with a complete re-fetch.
+    fake_obs.forget_requests();
     fake_obs.emit_event("SceneCreated", serde_json::json!({ "sceneName": "Live" }));
-
-    // Let it get past the scene reads and into the stalled `GetInputList`.
-    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    fake_obs
+        .wait_for_request("GetInputList", Duration::from_secs(5))
+        .await;
 
     // OBS switches scene mid-refresh. The in-flight fetch already read "Main"
-    // and knows nothing about this.
+    // and knows nothing about this. The re-fetch, if any, is not held.
     fake_obs
         .set_response(
             "GetCurrentProgramScene",
@@ -268,10 +263,12 @@ async fn a_scene_change_during_a_refresh_is_not_left_reverted() {
             })),
         )
         .await;
+    fake_obs.set_response("GetInputList", empty_inputs).await;
     fake_obs.emit_event(
         "CurrentProgramSceneChanged",
         serde_json::json!({ "sceneName": "Live" }),
     );
+    gate.release();
 
     // The stale refresh lands and reverts the scene to "Main" — unavoidable,
     // its data predates the event. What must not happen is that it stays that
@@ -282,23 +279,15 @@ async fn a_scene_change_during_a_refresh_is_not_left_reverted() {
     // refresh overwrites it, so it would pass without the fix; "Live" present
     // in the scene list proves a refresh has since completed. Only the
     // re-fetch produces both at once.
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
-    loop {
-        let snap = state.snapshot().await;
-        let refreshed = snap.scenes.iter().any(|scene| scene.name == "Live");
-        if refreshed && snap.current_scene.as_deref() == Some("Live") {
-            break;
-        }
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "refresh overtaken by a scene change was never corrected: \
-             current_scene={:?} scenes={:?}",
-            snap.current_scene,
-            snap.scenes.iter().map(|s| &s.name).collect::<Vec<_>>()
-        );
-        drop(snap);
-        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
-    }
+    daemon
+        .wait_for_snapshot(
+            "the overtaken refresh corrected to Live, with Live in the scene list",
+            |snap| {
+                snap.scenes.iter().any(|scene| scene.name == "Live")
+                    && snap.current_scene.as_deref() == Some("Live")
+            },
+        )
+        .await;
 
     daemon.shutdown.send(true).unwrap();
     fake_obs.shutdown();
@@ -318,7 +307,7 @@ async fn obs_supervisor_publishes_obs_events_only_to_events_subscribers() {
         .start()
         .await;
     let state = &daemon.state;
-    wait_for_obs_connected(state).await;
+    daemon.wait_for_obs_connected().await;
 
     let mut events_client = daemon.client().await;
     events_client.subscribe(&[TOPIC_EVENTS]).await.unwrap();
@@ -547,7 +536,7 @@ async fn obs_supervisor_publishes_obs_events_only_to_events_subscribers() {
         ],
     );
 
-    let state_before_unknown = serde_json::to_value(state.snapshot().await).unwrap();
+    let state_before_unknown = state.snapshot().await;
     let mut unknown_events_client = daemon.client().await;
     unknown_events_client
         .subscribe(&[TOPIC_EVENTS])
@@ -564,12 +553,8 @@ async fn obs_supervisor_publishes_obs_events_only_to_events_subscribers() {
             "inputMuted": false
         }),
     );
-    tokio::time::sleep(Duration::from_millis(50)).await;
-    assert_eq!(
-        serde_json::to_value(state.snapshot().await).unwrap(),
-        state_before_unknown
-    );
-
+    // Events are applied in the order OBS sent them, so once this later,
+    // known event shows up, the unknown one has been dealt with.
     fake_obs.emit_event(
         "InputMuteStateChanged",
         serde_json::json!({ "inputName": "Mic", "inputMuted": true }),
@@ -594,6 +579,17 @@ async fn obs_supervisor_publishes_obs_events_only_to_events_subscribers() {
             .find(|input| input.name == "Mic")
             .and_then(|input| input.muted),
         Some(true)
+    );
+    let state_after = state.snapshot().await;
+    assert!(
+        !serde_json::to_string(&state_after)
+            .unwrap()
+            .contains("SHOULD_NOT_APPEAR"),
+        "the unknown event left a trace in the snapshot"
+    );
+    assert_eq!(
+        state_after.current_scene,
+        state_before_unknown.current_scene
     );
     let unknown_event_log_marker = "obs-event-routing-unknown-event-complete";
     publish_log_marker(&daemon.hub, unknown_event_log_marker);

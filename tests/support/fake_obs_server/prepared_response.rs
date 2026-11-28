@@ -1,7 +1,6 @@
 //! Canned replies a test installs for one request type.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use serde_json::Value;
 use tokio::sync::Semaphore;
@@ -14,8 +13,6 @@ pub struct PreparedResponse {
     pub comment: Option<String>,
     /// When true the server silently discards the request without sending any reply.
     pub no_reply: bool,
-    /// Delay before sending the response, used to simulate a late OBS reply.
-    pub delay: Option<Duration>,
     /// When set, the response waits here until the test releases it — see
     /// [`PreparedResponse::gated`].
     pub(super) gate: Option<Arc<Semaphore>>,
@@ -28,7 +25,6 @@ impl PreparedResponse {
             data,
             comment: None,
             no_reply: false,
-            delay: None,
             gate: None,
         }
     }
@@ -39,7 +35,6 @@ impl PreparedResponse {
             data: Value::Null,
             comment: Some(comment.to_string()),
             no_reply: false,
-            delay: None,
             gate: None,
         }
     }
@@ -51,15 +46,8 @@ impl PreparedResponse {
             data: Value::Null,
             comment: None,
             no_reply: true,
-            delay: None,
             gate: None,
         }
-    }
-
-    /// The server receives the request and sends this response only after `delay`.
-    pub fn delayed(mut self, delay: Duration) -> Self {
-        self.delay = Some(delay);
-        self
     }
 
     /// The server receives the request and holds the reply until the test says

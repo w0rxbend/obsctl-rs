@@ -3,9 +3,10 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use tempfile::TempDir;
-use tokio::sync::watch;
+use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 
 use obsctl_rs::{
@@ -136,5 +137,37 @@ impl TestDaemonHandle {
         IpcClient::connect(&self.socket_path)
             .await
             .expect("the test daemon accepts connections")
+    }
+
+    /// Wait until the snapshot satisfies `done`, re-checking on every state
+    /// broadcast rather than on a timer. Panics after 10 s.
+    pub async fn wait_for_snapshot(
+        &self,
+        description: &str,
+        done: impl Fn(&ObsSnapshot) -> bool,
+    ) -> ObsSnapshot {
+        // Subscribed before the first check, so no change can slip between them.
+        let mut changes = self.hub.subscribe_state();
+        let reached = tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                let snapshot = self.state.snapshot().await;
+                if done(&snapshot) {
+                    return snapshot;
+                }
+                match changes.recv().await {
+                    Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(broadcast::error::RecvError::Closed) => {
+                        panic!("the daemon stopped broadcasting state")
+                    }
+                }
+            }
+        })
+        .await;
+        reached.unwrap_or_else(|_| panic!("the snapshot never reached: {description}"))
+    }
+
+    pub async fn wait_for_obs_connected(&self) {
+        self.wait_for_snapshot("connected to OBS", |snapshot| snapshot.connected)
+            .await;
     }
 }
