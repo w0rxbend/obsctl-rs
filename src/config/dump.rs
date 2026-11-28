@@ -219,7 +219,6 @@ pub fn write_backup(config_path: &Path) -> Result<std::path::PathBuf> {
 mod tests {
     use super::*;
     use crate::config::model::{AudioInputConfig, Config, SceneConfig};
-    use crate::config::writer;
     use crate::support::validation::MAX_TARGET_TOKEN_LENGTH;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
@@ -505,16 +504,6 @@ mod tests {
         let metadata = std::fs::metadata(&backup).unwrap();
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
-    }
-
-    #[test]
-    fn write_atomic_round_trips() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("config.yml");
-        let config = Config::default();
-        writer::write_atomic(&config, &path).unwrap();
-        assert!(path.exists());
-        assert!(!path.with_extension("yml.tmp").exists());
     }
 
     #[test]

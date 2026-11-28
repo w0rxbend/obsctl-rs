@@ -26,3 +26,18 @@ pub fn write_atomic(config: &Config, path: &Path) -> Result<()> {
 pub fn write_default(path: &Path) -> Result<()> {
     write_atomic(&Config::default(), path)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn write_atomic_round_trips() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.yml");
+        let config = crate::config::model::Config::default();
+        write_atomic(&config, &path).unwrap();
+        assert!(path.exists());
+        assert!(!path.with_extension("yml.tmp").exists());
+    }
+}

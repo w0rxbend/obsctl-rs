@@ -252,4 +252,45 @@ mod tests {
         let err = load(&config_path).unwrap_err();
         assert!(err.to_string().contains("parent directory is not private"));
     }
+
+    #[test]
+    fn rejects_unknown_top_level_key() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("config.yml");
+        std::fs::write(
+            &path,
+            "version: 1\nconnection:\n  host: 127.0.0.1\nunknown_field: true\n",
+        )
+        .unwrap();
+        let result = load(&path);
+        assert!(result.is_err(), "unknown top-level key should be rejected");
+    }
+
+    #[test]
+    fn legacy_connection_reconnect_is_migrated() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("config.yml");
+        let yaml = r#"
+version: 1
+connection:
+  host: "127.0.0.1"
+  port: 4455
+  password_env: ""
+  connect_timeout_ms: 3000
+  request_timeout_ms: 2500
+  reconnect:
+    enabled: true
+    endless: false
+    initial_delay_ms: 1000
+    max_delay_ms: 5000
+    multiplier: 2.0
+    jitter_ms: 100
+"#;
+        std::fs::write(&path, yaml).unwrap();
+        let config = load(&path).expect("should load with legacy reconnect");
+        assert!(!config.reconnect.endless);
+        assert_eq!(config.reconnect.initial_delay_ms, 1000);
+        assert_eq!(config.reconnect.max_delay_ms, 5000);
+        assert!((config.reconnect.multiplier - 2.0).abs() < 1e-9);
+    }
 }

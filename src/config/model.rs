@@ -471,4 +471,25 @@ mod tests {
             assert!(!visibility.is_hidden("Main"), "active: {active:?}");
         }
     }
+
+    #[test]
+    fn connection_config_debug_redacts_password() {
+        let cfg = ConnectionConfig {
+            password: Some("supersecret".to_string()),
+            ..ConnectionConfig::default()
+        };
+        let debug = format!("{cfg:?}");
+        assert!(
+            !debug.contains("supersecret"),
+            "debug must not leak password: {debug}"
+        );
+        assert!(debug.contains("<redacted>"), "debug should show <redacted>");
+    }
+
+    #[test]
+    fn connection_config_debug_shows_none_when_no_password() {
+        let cfg = ConnectionConfig::default();
+        let debug = format!("{cfg:?}");
+        assert!(debug.contains("None"), "no password should show None");
+    }
 }

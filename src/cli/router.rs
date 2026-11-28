@@ -656,7 +656,6 @@ fn run_proxy(startup: &Startup, cmd: Commands, json_output: bool) -> i32 {
 mod tests {
     use super::*;
     use crate::support::fs;
-    use std::io::Write;
 
     use crate::test_support::env as test_env;
 
@@ -930,101 +929,6 @@ mod tests {
         with_rust_log_env_os(Some(std::ffi::OsString::from_vec(vec![0xff])), || {
             assert_eq!(effective_log_level(&cli), LogFilterLevel::Warn);
         });
-    }
-
-    #[cfg(unix)]
-    use std::os::unix::fs::symlink;
-
-    #[test]
-    fn service_exec_validator_rejects_directory() {
-        let dir = tempfile::tempdir().unwrap();
-        let err = installer::validate_service_exec_path(dir.path()).unwrap_err();
-        assert!(err.to_string().contains("not a regular executable file"));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn service_exec_validator_rejects_non_executable_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("obsctl-temp-bin");
-        let mut f = std::fs::File::create(&file).unwrap();
-        f.write_all(b"#!/bin/sh\necho test\n").unwrap();
-        fs::secure_permissions(&file, 0o644).unwrap();
-        let err = installer::validate_service_exec_path(&file).unwrap_err();
-        assert!(err.to_string().contains("is not executable"));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn service_exec_validator_rejects_world_or_group_writable_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("obsctl-world-writable");
-        let mut f = std::fs::File::create(&file).unwrap();
-        f.write_all(b"#!/bin/sh\necho test\n").unwrap();
-        fs::secure_permissions(&file, 0o777).unwrap();
-        let err = installer::validate_service_exec_path(&file).unwrap_err();
-        assert!(err.to_string().contains("writable by group or other"));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn service_exec_validator_rejects_insecure_special_mode_bits() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("obsctl-special-bits");
-        let mut f = std::fs::File::create(&file).unwrap();
-        f.write_all(b"#!/bin/sh\necho test\n").unwrap();
-        fs::secure_permissions(&file, 0o4755).unwrap();
-        let err = installer::validate_service_exec_path(&file).unwrap_err();
-        assert!(err.to_string().contains("insecure special mode bits"));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn service_exec_validator_rejects_symlinked_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let real = dir.path().join("obsctl-real-bin");
-        let link = dir.path().join("obsctl-link-bin");
-        let mut f = std::fs::File::create(&real).unwrap();
-        f.write_all(b"#!/bin/sh\necho test\n").unwrap();
-        fs::secure_permissions(&real, 0o755).unwrap();
-        symlink(&real, &link).unwrap();
-
-        let err = installer::validate_service_exec_path(&link).unwrap_err();
-        assert!(err.to_string().contains("symbolic link"));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn service_exec_validator_rejects_control_characters() {
-        use std::ffi::OsString;
-        use std::os::unix::ffi::OsStringExt as _;
-
-        let dir = tempfile::tempdir().unwrap();
-        let mut name = b"obsctl".to_vec();
-        name.extend(b"-bad\x0a-path");
-        let path = dir
-            .path()
-            .join(std::path::PathBuf::from(OsString::from_vec(name)));
-
-        let mut f = std::fs::File::create(&path).unwrap();
-        use std::io::Write;
-        f.write_all(b"#!/bin/sh\necho test\n").unwrap();
-        fs::secure_permissions(&path, 0o755).unwrap();
-
-        let err = installer::validate_service_exec_path(&path).unwrap_err();
-        assert!(err.to_string().contains("contains control characters"));
-    }
-
-    #[test]
-    fn service_exec_validator_accepts_executable_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("obsctl-temp-bin");
-        let mut f = std::fs::File::create(&file).unwrap();
-        f.write_all(b"#!/bin/sh\necho test\n").unwrap();
-        fs::secure_permissions(&file, 0o755).unwrap();
-
-        let validated = installer::validate_service_exec_path(&file).unwrap();
-        assert_eq!(validated, file);
     }
 
     /// Build a `Startup` from a config file written for the test.
