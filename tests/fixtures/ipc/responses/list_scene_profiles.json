@@ -1,0 +1,11 @@
+{
+  "active": "streaming",
+  "profiles": [
+    {
+      "hidden": [
+        "Main"
+      ],
+      "name": "streaming"
+    }
+  ]
+}

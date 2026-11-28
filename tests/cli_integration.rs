@@ -417,13 +417,20 @@ fn parse_json_stdout(stdout: &[u8]) -> serde_json::Value {
     serde_json::from_str(stdout_str.trim()).expect("stdout should be valid JSON")
 }
 
+/// A reply the real daemon gave, recorded by the golden tests in
+/// `tests/server_integration.rs` (re-record with `OBSCTL_BLESS=1`).
+fn daemon_reply(command: &str) -> serde_json::Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/ipc/responses")
+        .join(format!("{command}.json"));
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|_| panic!("missing fixture {}", path.display()));
+    serde_json::from_str(&text).unwrap()
+}
+
 #[test]
 fn json_flag_wraps_status_success_in_envelope() {
-    let response = serde_json::json!({
-        "connected": true,
-        "current_scene": "Main",
-        "message": "snapshot ok"
-    });
+    let response = daemon_reply("get_snapshot");
     let (_dir, config_path) = start_fake_ipc_server_with_config(response.clone());
 
     let assert = obsctl()
@@ -446,11 +453,7 @@ fn json_flag_wraps_status_success_in_envelope() {
 
 #[test]
 fn json_flag_wraps_obs_status_success_in_envelope() {
-    let response = serde_json::json!({
-        "connected": false,
-        "obs_studio_version": null,
-        "message": "obs status ok"
-    });
+    let response = daemon_reply("get_obs_status");
     let (_dir, config_path) = start_fake_ipc_server_with_config(response.clone());
 
     let output = obsctl()
@@ -477,13 +480,13 @@ fn json_flag_wraps_obs_status_success_in_envelope() {
 #[test]
 fn json_flag_wraps_scene_mute_and_volume_successes_in_envelope() {
     let commands = [
-        vec!["scene", "Main"],
-        vec!["mute", "Mic"],
-        vec!["vol", "Mic", "70"],
+        (vec!["scene", "Main"], "set_scene"),
+        (vec!["mute", "Mic"], "mute"),
+        (vec!["vol", "Mic", "70"], "set_volume"),
     ];
 
-    for command in commands {
-        let response = serde_json::json!({ "message": "ok" });
+    for (command, reply) in commands {
+        let response = daemon_reply(reply);
         let (_dir, config_path) = start_fake_ipc_server_with_config(response.clone());
         let mut args = vec!["--json", "--config", config_path.to_str().unwrap()];
         args.extend(command);
@@ -621,36 +624,20 @@ fn json_flag_wraps_scene_profile_successes_in_envelope() {
     let cases = [
         (
             vec!["scene-profile", "streaming"],
-            serde_json::json!({
-                "message": "scene profile set: streaming",
-                "hidden": 2,
-                "warnings": [],
-            }),
+            daemon_reply("set_scene_profile"),
         ),
         (
             vec!["scene-profile", "--off"],
-            serde_json::json!({ "message": "scene profile cleared" }),
+            daemon_reply("clear_scene_profile"),
         ),
         (
-            vec!["scene-profile", "--delete", "night"],
-            serde_json::json!({ "message": "scene profile deleted: night" }),
+            vec!["scene-profile", "--delete", "streaming"],
+            daemon_reply("delete_scene_profile"),
         ),
         // The listing is a structure rather than a sentence, and both spellings
         // of it must put that structure in `result` untouched.
-        (
-            vec!["scene-profiles"],
-            serde_json::json!({
-                "active": "streaming",
-                "profiles": [{ "name": "streaming", "hidden": ["Utility BG"] }],
-            }),
-        ),
-        (
-            vec!["scene-profile"],
-            serde_json::json!({
-                "active": "streaming",
-                "profiles": [{ "name": "streaming", "hidden": ["Utility BG"] }],
-            }),
-        ),
+        (vec!["scene-profiles"], daemon_reply("list_scene_profiles")),
+        (vec!["scene-profile"], daemon_reply("list_scene_profiles")),
     ];
 
     for (command, response) in cases {
@@ -680,10 +667,7 @@ fn json_flag_wraps_scene_profile_successes_in_envelope() {
 /// the same answer.
 #[test]
 fn default_mode_prints_scene_profiles_as_fields() {
-    let response = serde_json::json!({
-        "active": "streaming",
-        "profiles": [{ "name": "streaming", "hidden": ["Utility BG"] }],
-    });
+    let response = daemon_reply("list_scene_profiles");
 
     for spelling in ["scene-profiles", "scene-profile"] {
         let (_dir, config_path) = start_fake_ipc_server_with_config(response.clone());
@@ -860,14 +844,21 @@ fn default_mode_redacts_unknown_daemon_error_message() {
         );
 }
 
+/// The real `get_obs_status` reply has no `message`, so default mode falls back
+/// to printing the reply as one JSON line. Pinned as it is today; the earlier
+/// version of this test answered with a made-up `message` and hid it.
 #[test]
-fn default_mode_emits_human_readable_for_obs_status() {
-    let response = serde_json::json!({ "message": "obs is fine" });
-    let (_dir, config_path) = start_fake_ipc_server_with_config(response);
+fn default_mode_prints_obs_status_as_raw_json_currently() {
+    let response = daemon_reply("get_obs_status");
+    let (_dir, config_path) = start_fake_ipc_server_with_config(response.clone());
 
-    obsctl()
+    let output = obsctl()
         .args(["--config", config_path.to_str().unwrap(), "obs-status"])
         .assert()
         .success()
-        .stdout(contains("obs is fine").and(predicates::str::is_match(r"^[^\{]").unwrap()));
+        .get_output()
+        .stdout
+        .clone();
+
+    assert_eq!(parse_json_stdout(&output), response);
 }

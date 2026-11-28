@@ -1,0 +1,9 @@
+{
+  "client_count": 1,
+  "last_error": null,
+  "obs_connected": false,
+  "pid": 4242,
+  "reconnecting": false,
+  "socket_path": "/run/user/1000/obsctl/obsctl.sock",
+  "uptime_seconds": 0
+}

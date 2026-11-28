@@ -1,0 +1,22 @@
+{
+  "active_scene_profile": null,
+  "audio_inputs": [],
+  "connected": false,
+  "current_profile": null,
+  "current_scene": null,
+  "current_scene_collection": null,
+  "last_error": null,
+  "obs_studio_version": null,
+  "obs_websocket_version": null,
+  "profiles": [],
+  "record_duration_ms": null,
+  "recording": false,
+  "scene_collections": [],
+  "scene_profiles": [],
+  "scenes": [],
+  "stats": null,
+  "stream_bitrate_kbps": null,
+  "stream_duration_ms": null,
+  "streaming": false,
+  "updated_at": "2026-01-01T00:00:00Z"
+}

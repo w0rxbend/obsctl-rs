@@ -129,7 +129,10 @@ new keys to `locales/en.yml` and keep `localization::SUPPORTED_LOCALES` in sync.
 
 **Test fixtures must come from the real server path.** Hand-written protocol fixtures have
 documented APIs the daemon does not actually emit; assert against output produced by the server or
-the fake OBS server. Likewise, fake servers expose explicit readiness/shutdown handles — do not add
+the fake OBS server. Daemon replies that client tests answer with live in
+`tests/fixtures/ipc/responses/` and are recorded from the real daemon by the `golden_*` tests in
+`tests/server_integration.rs`; after an intended reply change, re-record with
+`OBSCTL_BLESS=1 cargo test --test server_integration golden` and review the diff. Likewise, fake servers expose explicit readiness/shutdown handles — do not add
 sleep-based readiness to test helpers.
 
 **Integration tests never touch the process environment.** No `std::env::set_var`/`remove_var` in
