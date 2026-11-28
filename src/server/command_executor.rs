@@ -432,7 +432,13 @@ impl CommandExecutor {
         match load_with_warnings(path) {
             Ok((new_config, warnings)) => {
                 self.log_config_warnings(&warnings, "after dump reload");
+                // The reload and the re-projection go together, as in
+                // `reload_config_from_disk`: aliases and hidden flags edited in
+                // the file since startup must reach the snapshot that `scene`
+                // and `mute` resolve against.
+                let projection = ConfigProjection::from_config(&new_config);
                 *self.config.lock().await = new_config;
+                self.state.merge_config(&projection).await;
                 DumpReloadOutcome {
                     warnings: Self::warning_messages(&warnings),
                     error: None,

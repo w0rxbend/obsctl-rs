@@ -1,4 +1,5 @@
-//! `reload_config` and the config the reload tests share.
+//! `reload_config`, the reload after `dump_config`, and the config the reload
+//! tests share.
 
 use serde_json::Value;
 use tempfile::TempDir;
@@ -7,7 +8,9 @@ use obsctl_rs::ipc::protocol::{LogEvent, LogLevel, ServerMessage, TOPIC_LOGS, To
 use obsctl_rs::obs::state::{ObsSnapshot, SceneState};
 
 use crate::support::daemon::TestDaemon;
-use crate::support::ipc::{cmd, extract_response};
+use crate::support::fake_obs_server::{FakeObsAuth, spawn_fake_obs};
+use crate::support::ipc::{cmd, extract_response, send_ok};
+use crate::support::obs::{config_for, connect_to};
 
 pub(crate) const VALID_TEST_CONFIG_YAML: &str = r#"version: 1
 server:
@@ -172,4 +175,58 @@ async fn reload_config_returns_config_invalid_for_bad_file() {
     let (ok, result, _) = extract_response(resp);
     assert!(ok, "server should still respond after failed reload");
     assert_eq!(result.unwrap()["message"], "pong");
+}
+
+/// `dump-config` rebuilds the file from OBS on top of what is on disk, then
+/// reloads it. The snapshot has to follow that reload, or an alias edited by
+/// hand since startup stays unknown to `scene` until the next `reload-config`.
+#[tokio::test]
+async fn a_dump_reprojects_hand_edited_metadata() {
+    let dir = TempDir::new().unwrap();
+    let config_path = dir.path().join("config.yml");
+    let with_alias = |alias: &str| {
+        format!(
+            "version: 1\nconnection:\n  password_env: \"\"\nscenes:\n  - name: \"Main\"\n    alias: \"{alias}\"\n"
+        )
+    };
+    std::fs::write(&config_path, with_alias("old")).unwrap();
+
+    let fake_obs = spawn_fake_obs(FakeObsAuth::None).await;
+    let obs_client = connect_to(&config_for(fake_obs.addr)).await.client;
+    let daemon = TestDaemon::new(&dir)
+        .config_file(&config_path)
+        .obs_client(obs_client)
+        .seed(ObsSnapshot {
+            connected: true,
+            scenes: ["Main", "BRB"]
+                .map(|name| SceneState {
+                    name: name.to_string(),
+                    ..SceneState::default()
+                })
+                .to_vec(),
+            ..ObsSnapshot::default()
+        })
+        .start()
+        .await;
+    let mut client = daemon.client().await;
+
+    std::fs::write(&config_path, with_alias("new")).unwrap();
+    send_ok(&mut client, "dump_config", Value::Null).await;
+
+    let snapshot = send_ok(&mut client, "get_snapshot", Value::Null).await;
+    let main = snapshot["scenes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|scene| scene["name"] == "Main")
+        .unwrap();
+    assert_eq!(main["alias"], "new");
+    let result = send_ok(
+        &mut client,
+        "set_scene",
+        serde_json::json!({ "target": "new" }),
+    )
+    .await;
+    assert_eq!(result["message"], "scene set: Main");
+    fake_obs.shutdown();
 }
