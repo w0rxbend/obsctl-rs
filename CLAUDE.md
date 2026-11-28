@@ -52,14 +52,14 @@ Crate layout — package `obsctl-rs`, lib crate `obsctl_rs`, binary `obsctl`. `m
 |---|---|
 | `cli` | `args` (clap derive), `router` (mode dispatch + logger init), `client_commands` (proxy commands → IPC → exit code) |
 | `ipc` | Public wire contract: `protocol` (message enums, `PublicErrorCode`, `Topic`), `codec` (newline-framed JSON), `unix_server`/`unix_client`, `session` (`BroadcastHub`, `CommandDispatch`), `client_registry`, `socket_path` |
-| `server` | Daemon internals: `daemon` (startup/socket lifecycle), `wiring` (composition root: builds the object graph for `daemon` and tests), `command_executor` (IPC command → OBS request), `obs_supervisor` (connect/reconnect loop), `state_store` (cached `ObsSnapshot`, broadcasts), `obs_event_adapter` (OBS events → IPC payloads) |
+| `server` | Daemon internals: `daemon` (startup/socket lifecycle), `wiring` (composition root: builds the object graph for `daemon` and tests), `command_executor` (IPC command → OBS request), `obs_supervisor` (connect/reconnect loop), `state_store` (cached `ObsSnapshot`, broadcasts), `obs_event_adapter` (OBS events → IPC payloads), `supervisor` (`connection_params`, `reconnect_policy`) |
 | `obs` | obs-websocket client: `connection`, `auth`, `client` (implementation — *restricted*), `requests` (typed builders), `state` (`ObsSnapshot`, shared with clients), `protocol` |
 | `domain` | Pure logic: `command`, `parser` (TUI/palette command strings), `aliases` (alias/shortcut resolution), `volume`, `errors` (`ObsctlError`), `result` |
 | `tui` | `app` (event loop), `session` (subscribes to `state`/`events`/`logs`), `event_applier` (`ServerMessage` → `TuiModel`), `model`, `widgets/*`, `theme`, `layout`, `anim`, `completion`, `input` |
 | `config` | `model`/`schema` (validation, env-var expansion), `loader`, `writer`, `dump` |
 | `platform` | OS location policy: `paths` (config file, locale override directory), `socket_path` (default socket location, which socket paths are acceptable) |
 | `support` | `validation` (token/env-var hardening), `redaction`, `fs` |
-| `runtime` | `logger` (separate CLI vs server init), `reconnect_policy`, `shutdown` |
+| `runtime` | `logger` (separate CLI vs server init), `shutdown` |
 | `service` | systemd `--user` unit install/management |
 
 ### Two data paths

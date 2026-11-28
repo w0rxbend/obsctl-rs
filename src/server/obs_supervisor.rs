@@ -13,13 +13,13 @@ use crate::obs::{
     client::{ObsClient, ObsEvent, ObsSession},
     connection::{ObsConnectionParams, connect},
 };
-use crate::runtime::reconnect_policy::ReconnectPolicy;
 use crate::server::connection_scope::ConnectionScope;
 use crate::server::log_relay::ServerLog;
 use crate::server::snapshot_refresh::{SnapshotRefresher, spawn_event_pump, spawn_refresh_worker};
 use crate::server::state_store::{ObsVersions, StateStore};
 use crate::server::stats_poller::spawn_stats_poller;
 use crate::server::supervisor::connection_params::connection_params;
+use crate::server::supervisor::reconnect_policy::ReconnectPolicy;
 
 pub struct ObsSupervisor {
     config: Arc<Mutex<Config>>,

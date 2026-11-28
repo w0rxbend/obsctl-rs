@@ -6,12 +6,6 @@
 /// (rule id, source file, violation target, fixing task)
 pub const KNOWN_VIOLATIONS: &[(&str, &str, &str, &str)] = &[
     (
-        "R10",
-        "src/runtime/reconnect_policy.rs",
-        "crate::config::model",
-        "T-207",
-    ),
-    (
         "R13",
         "src/tui/event_applier.rs",
         "crate::obs::state",
