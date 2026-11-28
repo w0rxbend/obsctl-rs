@@ -1,4 +1,4 @@
-use std::sync::Arc;
+mod support;
 
 use obsctl_rs::domain::errors::ObsctlError;
 use obsctl_rs::ipc::{
@@ -6,39 +6,32 @@ use obsctl_rs::ipc::{
         CommandPayload, LogEvent, LogLevel, PublicErrorCode, ServerMessage, TOPIC_LOGS,
         TOPIC_STATE, Topic, public_error_code,
     },
-    session::{BroadcastHub, CommandDispatch},
     unix_client::IpcClient,
-    unix_server::IpcServer,
 };
 use tempfile::TempDir;
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     net::UnixStream,
-    sync::{mpsc, watch},
     time::timeout,
 };
 
-async fn start_test_server(
-    socket_path: &std::path::Path,
-) -> (
-    Arc<BroadcastHub>,
-    mpsc::Receiver<CommandDispatch>,
-    watch::Sender<bool>,
-) {
-    let hub = Arc::new(BroadcastHub::new());
-    let (cmd_tx, cmd_rx) = mpsc::channel::<CommandDispatch>(64);
-    let (shutdown_tx, shutdown_rx) = watch::channel(false);
-    let server = IpcServer::bind(socket_path, Arc::clone(&hub)).unwrap();
-    let tx = cmd_tx.clone();
-    tokio::spawn(async move { server.run(tx, shutdown_rx).await });
-    (hub, cmd_rx, shutdown_tx)
+use support::fake_ipc_daemon::{FakeIpcDaemon, FakeIpcReply, serve};
+
+/// A fake daemon on `socket_path` that answers every command with "pong".
+fn start_test_server(socket_path: &std::path::Path) -> FakeIpcDaemon {
+    serve(
+        socket_path,
+        FakeIpcReply::success(serde_json::json!({ "message": "pong" })),
+        None,
+    )
 }
 
 #[tokio::test]
 async fn logs_subscriber_receives_typed_log_event_json() {
     let dir = TempDir::new().unwrap();
     let socket_path = dir.path().join("logs.sock");
-    let (hub, _cmd_rx, _shutdown) = start_test_server(&socket_path).await;
+    let daemon = start_test_server(&socket_path);
+    let hub = &daemon.hub;
 
     let mut client = IpcClient::connect(&socket_path).await.unwrap();
     client.subscribe(&[TOPIC_LOGS]).await.unwrap();
@@ -64,10 +57,27 @@ async fn logs_subscriber_receives_typed_log_event_json() {
 async fn state_subscriber_does_not_receive_log_events() {
     let dir = TempDir::new().unwrap();
     let socket_path = dir.path().join("non_logs.sock");
-    let (hub, _cmd_rx, _shutdown) = start_test_server(&socket_path).await;
+    let daemon = start_test_server(&socket_path);
+    let hub = &daemon.hub;
 
     let mut client = IpcClient::connect(&socket_path).await.unwrap();
     client.subscribe(&[TOPIC_STATE]).await.unwrap();
+    // Subscribing to `state` pushes the daemon's snapshot first; this fake
+    // answers the snapshot request with its canned reply.
+    let initial = timeout(std::time::Duration::from_secs(2), client.next_event())
+        .await
+        .expect("timed out waiting for the initial snapshot")
+        .unwrap();
+    assert!(
+        matches!(
+            &initial,
+            ServerMessage::Event {
+                topic: Topic::State,
+                ..
+            }
+        ),
+        "expected the initial snapshot, got {initial:?}"
+    );
 
     hub.publish_log(LogEvent::new(LogLevel::Warn, "OBS unavailable"));
     // A marker published after the log: had the log been routed here, it
@@ -94,26 +104,11 @@ async fn state_subscriber_does_not_receive_log_events() {
     }
 }
 
-fn echo_handler(mut cmd_rx: mpsc::Receiver<CommandDispatch>) {
-    tokio::spawn(async move {
-        while let Some(dispatch) = cmd_rx.recv().await {
-            let response = ServerMessage::Response {
-                id: dispatch.id,
-                ok: true,
-                result: Some(serde_json::json!({ "message": "pong" })),
-                error: None,
-            };
-            let _ = dispatch.reply.send(response);
-        }
-    });
-}
-
 #[tokio::test]
 async fn command_round_trip() {
     let dir = TempDir::new().unwrap();
     let socket_path = dir.path().join("test.sock");
-    let (_, cmd_rx, _shutdown) = start_test_server(&socket_path).await;
-    echo_handler(cmd_rx);
+    let _daemon = start_test_server(&socket_path);
 
     let mut client = IpcClient::connect(&socket_path).await.unwrap();
     let resp = client
@@ -137,8 +132,7 @@ async fn command_round_trip() {
 async fn multiple_commands_in_sequence() {
     let dir = TempDir::new().unwrap();
     let socket_path = dir.path().join("multi.sock");
-    let (_, cmd_rx, _shutdown) = start_test_server(&socket_path).await;
-    echo_handler(cmd_rx);
+    let _daemon = start_test_server(&socket_path);
 
     let mut client = IpcClient::connect(&socket_path).await.unwrap();
     for _ in 0..5 {
@@ -157,7 +151,7 @@ async fn multiple_commands_in_sequence() {
 async fn invalid_topic_returns_error() {
     let dir = TempDir::new().unwrap();
     let socket_path = dir.path().join("invalid_topic.sock");
-    let (_, _cmd_rx, _shutdown) = start_test_server(&socket_path).await;
+    let _daemon = start_test_server(&socket_path);
 
     let mut client = IpcClient::connect(&socket_path).await.unwrap();
     let result = client.subscribe(&["not_a_real_topic"]).await;
@@ -176,7 +170,7 @@ async fn invalid_topic_returns_error() {
 async fn raw_invalid_subscribe_returns_protocol_error_envelope() {
     let dir = TempDir::new().unwrap();
     let socket_path = dir.path().join("raw_invalid_topic.sock");
-    let (_, _cmd_rx, _shutdown) = start_test_server(&socket_path).await;
+    let _daemon = start_test_server(&socket_path);
 
     let stream = UnixStream::connect(&socket_path).await.unwrap();
     let (reader, mut writer) = stream.into_split();
@@ -261,7 +255,7 @@ async fn a_never_ending_request_line_is_cut_off_near_the_frame_cap() {
 
     let dir = TempDir::new().unwrap();
     let socket_path = dir.path().join("flood.sock");
-    let (_hub, _cmd_rx, _shutdown) = start_test_server(&socket_path).await;
+    let _daemon = start_test_server(&socket_path);
 
     let mut stream = UnixStream::connect(&socket_path).await.unwrap();
 

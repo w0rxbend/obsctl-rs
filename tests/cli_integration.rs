@@ -1,17 +1,16 @@
 // CLI integration tests.
 
-use std::sync::Arc;
+mod support;
+
+use std::path::PathBuf;
 
 use assert_cmd::Command;
-use obsctl_rs::ipc::{
-    protocol::{CommandPayload, ErrorPayload, ServerMessage},
-    session::{BroadcastHub, CommandDispatch},
-    unix_server::IpcServer,
-};
 use predicates::prelude::PredicateBooleanExt as _;
 use predicates::str::contains;
+use support::fake_ipc_daemon::{
+    FakeIpcDaemonThread, FakeIpcReply, RecordedCommands, spawn_on_thread,
+};
 use tempfile::TempDir;
-use tokio::sync::{mpsc, watch};
 
 fn obsctl() -> Command {
     Command::cargo_bin("obsctl").unwrap()
@@ -268,144 +267,51 @@ fn volume_alias_works() {
 
 // ── --json flag ───────────────────────────────────────────────────────────────
 
-#[derive(Clone)]
-enum FakeIpcReply {
-    Success(serde_json::Value),
-    Error {
-        code: String,
-        message: String,
-    },
-    /// Reply with a description of the command that was received.
-    ///
-    /// This is how a test can tell *which* daemon command a subcommand turned
-    /// into: the payload comes off the real wire, built by the real CLI, so no
-    /// hand-written fixture can drift away from what is actually sent.
-    Echo,
+/// A fake daemon and the config file that points the CLI at it. Keep it alive
+/// for the whole test: dropping it stops the daemon and joins its thread,
+/// then removes the directory.
+struct FakeDaemonDir {
+    _daemon: FakeIpcDaemonThread,
+    _dir: TempDir,
 }
 
-impl FakeIpcReply {
-    fn success(response: serde_json::Value) -> Self {
-        Self::Success(response)
-    }
-
-    fn error(code: &str, message: &str) -> Self {
-        Self::Error {
-            code: code.to_string(),
-            message: message.to_string(),
-        }
-    }
-
-    fn into_response(self, id: String, payload: &CommandPayload) -> ServerMessage {
-        match self {
-            Self::Success(result) => ServerMessage::Response {
-                id,
-                ok: true,
-                result: Some(result),
-                error: None,
-            },
-            Self::Echo => ServerMessage::Response {
-                id,
-                ok: true,
-                result: Some(serde_json::json!({
-                    // `message` is what the CLI prints without `--json`, so the
-                    // command name is readable from plain stdout too.
-                    "message": payload.name,
-                    "command": payload.name,
-                    "args": payload.args,
-                })),
-                error: None,
-            },
-            Self::Error { code, message } => ServerMessage::Response {
-                id,
-                ok: false,
-                result: None,
-                error: Some(ErrorPayload::from_code(code, message)),
-            },
-        }
-    }
-}
-
-/// Starts a fake IPC server in a background thread that responds to every
-/// command with a fixed payload. Returns the TempDir (must be kept
-/// alive) and the socket path written into a config file in that dir.
-fn start_fake_ipc_server_with_config(response: serde_json::Value) -> (TempDir, std::path::PathBuf) {
+/// Starts a fake daemon that answers every command with `response`. Returns
+/// the guard and the path of a config file whose socket is that daemon's.
+fn start_fake_ipc_server_with_config(response: serde_json::Value) -> (FakeDaemonDir, PathBuf) {
     start_fake_ipc_server_with_reply(FakeIpcReply::success(response))
 }
 
-fn start_fake_ipc_server_with_reply(reply: FakeIpcReply) -> (TempDir, std::path::PathBuf) {
+fn start_fake_ipc_server_with_reply(reply: FakeIpcReply) -> (FakeDaemonDir, PathBuf) {
     start_fake_ipc_server_with_reply_and_log(reply, None)
 }
 
 fn start_fake_ipc_server_with_reply_and_log(
     reply: FakeIpcReply,
     log: Option<RecordedCommands>,
-) -> (TempDir, std::path::PathBuf) {
+) -> (FakeDaemonDir, PathBuf) {
     let dir = TempDir::new().unwrap();
     let socket_path = dir.path().join("fake.sock");
     let config_path = dir.path().join("config.yml");
-
     let yaml = format!(
         "version: 1\nserver:\n  socket_path: {}\n",
         socket_path.display()
     );
     std::fs::write(&config_path, yaml).unwrap();
 
-    let socket_path_bg = socket_path.clone();
-    let reply_bg = reply.clone();
-    let (ready_tx, ready_rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let rt = tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        rt.block_on(async move {
-            let hub = Arc::new(BroadcastHub::new());
-            let (cmd_tx, mut cmd_rx) = mpsc::channel::<CommandDispatch>(64);
-            let (_shutdown_tx, shutdown_rx) = watch::channel(false);
-            let server = IpcServer::bind(&socket_path_bg, Arc::clone(&hub)).unwrap();
-            let _ = ready_tx.send(());
-            tokio::spawn(async move { server.run(cmd_tx, shutdown_rx).await });
-            while let Some(dispatch) = cmd_rx.recv().await {
-                // Recorded before the reply goes out, so a test that reads the
-                // log after the CLI has exited always sees a complete list.
-                if let Some(log) = &log {
-                    log.record(&dispatch.payload.name);
-                }
-                let msg = reply_bg
-                    .clone()
-                    .into_response(dispatch.id.clone(), &dispatch.payload);
-                let _ = dispatch.reply.send(msg);
-            }
-        });
-    });
-
-    ready_rx
-        .recv_timeout(std::time::Duration::from_secs(1))
-        .expect("fake IPC server should bind");
-
-    (dir, config_path)
-}
-
-/// The names of the daemon commands a fake server has been sent, in order.
-///
-/// Handed back by `start_recording_fake_ipc_server` so a test can assert on
-/// what did *not* cross the socket as well as on what did.
-#[derive(Clone, Default)]
-struct RecordedCommands(Arc<std::sync::Mutex<Vec<String>>>);
-
-impl RecordedCommands {
-    fn record(&self, name: &str) {
-        self.0.lock().unwrap().push(name.to_string());
-    }
-
-    fn recorded(&self) -> Vec<String> {
-        self.0.lock().unwrap().clone()
-    }
+    let daemon = spawn_on_thread(socket_path, reply, log);
+    (
+        FakeDaemonDir {
+            _daemon: daemon,
+            _dir: dir,
+        },
+        config_path,
+    )
 }
 
 /// Like `start_fake_ipc_server_with_reply(FakeIpcReply::Echo)`, but keeps a log
-/// of every command it answered.
-fn start_recording_fake_ipc_server() -> (TempDir, std::path::PathBuf, RecordedCommands) {
+/// of every command it answered, so a test can assert on what did *not* cross
+/// the socket as well as on what did.
+fn start_recording_fake_ipc_server() -> (FakeDaemonDir, PathBuf, RecordedCommands) {
     let commands = RecordedCommands::default();
     let (dir, config_path) =
         start_fake_ipc_server_with_reply_and_log(FakeIpcReply::Echo, Some(commands.clone()));
