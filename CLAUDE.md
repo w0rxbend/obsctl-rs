@@ -57,7 +57,7 @@ Crate layout — package `obsctl-rs`, lib crate `obsctl_rs`, binary `obsctl`. `m
 | `domain` | Pure logic: `command`, `parser` (TUI/palette command strings), `aliases` (alias/shortcut resolution), `volume`, `errors` (`ObsctlError`), `result` |
 | `tui` | `app` (event loop), `session` (subscribes to `state`/`events`/`logs`), `event_applier` (`ServerMessage` → `TuiModel`), `model`, `widgets/*`, `theme`, `layout`, `anim`, `completion`, `input` |
 | `config` | `model`/`schema` (validation, env-var expansion), `loader`, `writer`, `dump` |
-| `platform` | OS location policy: `paths` (config file, locale override directory) |
+| `platform` | OS location policy: `paths` (config file, locale override directory), `socket_path` (default socket location, which socket paths are acceptable) |
 | `support` | `validation` (token/env-var hardening), `redaction`, `fs` |
 | `runtime` | `logger` (separate CLI vs server init), `reconnect_policy`, `shutdown` |
 | `service` | systemd `--user` unit install/management |

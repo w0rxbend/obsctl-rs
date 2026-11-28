@@ -18,12 +18,6 @@ pub const KNOWN_VIOLATIONS: &[(&str, &str, &str, &str)] = &[
         "T-205",
     ),
     (
-        "R9",
-        "src/config/loader.rs",
-        "crate::ipc::socket_path",
-        "T-203",
-    ),
-    (
         "R10",
         "src/runtime/reconnect_policy.rs",
         "crate::config::model",

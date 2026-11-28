@@ -3,3 +3,4 @@
 //! the daemon's startup) do not depend on `config`.
 
 pub mod paths;
+pub mod socket_path;

@@ -2,7 +2,7 @@ use std::path::Path;
 
 use crate::domain::errors::ObsctlError;
 use crate::domain::result::Result;
-use crate::ipc::socket_path::resolve_server_socket_path;
+use crate::platform::socket_path::resolve_server_socket_path;
 use crate::support::fs;
 
 use super::{model::Config, schema};
