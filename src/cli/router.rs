@@ -80,12 +80,14 @@ impl Startup {
             // No config file could be resolved at all, so the built-in
             // defaults plus the default socket location are the whole
             // configuration.
-            None => loader::resolve_configured_socket_path(None).map(|socket_path| {
-                loader::LoadedRuntime {
-                    config: model::Config::default(),
-                    socket_path,
-                }
-            }),
+            None => {
+                crate::config::socket::resolve_configured_socket_path(None).map(|socket_path| {
+                    loader::LoadedRuntime {
+                        config: model::Config::default(),
+                        socket_path,
+                    }
+                })
+            }
         };
 
         Self {

@@ -103,7 +103,7 @@ fn validate_reconnect_config(reconnect: &super::model::ReconnectConfig) -> Resul
 }
 
 fn validate_socket_path(config: &Config) -> Result<()> {
-    super::loader::resolve_configured_socket_path(config.server.socket_path.as_deref()).map(|_| ())
+    super::socket::resolve_configured_socket_path(config.server.socket_path.as_deref()).map(|_| ())
 }
 
 /// Where the OBS password comes from, and whether that choice is a good one.

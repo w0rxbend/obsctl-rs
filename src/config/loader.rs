@@ -2,9 +2,9 @@ use std::path::Path;
 
 use crate::domain::errors::ObsctlError;
 use crate::domain::result::Result;
-use crate::platform::socket_path::resolve_server_socket_path;
 use crate::support::fs;
 
+use super::socket::resolve_configured_socket_path;
 use super::{model::Config, schema};
 
 pub fn load(path: &Path) -> Result<Config> {
@@ -46,18 +46,6 @@ pub fn load_or_default(path: &Path) -> Result<Config> {
         schema::validate(&config)?;
         Ok(config)
     }
-}
-
-/// Resolve the daemon socket path from the `server.socket_path` config field.
-///
-/// The `server.socket_path` prefix on the error message is the config field
-/// name as the user wrote it, so a rejected path points at the line to fix.
-/// That prefix is asserted by tests here and in `cli::router`; keep it.
-pub(crate) fn resolve_configured_socket_path(
-    configured: Option<&str>,
-) -> Result<std::path::PathBuf> {
-    resolve_server_socket_path(configured)
-        .map_err(|error| ObsctlError::ConfigInvalid(format!("server.socket_path {error}")))
 }
 
 /// A config plus the daemon socket path it names.
@@ -161,14 +149,6 @@ mod tests {
         assert!(config.server.allow_remote_shutdown);
         assert_eq!(config.server.pid_file.as_deref(), Some("/run/obsctl.pid"));
         assert!(!config.server.start_embedded_if_missing);
-    }
-
-    #[test]
-    fn resolve_configured_socket_path_prefixes_the_config_field_name() {
-        let err = resolve_configured_socket_path(Some("relative.sock"))
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("server.socket_path"));
     }
 
     #[test]
