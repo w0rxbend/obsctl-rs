@@ -316,9 +316,9 @@ fn validate_scene_profiles(config: &Config) -> Result<Vec<ValidationWarning>> {
 mod tests {
     use super::*;
     use crate::config::model::{AudioInputConfig, SceneConfig, SceneProfileConfig};
-    use crate::support::fs::set_permissions_for_test;
-    use crate::support::validation::test_env::with_env_var;
     use crate::support::validation::{MAX_PASSWORD_LENGTH, MAX_TARGET_TOKEN_LENGTH};
+    use crate::test_support::env::with_env_var;
+    use crate::test_support::fs::set_permissions_for_test;
     use tempfile::TempDir;
 
     fn valid_config() -> Config {

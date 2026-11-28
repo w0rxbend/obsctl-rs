@@ -319,15 +319,6 @@ pub fn secure_permissions(path: &Path, mode: u32) -> io::Result<()> {
     Ok(())
 }
 
-/// Test-only helper: tests deliberately apply permissive modes (e.g. 0o777)
-/// to dirs/files inside a tempdir to exercise the production code's rejection
-/// paths; the relaxed permissions never leave the tempdir.
-#[cfg(test)]
-pub(crate) fn set_permissions_for_test(path: &Path, mode: u32) {
-    #[cfg(unix)]
-    stdfs::set_permissions(path, stdfs::Permissions::from_mode(mode)).unwrap(); // NOSONAR
-}
-
 /// The effective user id of this process.
 ///
 /// Two things depend on this being the *real* answer and not a guess:
@@ -529,7 +520,7 @@ mod tests {
         let dir = tempdir().unwrap();
         let parent = dir.path().join("unsafe");
         std::fs::create_dir(&parent).unwrap();
-        set_permissions_for_test(&parent, 0o777);
+        crate::test_support::fs::set_permissions_for_test(&parent, 0o777);
         let path = parent.join("config.yml");
 
         let err = write_atomic_with_temp_file(&path, "obsctl-test", 0o600, true, |tmp| {

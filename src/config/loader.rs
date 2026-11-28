@@ -235,7 +235,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let unsafe_parent = dir.path().join("unsafe-parent");
         std::fs::create_dir(&unsafe_parent).unwrap();
-        fs::set_permissions_for_test(&unsafe_parent, 0o777);
+        crate::test_support::fs::set_permissions_for_test(&unsafe_parent, 0o777);
         let config_path = unsafe_parent.join("config.yml");
         std::fs::write(
             &config_path,

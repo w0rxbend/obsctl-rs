@@ -156,7 +156,8 @@ async fn obs_command_timeout_returns_request_timeout_ipc_code_and_exit_4() {
     let dir = TempDir::new().unwrap();
     let daemon = TestDaemon::new(&dir)
         .config(cfg)
-        .obs_client(obs_client, snapshot)
+        .obs_client(obs_client)
+        .seed(snapshot)
         .start()
         .await;
     let mut client = daemon.client().await;
@@ -739,23 +740,19 @@ async fn reload_config_updates_scene_aliases_in_snapshot() {
     let config_path = dir.path().join("config.yml");
     std::fs::write(&config_path, VALID_TEST_CONFIG_YAML).unwrap();
 
+    // Seeded as if OBS had reported a scene list.
     let daemon = TestDaemon::new(&dir)
         .config_file(&config_path)
-        .start()
-        .await;
-    let mut client = daemon.client().await;
-
-    // Pre-seed the state as if OBS had reported a scene list.
-    daemon
-        .state
-        .seed_for_tests(ObsSnapshot {
+        .seed(ObsSnapshot {
             scenes: vec![SceneState {
                 name: "Main Scene".to_string(),
                 ..SceneState::default()
             }],
             ..ObsSnapshot::default()
         })
+        .start()
         .await;
+    let mut client = daemon.client().await;
 
     // Write an updated config that assigns an alias to the existing scene.
     let updated_yaml = VALID_TEST_CONFIG_YAML.replace(
@@ -888,10 +885,9 @@ async fn start_scene_profile_server(dir: &TempDir) -> (IpcClient, PathBuf, TestD
     let config_path = dir.path().join("config.yml");
     std::fs::write(&config_path, SCENE_PROFILE_CONFIG_YAML).unwrap();
 
-    let daemon = TestDaemon::new(dir).config_file(&config_path).start().await;
-    daemon
-        .state
-        .seed_for_tests(ObsSnapshot {
+    let daemon = TestDaemon::new(dir)
+        .config_file(&config_path)
+        .seed(ObsSnapshot {
             connected: true,
             scenes: vec![
                 SceneState {
@@ -905,6 +901,7 @@ async fn start_scene_profile_server(dir: &TempDir) -> (IpcClient, PathBuf, TestD
             ],
             ..ObsSnapshot::default()
         })
+        .start()
         .await;
 
     (daemon.client().await, config_path, daemon)
@@ -1529,13 +1526,11 @@ async fn a_scene_profile_survives_dump_config() {
     let daemon = TestDaemon::new(&dir)
         .config(cfg)
         .config_path(&config_path)
-        .obs_client(
-            obs_client,
-            ObsSnapshot {
-                connected: true,
-                ..ObsSnapshot::default()
-            },
-        )
+        .obs_client(obs_client)
+        .seed(ObsSnapshot {
+            connected: true,
+            ..ObsSnapshot::default()
+        })
         .start()
         .await;
     let mut client = daemon.client().await;
@@ -1991,7 +1986,8 @@ async fn start_obs_connected_server(
 
     let daemon = TestDaemon::new(dir)
         .config(cfg)
-        .obs_client(obs_client, snapshot)
+        .obs_client(obs_client)
+        .seed(snapshot)
         .start()
         .await;
     (daemon.client().await, daemon, fake_obs)
@@ -2165,7 +2161,8 @@ impl HoldableObsDaemon {
 
         let running = TestDaemon::new(dir)
             .config(cfg)
-            .obs_client(obs_client, snapshot)
+            .obs_client(obs_client)
+            .seed(snapshot)
             .start()
             .await;
 
@@ -2358,7 +2355,8 @@ async fn start_characterization_daemon(
     };
     let daemon = TestDaemon::new(dir)
         .config(cfg)
-        .obs_client(obs_client, snapshot)
+        .obs_client(obs_client)
+        .seed(snapshot)
         .start()
         .await;
     (daemon, fake_obs)

@@ -50,6 +50,7 @@ pub async fn run(options: ServerOptions) -> i32 {
         config,
         config_path: Some(config_path),
         socket_path: socket_path.clone(),
+        seed: None,
     })
     .await;
 

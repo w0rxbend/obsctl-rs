@@ -331,7 +331,7 @@ mod tests {
     }
 
     fn with_xdg_runtime_dir_os<R>(value: Option<std::ffi::OsString>, f: impl FnOnce() -> R) -> R {
-        crate::support::validation::test_env::with_env_var_os("XDG_RUNTIME_DIR", value, f)
+        crate::test_support::env::with_env_var_os("XDG_RUNTIME_DIR", value, f)
     }
 
     #[cfg(unix)]
@@ -351,7 +351,7 @@ mod tests {
     #[test]
     fn default_socket_path_falls_back_when_runtime_dir_is_unsafe() {
         let runtime = TempDir::new().unwrap();
-        support::fs::set_permissions_for_test(runtime.path(), 0o777);
+        crate::test_support::fs::set_permissions_for_test(runtime.path(), 0o777);
 
         let uid = current_uid();
         let fallback = PathBuf::from(format!("/tmp/obsctl-{uid}/obsctl.sock"));
@@ -429,7 +429,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let parent = dir.path().join("parent");
         std::fs::create_dir(&parent).unwrap();
-        support::fs::set_permissions_for_test(&parent, 0o777);
+        crate::test_support::fs::set_permissions_for_test(&parent, 0o777);
         assert!(super::validate_socket_path(&parent.join("obsctl.sock")).is_err());
     }
 
@@ -514,7 +514,7 @@ mod tests {
     #[test]
     fn rejects_world_writable_runtime_dir() {
         let dir = TempDir::new().unwrap();
-        support::fs::set_permissions_for_test(dir.path(), 0o777);
+        crate::test_support::fs::set_permissions_for_test(dir.path(), 0o777);
         assert!(!super::is_valid_runtime_dir(dir.path()));
     }
 
@@ -550,7 +550,7 @@ mod tests {
         // set and unset it around their own bodies. Without the lock the two
         // reads can straddle one of those changes and disagree — which is a
         // flake in the test, not a fault in the code under test.
-        let _lock = crate::support::validation::test_env_lock()
+        let _lock = crate::test_support::env::test_env_lock()
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
 
@@ -751,7 +751,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let parent = dir.path().join("unsafe-parent");
         std::fs::create_dir(&parent).unwrap();
-        support::fs::set_permissions_for_test(&parent, 0o777);
+        crate::test_support::fs::set_permissions_for_test(&parent, 0o777);
         let path = parent.join("obsctl.sock");
         std::fs::write(&path, b"payload").unwrap();
 
@@ -803,7 +803,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let parent = dir.path().join("unsafe-parent");
         std::fs::create_dir(&parent).unwrap();
-        support::fs::set_permissions_for_test(&parent, 0o777);
+        crate::test_support::fs::set_permissions_for_test(&parent, 0o777);
         let path = parent.join("obsctl.sock");
         std::fs::write(&path, b"payload").unwrap();
 

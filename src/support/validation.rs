@@ -15,71 +15,6 @@ pub const MAX_TARGET_TOKEN_LENGTH: usize = 256;
 pub const MAX_PATH_TOKEN_LENGTH: usize = 1024;
 pub const MAX_PASSWORD_LENGTH: usize = 1024;
 
-#[cfg(test)]
-pub(crate) fn test_env_lock() -> &'static std::sync::Mutex<()> {
-    static LOCK: std::sync::OnceLock<std::sync::Mutex<()>> = std::sync::OnceLock::new();
-    LOCK.get_or_init(|| std::sync::Mutex::new(()))
-}
-
-/// Setting an environment variable inside a test, done once.
-///
-/// Environment variables belong to the whole process, and Rust's test harness
-/// runs tests on many threads at once, so one test changing `PATH` or
-/// `OBSCTL_CONFIG` is visible to every other test running at that moment.
-/// `std::env::set_var` is `unsafe` in edition 2024 for exactly that reason.
-/// The two helpers below take the process-wide lock, swap the variable, run the
-/// closure, and put the previous value back — including when the variable was
-/// absent, which has to be a *removal* rather than setting an empty string.
-///
-/// This used to be copy-pasted into eight test modules. Getting the restore
-/// step subtly wrong in one copy would have leaked state into unrelated tests,
-/// with the symptom appearing somewhere else entirely, so it lives in one place.
-#[cfg(test)]
-pub(crate) mod test_env {
-    use std::ffi::OsString;
-
-    /// Run `f` with `name` set to `value` (or removed when `value` is `None`).
-    pub(crate) fn with_env_var<R>(name: &str, value: Option<&str>, f: impl FnOnce() -> R) -> R {
-        with_env_var_os(name, value.map(OsString::from), f)
-    }
-
-    /// Same as [`with_env_var`], for values that are not valid UTF-8 — the
-    /// tests that check how invalid environment content is rejected need to set
-    /// raw bytes that a `&str` cannot hold.
-    pub(crate) fn with_env_var_os<R>(
-        name: &str,
-        value: Option<OsString>,
-        f: impl FnOnce() -> R,
-    ) -> R {
-        // A poisoned lock means some other test panicked while holding it. The
-        // data it guards is the environment itself, not a Rust value that could
-        // be left half-updated, so carrying on is correct here: refusing would
-        // turn one failing test into a cascade of unrelated failures.
-        let _lock = super::test_env_lock()
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-
-        let previous = std::env::var_os(name);
-        set_or_remove(name, value);
-
-        let result = f();
-
-        set_or_remove(name, previous);
-        result
-    }
-
-    fn set_or_remove(name: &str, value: Option<OsString>) {
-        // SAFETY: the caller holds `test_env_lock`, so no other helper in this
-        // module is touching the environment concurrently. Tests that read the
-        // environment without going through these helpers are the remaining
-        // hazard, and there are none in this crate.
-        match value {
-            Some(value) => unsafe { std::env::set_var(name, value) },
-            None => unsafe { std::env::remove_var(name) },
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PasswordConfigError {
     PlaintextPasswordHasControlCharacters,
@@ -277,7 +212,7 @@ pub fn resolve_connection_password(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::support::validation::test_env::{with_env_var, with_env_var_os};
+    use crate::test_support::env::{self as test_env, with_env_var, with_env_var_os};
 
     #[test]
     fn validates_control_characters() {

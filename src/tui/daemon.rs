@@ -188,11 +188,6 @@ impl ReplyStyle {
             })
             .unwrap_or_else(|| ok_fallback.to_string())
     }
-
-    #[cfg(test)]
-    fn describe_success(self, result: Option<&Value>) -> String {
-        self.describe_success_with(result, &t!("tui.daemon.ok"))
-    }
 }
 
 /// Split a reply into the payload the daemon sent back, or the status line
@@ -549,7 +544,7 @@ mod tests {
     #[test]
     fn acknowledge_falls_back_to_the_translated_ok_line() {
         assert_eq!(
-            ReplyStyle::Acknowledge.describe_success(None),
+            ReplyStyle::Acknowledge.describe_success_with(None, &t!("tui.daemon.ok")),
             t!("tui.daemon.ok")
         );
     }

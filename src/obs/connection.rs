@@ -88,7 +88,7 @@ pub async fn connect(
 mod tests {
     use super::*;
     use crate::support::validation::MAX_PASSWORD_LENGTH;
-    use crate::support::validation::test_env::{with_env_var, with_env_var_os};
+    use crate::test_support::env::{with_env_var, with_env_var_os};
 
     #[test]
     fn obs_connection_params_debug_redacts_password() {

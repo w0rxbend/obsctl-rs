@@ -37,7 +37,7 @@ mod tests {
     #[cfg(unix)]
     use std::os::unix::ffi::OsStringExt;
 
-    use crate::support::validation::test_env;
+    use crate::test_support::env as test_env;
 
     fn with_obsctl_config_env<R>(value: Option<&str>, f: impl FnOnce() -> R) -> R {
         test_env::with_env_var("OBSCTL_CONFIG", value, f)

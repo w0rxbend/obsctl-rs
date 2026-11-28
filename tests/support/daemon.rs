@@ -28,7 +28,8 @@ pub struct TestDaemon {
     socket_path: PathBuf,
     config: Config,
     config_path: Option<PathBuf>,
-    obs: Option<(ObsClient, ObsSnapshot)>,
+    seed: Option<ObsSnapshot>,
+    obs_client: Option<ObsClient>,
     supervisor: bool,
 }
 
@@ -40,7 +41,8 @@ impl TestDaemon {
             socket_path: dir.path().join("daemon.sock"),
             config,
             config_path: None,
-            obs: None,
+            seed: None,
+            obs_client: None,
             supervisor: false,
         }
     }
@@ -63,10 +65,16 @@ impl TestDaemon {
         self.config(config).config_path(path)
     }
 
-    /// Start already connected: install `client` and replace the snapshot
-    /// with `snapshot`, as if a refresh had just reported it.
-    pub fn obs_client(mut self, client: ObsClient, snapshot: ObsSnapshot) -> Self {
-        self.obs = Some((client, snapshot));
+    /// Start from `snapshot` instead of the config-seeded one, as if a
+    /// refresh had just reported it.
+    pub fn seed(mut self, snapshot: ObsSnapshot) -> Self {
+        self.seed = Some(snapshot);
+        self
+    }
+
+    /// Start already connected: install `client` as the daemon's OBS client.
+    pub fn obs_client(mut self, client: ObsClient) -> Self {
+        self.obs_client = Some(client);
         self
     }
 
@@ -85,10 +93,10 @@ impl TestDaemon {
             config: self.config,
             config_path: self.config_path,
             socket_path: self.socket_path.clone(),
+            seed: self.seed,
         })
         .await;
-        if let Some((client, snapshot)) = self.obs {
-            services.state.seed_for_tests(snapshot).await;
+        if let Some(client) = self.obs_client {
             *services.obs_handle.lock().await = Some(client);
         }
 

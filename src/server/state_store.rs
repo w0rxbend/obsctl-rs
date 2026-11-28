@@ -166,18 +166,15 @@ impl StateStore {
         )
     }
 
-    /// Overwrite the entire snapshot and broadcast — a test-seeding entry
-    /// point with no production caller.
+    /// Overwrite the entire snapshot and broadcast, for a store that has no
+    /// other writer yet.
     ///
-    /// The daemon never replaces a snapshot wholesale: it starts from
-    /// `ObsSnapshot::default()` and every later write goes through
-    /// [`apply_full_refresh`](Self::apply_full_refresh), which merges. This is
-    /// how a test puts a store into a known state before exercising something
-    /// that reads it.
-    ///
-    /// It discards every field, including the ones the stats poller owns, so it
-    /// is only safe on a store that has no other writer yet.
-    pub async fn seed_for_tests(&self, snapshot: ObsSnapshot) {
+    /// A running daemon never replaces a snapshot wholesale: every write goes
+    /// through [`apply_full_refresh`](Self::apply_full_refresh), which merges.
+    /// This is how a test (or `server::wiring` given `DaemonInputs::seed`)
+    /// puts a store into a known state before anything reads it. It discards
+    /// every field, including the ones the stats poller owns.
+    pub(crate) async fn seed(&self, snapshot: ObsSnapshot) {
         let mut guard = self.inner.write().await;
         *guard = snapshot;
         self.commit(&mut guard);
@@ -728,7 +725,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn seed_for_tests_broadcasts_state() {
+    async fn seed_broadcasts_state() {
         let store = make_store();
         let mut rx = store.hub.subscribe_state();
 
@@ -737,7 +734,7 @@ mod tests {
             current_scene: Some("Main".to_string()),
             ..ObsSnapshot::default()
         };
-        store.seed_for_tests(snap).await;
+        store.seed(snap).await;
 
         let msg = tokio::time::timeout(std::time::Duration::from_millis(200), rx.recv())
             .await
@@ -760,7 +757,7 @@ mod tests {
             connected: true,
             ..ObsSnapshot::default()
         };
-        store.seed_for_tests(snap).await;
+        store.seed(snap).await;
 
         store.mark_disconnected(Some("timeout".to_string())).await;
 
@@ -778,7 +775,7 @@ mod tests {
     async fn mark_connected_records_the_connection_and_why_the_snapshot_is_thin() {
         let store = make_store();
         store
-            .seed_for_tests(ObsSnapshot {
+            .seed(ObsSnapshot {
                 scenes: vec![SceneState {
                     name: "Main".to_string(),
                     ..Default::default()
@@ -829,7 +826,7 @@ mod tests {
             current_scene: Some("A".to_string()),
             ..ObsSnapshot::default()
         };
-        store.seed_for_tests(snap).await;
+        store.seed(snap).await;
 
         store
             .apply_event(ObsEvent::CurrentProgramSceneChanged {
@@ -851,7 +848,7 @@ mod tests {
     async fn changing_events_advance_updated_at_and_no_ops_do_not() {
         let store = make_store();
         store
-            .seed_for_tests(ObsSnapshot {
+            .seed(ObsSnapshot {
                 streaming: false,
                 ..ObsSnapshot::default()
             })
@@ -890,7 +887,7 @@ mod tests {
             }],
             ..ObsSnapshot::default()
         };
-        store.seed_for_tests(snap).await;
+        store.seed(snap).await;
 
         store
             .apply_event(ObsEvent::InputMuteStateChanged {
@@ -910,7 +907,7 @@ mod tests {
             current_profile: Some("Default".to_string()),
             ..ObsSnapshot::default()
         };
-        store.seed_for_tests(snap).await;
+        store.seed(snap).await;
 
         store
             .apply_event(ObsEvent::CurrentProfileChanged {
@@ -993,7 +990,7 @@ mod tests {
     async fn a_refresh_overtaken_by_an_event_reports_that_it_is_stale() {
         let store = make_store();
         store
-            .seed_for_tests(ObsSnapshot {
+            .seed(ObsSnapshot {
                 scenes: vec![SceneState {
                     name: "Main".to_string(),
                     active: true,
@@ -1052,7 +1049,7 @@ mod tests {
     async fn a_refresh_that_lands_after_a_disconnect_reports_that_it_is_stale() {
         let store = make_store();
         store
-            .seed_for_tests(ObsSnapshot {
+            .seed(ObsSnapshot {
                 connected: true,
                 ..ObsSnapshot::default()
             })
@@ -1092,7 +1089,7 @@ mod tests {
     async fn a_refresh_that_lands_after_a_config_merge_reports_that_it_is_stale() {
         let store = make_store();
         store
-            .seed_for_tests(ObsSnapshot {
+            .seed(ObsSnapshot {
                 scenes: vec![SceneState {
                     name: "Main".to_string(),
                     ..Default::default()
@@ -1134,7 +1131,7 @@ mod tests {
     async fn a_no_op_event_does_not_make_a_refresh_look_stale() {
         let store = make_store();
         store
-            .seed_for_tests(ObsSnapshot {
+            .seed(ObsSnapshot {
                 streaming: true,
                 ..ObsSnapshot::default()
             })
@@ -1162,7 +1159,7 @@ mod tests {
     async fn merge_config_broadcasts_updated_metadata() {
         let store = make_store();
         store
-            .seed_for_tests(ObsSnapshot {
+            .seed(ObsSnapshot {
                 scenes: vec![SceneState {
                     name: "Main".to_string(),
                     ..Default::default()
@@ -1207,7 +1204,7 @@ mod tests {
     async fn merge_config_clears_metadata_for_entries_the_config_dropped() {
         let store = make_store();
         store
-            .seed_for_tests(ObsSnapshot {
+            .seed(ObsSnapshot {
                 scenes: vec![SceneState {
                     name: "Main".to_string(),
                     alias: Some("cam".to_string()),
@@ -1270,7 +1267,7 @@ mod tests {
     async fn store_with_both_scenes() -> StateStore {
         let store = make_store();
         store
-            .seed_for_tests(ObsSnapshot {
+            .seed(ObsSnapshot {
                 scenes: vec![
                     SceneState {
                         name: "Main".to_string(),
@@ -1426,7 +1423,7 @@ mod tests {
             current_scene_collection: Some("Podcast".to_string()),
             ..ObsSnapshot::default()
         };
-        store.seed_for_tests(snap).await;
+        store.seed(snap).await;
 
         store
             .apply_event(ObsEvent::CurrentSceneCollectionChanged {

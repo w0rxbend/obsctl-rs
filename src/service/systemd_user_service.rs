@@ -187,7 +187,7 @@ mod tests {
     use super::*;
     use std::io::Write;
 
-    use crate::support::validation::test_env::with_env_var;
+    use crate::test_support::env::with_env_var;
 
     fn with_path_env<R>(value: &str, f: impl FnOnce() -> R) -> R {
         with_env_var("PATH", Some(value), f)
@@ -272,7 +272,7 @@ mod tests {
         file.write_all(b"#!/bin/sh\necho systemctl shim\n").unwrap();
 
         #[cfg(unix)]
-        fs::set_permissions_for_test(&path, 0o755);
+        crate::test_support::fs::set_permissions_for_test(&path, 0o755);
 
         assert!(resolve_systemctl_program(path.to_str().unwrap()).is_ok());
     }
@@ -335,7 +335,7 @@ mod tests {
             .write(true)
             .open(&path)
             .unwrap();
-        fs::set_permissions_for_test(&path, 0o644);
+        crate::test_support::fs::set_permissions_for_test(&path, 0o644);
 
         assert!(matches!(
             resolve_systemctl_program(path.to_str().unwrap()),
@@ -356,7 +356,7 @@ mod tests {
             .write(true)
             .open(&path)
             .unwrap();
-        fs::set_permissions_for_test(&path, 0o775);
+        crate::test_support::fs::set_permissions_for_test(&path, 0o775);
 
         assert!(matches!(
             resolve_systemctl_program(path.to_str().unwrap()),
@@ -381,7 +381,7 @@ mod tests {
                 .write_all(b"#!/bin/sh\necho \"$XDG_RUNTIME_DIR\"\n")
                 .unwrap();
         }
-        fs::set_permissions_for_test(&path, 0o755);
+        crate::test_support::fs::set_permissions_for_test(&path, 0o755);
 
         with_env_var("XDG_RUNTIME_DIR", Some("relative/runtime"), || {
             let out = runner
@@ -408,7 +408,7 @@ mod tests {
                 .write_all(b"#!/bin/sh\necho \"$XDG_RUNTIME_DIR\"\n")
                 .unwrap();
         }
-        fs::set_permissions_for_test(&path, 0o755);
+        crate::test_support::fs::set_permissions_for_test(&path, 0o755);
 
         with_env_var("XDG_RUNTIME_DIR", Some("/tmp/../run/user"), || {
             let out = runner
@@ -443,7 +443,7 @@ mod tests {
                 .write_all(b"#!/bin/sh\necho \"$XDG_RUNTIME_DIR\"\n")
                 .unwrap();
         }
-        fs::set_permissions_for_test(&path, 0o755);
+        crate::test_support::fs::set_permissions_for_test(&path, 0o755);
 
         with_env_var(
             "XDG_RUNTIME_DIR",
@@ -474,7 +474,7 @@ mod tests {
                 .unwrap();
             script.write_all(b"#!/bin/sh\necho \"$PATH\"\n").unwrap();
         }
-        fs::set_permissions_for_test(&path, 0o755);
+        crate::test_support::fs::set_permissions_for_test(&path, 0o755);
 
         with_path_env("/tmp/should-not-be-used:/not-a-real-dir", || {
             let out = runner
@@ -505,7 +505,7 @@ mod tests {
                 .write_all(b"#!/bin/sh\necho \"$XDG_RUNTIME_DIR\"\n")
                 .unwrap();
         }
-        fs::set_permissions_for_test(&path, 0o755);
+        crate::test_support::fs::set_permissions_for_test(&path, 0o755);
         let runtime_dir_display = runtime_dir.to_string_lossy().into_owned();
 
         with_env_var(

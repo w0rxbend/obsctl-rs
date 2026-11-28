@@ -22,11 +22,6 @@ pub(super) fn validate_payload(command: ServerCommand, args: &Value) -> Result<(
     }
 }
 
-#[cfg(test)]
-pub(super) fn validate_command_payload(command: &str, args: &Value) -> Result<()> {
-    validate_payload(parse_server_command(command)?, args)
-}
-
 pub(super) fn parse_server_command(name: &str) -> Result<ServerCommand> {
     ServerCommand::parse(name)
         .ok_or_else(|| ObsctlError::CommandParseError(format!("unknown command: {name}")))
@@ -167,8 +162,13 @@ mod tests {
         MAX_HIDDEN_SCENES_PER_PROFILE, MAX_TARGET_TOKEN_LENGTH, parse_server_command,
         required_string, required_string_array, required_u8_percentage,
     };
-    use super::{validate_command_payload, validate_empty_payload, validate_object_args};
-    use serde_json::json;
+    use super::{validate_empty_payload, validate_object_args, validate_payload};
+    use crate::domain::result::Result;
+    use serde_json::{Value, json};
+
+    fn validate_command_payload(command: &str, args: &Value) -> Result<()> {
+        validate_payload(parse_server_command(command)?, args)
+    }
 
     #[test]
     fn required_string_rejects_control_characters_and_empty_values() {

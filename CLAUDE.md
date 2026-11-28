@@ -137,7 +137,7 @@ sleep-based readiness to test helpers.
 
 **Integration tests never touch the process environment.** No `std::env::set_var`/`remove_var` in
 `tests/`: libtest runs tests on parallel threads. Env behavior is unit-tested through
-`support::validation::test_env`, which serializes writers.
+`test_support::env` (unit tests only), which serializes writers.
 
 **Broadcasting without mutating state is a false positive.** When an event should change state,
 assert the changed snapshot content, not merely that a broadcast arrived.

@@ -11,7 +11,7 @@ use tokio::sync::{Mutex, mpsc, watch};
 
 use crate::config::model::Config;
 use crate::ipc::session::BroadcastHub;
-use crate::obs::client::ObsClient;
+use crate::obs::{client::ObsClient, state::ObsSnapshot};
 use crate::runtime::shutdown;
 use crate::server::{
     client_registry::ClientRegistry,
@@ -27,6 +27,10 @@ pub struct DaemonInputs {
     /// The file the config-rewriting commands work on.
     pub config_path: Option<PathBuf>,
     pub socket_path: PathBuf,
+    /// A snapshot that replaces the config-seeded one, as if a refresh had
+    /// already run. The daemon passes `None`; integration tests use it to
+    /// start from a known OBS state.
+    pub seed: Option<ObsSnapshot>,
 }
 
 /// The daemon's long-lived services, built but not yet running.
@@ -52,6 +56,7 @@ impl DaemonServices {
             config,
             config_path,
             socket_path,
+            seed,
         } = inputs;
 
         let hub = Arc::new(BroadcastHub::new());
@@ -67,6 +72,9 @@ impl DaemonServices {
         state
             .merge_config(&ConfigProjection::from_config(&config))
             .await;
+        if let Some(seed) = seed {
+            state.seed(seed).await;
+        }
         let obs_handle: Arc<Mutex<Option<ObsClient>>> = Arc::new(Mutex::new(None));
         let reconnecting = Arc::new(AtomicBool::new(false));
         let config_shared = Arc::new(Mutex::new(config));

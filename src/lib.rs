@@ -8,6 +8,8 @@ pub mod runtime;
 pub mod server;
 pub mod service;
 pub mod support;
+#[cfg(test)]
+pub(crate) mod test_support;
 pub mod tui;
 
 // Embeds `locales/en.yml` into the binary at compile time as the ultimate
