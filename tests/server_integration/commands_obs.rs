@@ -108,94 +108,36 @@ async fn start_obs_connected_server(
     (daemon.client().await, daemon, fake_obs)
 }
 
+/// The reply names the state OBS reports it switched the output to.
 #[tokio::test]
-async fn toggle_stream_returns_streaming_started_when_active() {
-    let dir = TempDir::new().unwrap();
-    let (mut client, _daemon, fake_obs) = start_obs_connected_server(&dir).await;
+async fn toggle_outputs_report_the_state_obs_switched_to() {
+    for (command, request, active, message) in [
+        ("toggle_stream", "ToggleStream", true, "streaming started"),
+        ("toggle_stream", "ToggleStream", false, "streaming stopped"),
+        ("toggle_record", "ToggleRecord", true, "recording started"),
+        ("toggle_record", "ToggleRecord", false, "recording stopped"),
+    ] {
+        let dir = TempDir::new().unwrap();
+        let (mut client, _daemon, fake_obs) = start_obs_connected_server(&dir).await;
+        fake_obs
+            .set_response(
+                request,
+                PreparedResponse::success(serde_json::json!({ "outputActive": active })),
+            )
+            .await;
 
-    fake_obs
-        .set_response(
-            "ToggleStream",
-            PreparedResponse::success(serde_json::json!({ "outputActive": true })),
-        )
-        .await;
+        let resp = client
+            .send_command(cmd(command, Value::Null))
+            .await
+            .unwrap();
+        let (ok, result, _) = extract_response(resp);
+        assert!(ok, "{command} should succeed");
+        assert_eq!(
+            result.unwrap()["message"],
+            message,
+            "{command} active={active}"
+        );
 
-    let resp = client
-        .send_command(cmd("toggle_stream", Value::Null))
-        .await
-        .unwrap();
-    let (ok, result, _) = extract_response(resp);
-    assert!(ok, "toggle_stream should succeed");
-    assert_eq!(result.unwrap()["message"], "streaming started");
-
-    fake_obs.shutdown();
-}
-
-#[tokio::test]
-async fn toggle_stream_returns_streaming_stopped_when_inactive() {
-    let dir = TempDir::new().unwrap();
-    let (mut client, _daemon, fake_obs) = start_obs_connected_server(&dir).await;
-
-    fake_obs
-        .set_response(
-            "ToggleStream",
-            PreparedResponse::success(serde_json::json!({ "outputActive": false })),
-        )
-        .await;
-
-    let resp = client
-        .send_command(cmd("toggle_stream", Value::Null))
-        .await
-        .unwrap();
-    let (ok, result, _) = extract_response(resp);
-    assert!(ok, "toggle_stream should succeed");
-    assert_eq!(result.unwrap()["message"], "streaming stopped");
-
-    fake_obs.shutdown();
-}
-
-#[tokio::test]
-async fn toggle_record_returns_recording_started_when_active() {
-    let dir = TempDir::new().unwrap();
-    let (mut client, _daemon, fake_obs) = start_obs_connected_server(&dir).await;
-
-    fake_obs
-        .set_response(
-            "ToggleRecord",
-            PreparedResponse::success(serde_json::json!({ "outputActive": true })),
-        )
-        .await;
-
-    let resp = client
-        .send_command(cmd("toggle_record", Value::Null))
-        .await
-        .unwrap();
-    let (ok, result, _) = extract_response(resp);
-    assert!(ok, "toggle_record should succeed");
-    assert_eq!(result.unwrap()["message"], "recording started");
-
-    fake_obs.shutdown();
-}
-
-#[tokio::test]
-async fn toggle_record_returns_recording_stopped_when_inactive() {
-    let dir = TempDir::new().unwrap();
-    let (mut client, _daemon, fake_obs) = start_obs_connected_server(&dir).await;
-
-    fake_obs
-        .set_response(
-            "ToggleRecord",
-            PreparedResponse::success(serde_json::json!({ "outputActive": false })),
-        )
-        .await;
-
-    let resp = client
-        .send_command(cmd("toggle_record", Value::Null))
-        .await
-        .unwrap();
-    let (ok, result, _) = extract_response(resp);
-    assert!(ok, "toggle_record should succeed");
-    assert_eq!(result.unwrap()["message"], "recording stopped");
-
-    fake_obs.shutdown();
+        fake_obs.shutdown();
+    }
 }

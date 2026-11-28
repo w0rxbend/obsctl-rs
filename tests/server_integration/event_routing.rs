@@ -6,9 +6,12 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 use obsctl_rs::ipc::protocol::{TOPIC_EVENTS, TOPIC_LOGS, TOPIC_STATE};
+use obsctl_rs::ipc::unix_client::IpcClient;
 
-use crate::support::daemon::TestDaemon;
-use crate::support::fake_obs_server::{FakeObsAuth, PreparedResponse, spawn_fake_obs};
+use crate::support::daemon::{TestDaemon, TestDaemonHandle};
+use crate::support::fake_obs_server::{
+    FakeObsAuth, FakeObsHandle, PreparedResponse, spawn_fake_obs,
+};
 use crate::support::ipc::{
     drain_logs_until_marker, expect_obs_event, next_state_event_matching, publish_log_marker,
 };
@@ -128,82 +131,126 @@ async fn a_scene_change_during_a_refresh_is_not_left_reverted() {
     fake_obs.shutdown();
 }
 
+/// A daemon connected to a fake OBS through its real supervisor, with one
+/// client subscribed to each topic.
+struct RoutingWorld {
+    fake_obs: FakeObsHandle,
+    daemon: TestDaemonHandle,
+    events: IpcClient,
+    state: IpcClient,
+    logs: IpcClient,
+}
+
+impl RoutingWorld {
+    async fn start(dir: &TempDir) -> Self {
+        let fake_obs = spawn_fake_obs(FakeObsAuth::None).await;
+        let mut cfg = config_for(fake_obs.addr);
+        cfg.connection.request_timeout_ms = 500;
+        let daemon = TestDaemon::new(dir)
+            .config(cfg)
+            .with_supervisor()
+            .start()
+            .await;
+        daemon.wait_for_obs_connected().await;
+
+        let mut events = daemon.client().await;
+        events.subscribe(&[TOPIC_EVENTS]).await.unwrap();
+        let mut state = daemon.client().await;
+        state.subscribe(&[TOPIC_STATE]).await.unwrap();
+        let mut logs = daemon.client().await;
+        logs.subscribe(&[TOPIC_LOGS]).await.unwrap();
+        Self {
+            fake_obs,
+            daemon,
+            events,
+            state,
+            logs,
+        }
+    }
+
+    fn emit(&self, event_type: &str, data: Value) {
+        self.fake_obs.emit_event(event_type, data);
+    }
+
+    /// The next `state` broadcast that satisfies `matches`.
+    async fn state_where(&mut self, description: &str, matches: impl Fn(&Value) -> bool) -> Value {
+        next_state_event_matching(&mut self.state, description, matches).await
+    }
+
+    /// Every log event published before `marker`.
+    async fn logs_before_marker(&mut self, marker: &str) -> Vec<Value> {
+        publish_log_marker(&self.daemon.hub, marker);
+        drain_logs_until_marker(&mut self.logs, marker).await
+    }
+
+    fn close(self) {
+        let _ = self.daemon.shutdown.send(true);
+        self.fake_obs.shutdown();
+    }
+}
+
+fn input<'a>(state: &'a Value, name: &str) -> Option<&'a Value> {
+    state["audio_inputs"]
+        .as_array()
+        .expect("audio_inputs array")
+        .iter()
+        .find(|input| input["name"] == name)
+}
+
 #[tokio::test]
-async fn obs_supervisor_publishes_obs_events_only_to_events_subscribers() {
-    let fake_obs = spawn_fake_obs(FakeObsAuth::None).await;
-
-    let mut cfg = config_for(fake_obs.addr);
-    cfg.connection.request_timeout_ms = 500;
-
+async fn a_scene_change_reaches_events_and_state() {
     let dir = TempDir::new().unwrap();
-    let daemon = TestDaemon::new(&dir)
-        .config(cfg)
-        .with_supervisor()
-        .start()
-        .await;
-    let state = &daemon.state;
-    daemon.wait_for_obs_connected().await;
+    let mut world = RoutingWorld::start(&dir).await;
 
-    let mut events_client = daemon.client().await;
-    events_client.subscribe(&[TOPIC_EVENTS]).await.unwrap();
-    let mut state_client = daemon.client().await;
-    state_client.subscribe(&[TOPIC_STATE]).await.unwrap();
-    let mut logs_client = daemon.client().await;
-    logs_client.subscribe(&[TOPIC_LOGS]).await.unwrap();
-
-    fake_obs.emit_event(
+    world.emit(
         "CurrentProgramSceneChanged",
         serde_json::json!({ "sceneName": "BRB" }),
     );
 
     expect_obs_event(
-        &mut events_client,
-        serde_json::json!({
-            "type": "CurrentProgramSceneChanged",
-            "scene_name": "BRB"
-        }),
+        &mut world.events,
+        serde_json::json!({ "type": "CurrentProgramSceneChanged", "scene_name": "BRB" }),
     )
     .await;
-
-    let scene_state =
-        next_state_event_matching(&mut state_client, "current_scene updated to BRB", |data| {
+    let state = world
+        .state_where("current_scene updated to BRB", |data| {
             data["current_scene"] == "BRB"
         })
         .await;
-    assert_eq!(scene_state["current_scene"], "BRB");
+    assert_eq!(state["current_scene"], "BRB");
+    world.close();
+}
 
-    fake_obs.emit_event(
+#[tokio::test]
+async fn a_mute_change_reaches_events_and_state() {
+    let dir = TempDir::new().unwrap();
+    let mut world = RoutingWorld::start(&dir).await;
+
+    world.emit(
         "InputMuteStateChanged",
         serde_json::json!({ "inputName": "Mic", "inputMuted": true }),
     );
 
     expect_obs_event(
-        &mut events_client,
-        serde_json::json!({
-            "type": "InputMuteStateChanged",
-            "input_name": "Mic",
-            "muted": true
-        }),
+        &mut world.events,
+        serde_json::json!({ "type": "InputMuteStateChanged", "input_name": "Mic", "muted": true }),
     )
     .await;
-
-    let muted_state = next_state_event_matching(&mut state_client, "Mic input muted", |data| {
-        data["audio_inputs"].as_array().is_some_and(|inputs| {
-            inputs
-                .iter()
-                .any(|input| input["name"] == "Mic" && input["muted"] == true)
+    let state = world
+        .state_where("Mic input muted", |data| {
+            input(data, "Mic").is_some_and(|mic| mic["muted"] == true)
         })
-    })
-    .await;
-    let mic = muted_state["audio_inputs"]
-        .as_array()
-        .expect("audio_inputs array")
-        .iter()
-        .find(|input| input["name"] == "Mic")
-        .expect("Mic input");
-    assert_eq!(mic["muted"], true);
+        .await;
+    assert_eq!(input(&state, "Mic").unwrap()["muted"], true);
+    world.close();
+}
 
-    fake_obs
+#[tokio::test]
+async fn a_created_scene_refreshes_the_scene_list() {
+    let dir = TempDir::new().unwrap();
+    let mut world = RoutingWorld::start(&dir).await;
+    world
+        .fake_obs
         .set_response(
             "GetSceneList",
             PreparedResponse::success(serde_json::json!({
@@ -216,29 +263,26 @@ async fn obs_supervisor_publishes_obs_events_only_to_events_subscribers() {
             })),
         )
         .await;
-    fake_obs
+    world
+        .fake_obs
         .set_response(
             "GetCurrentProgramScene",
-            PreparedResponse::success(serde_json::json!({
-                "currentProgramSceneName": "BRB"
-            })),
+            PreparedResponse::success(serde_json::json!({ "currentProgramSceneName": "BRB" })),
         )
         .await;
-    fake_obs.emit_event(
+
+    world.emit(
         "SceneCreated",
         serde_json::json!({ "sceneName": "Interview" }),
     );
 
     expect_obs_event(
-        &mut events_client,
-        serde_json::json!({
-            "type": "SceneListChanged"
-        }),
+        &mut world.events,
+        serde_json::json!({ "type": "SceneListChanged" }),
     )
     .await;
-
-    let scene_list_state =
-        next_state_event_matching(&mut state_client, "scene list mutation broadcast", |data| {
+    let state = world
+        .state_where("scene list mutation broadcast", |data| {
             data["connected"] == true
                 && data["current_scene"] == "BRB"
                 && data["scenes"]
@@ -246,121 +290,145 @@ async fn obs_supervisor_publishes_obs_events_only_to_events_subscribers() {
                     .is_some_and(|scenes| scenes.iter().any(|scene| scene["name"] == "Interview"))
         })
         .await;
-    assert_eq!(scene_list_state["current_scene"], "BRB");
-    assert!(
-        scene_list_state["scenes"]
-            .as_array()
-            .expect("scenes array")
-            .iter()
-            .any(|scene| scene["name"] == "Interview")
-    );
+    assert_eq!(state["current_scene"], "BRB");
+    world.close();
+}
 
-    fake_obs.emit_event(
+#[tokio::test]
+async fn a_created_input_is_added() {
+    let dir = TempDir::new().unwrap();
+    let mut world = RoutingWorld::start(&dir).await;
+
+    world.emit(
         "InputCreated",
         serde_json::json!({ "inputName": "Browser Audio" }),
     );
 
     expect_obs_event(
-        &mut events_client,
-        serde_json::json!({
-            "type": "InputCreated",
-            "input_name": "Browser Audio"
-        }),
+        &mut world.events,
+        serde_json::json!({ "type": "InputCreated", "input_name": "Browser Audio" }),
     )
     .await;
-
-    let input_created_state =
-        next_state_event_matching(&mut state_client, "Browser Audio input created", |data| {
-            data["audio_inputs"]
-                .as_array()
-                .is_some_and(|inputs| inputs.iter().any(|input| input["name"] == "Browser Audio"))
+    let state = world
+        .state_where("Browser Audio input created", |data| {
+            input(data, "Browser Audio").is_some()
         })
         .await;
-    assert!(
-        input_created_state["audio_inputs"]
-            .as_array()
-            .expect("audio_inputs array")
-            .iter()
-            .any(|input| input["name"] == "Browser Audio")
-    );
+    assert!(input(&state, "Browser Audio").is_some());
+    world.close();
+}
 
-    fake_obs.emit_event(
+#[tokio::test]
+async fn a_volume_change_sets_all_three_level_fields() {
+    let dir = TempDir::new().unwrap();
+    let mut world = RoutingWorld::start(&dir).await;
+
+    world.emit(
         "InputVolumeChanged",
-        serde_json::json!({
-            "inputName": "Browser Audio",
-            "inputVolumeMul": 0.42,
-            "inputVolumeDb": -7.5
-        }),
+        serde_json::json!({ "inputName": "Mic", "inputVolumeMul": 0.42, "inputVolumeDb": -7.5 }),
     );
 
     expect_obs_event(
-        &mut events_client,
+        &mut world.events,
         serde_json::json!({
             "type": "InputVolumeChanged",
-            "input_name": "Browser Audio",
+            "input_name": "Mic",
             "volume_mul": 0.42,
             "volume_db": -7.5
         }),
     )
     .await;
-
-    let volume_state =
-        next_state_event_matching(&mut state_client, "Browser Audio volume updated", |data| {
-            data["audio_inputs"].as_array().is_some_and(|inputs| {
-                inputs.iter().any(|input| {
-                    input["name"] == "Browser Audio"
-                        && input["volume_mul"] == 0.42
-                        && input["volume_db"] == -7.5
-                        && input["volume_percent"] == 65
-                })
-            })
+    let state = world
+        .state_where("Mic volume updated", |data| {
+            input(data, "Mic").is_some_and(|mic| mic["volume_mul"] == 0.42)
         })
         .await;
-    let browser = volume_state["audio_inputs"]
-        .as_array()
-        .expect("audio_inputs array")
-        .iter()
-        .find(|input| input["name"] == "Browser Audio")
-        .expect("Browser Audio input");
-    assert_eq!(browser["volume_mul"], 0.42);
-    assert_eq!(browser["volume_db"], -7.5);
-    assert_eq!(browser["volume_percent"], 65);
+    let mic = input(&state, "Mic").unwrap();
+    assert_eq!(mic["volume_mul"], 0.42);
+    assert_eq!(
+        mic["volume_db"], -7.5,
+        "OBS's own dB is kept, not recomputed"
+    );
+    assert_eq!(mic["volume_percent"], 65);
+    world.close();
+}
 
-    fake_obs.emit_event(
+#[tokio::test]
+async fn a_removed_input_is_dropped() {
+    let dir = TempDir::new().unwrap();
+    let mut world = RoutingWorld::start(&dir).await;
+
+    world.emit(
         "InputRemoved",
-        serde_json::json!({ "inputName": "Browser Audio" }),
+        serde_json::json!({ "inputName": "Desktop" }),
     );
 
     expect_obs_event(
-        &mut events_client,
-        serde_json::json!({
-            "type": "InputRemoved",
-            "input_name": "Browser Audio"
-        }),
+        &mut world.events,
+        serde_json::json!({ "type": "InputRemoved", "input_name": "Desktop" }),
     )
     .await;
-
-    let input_removed_state =
-        next_state_event_matching(&mut state_client, "Browser Audio input removed", |data| {
-            data["audio_inputs"]
-                .as_array()
-                .is_some_and(|inputs| inputs.iter().all(|input| input["name"] != "Browser Audio"))
+    let state = world
+        .state_where("Desktop input removed", |data| {
+            input(data, "Desktop").is_none()
         })
         .await;
-    assert!(
-        input_removed_state["audio_inputs"]
-            .as_array()
-            .expect("audio_inputs array")
-            .iter()
-            .all(|input| input["name"] != "Browser Audio")
-    );
+    assert!(input(&state, "Desktop").is_none());
+    world.close();
+}
 
-    let known_events_log_marker = "obs-event-routing-known-events-complete";
-    publish_log_marker(&daemon.hub, known_events_log_marker);
-    let logs_before_marker =
-        drain_logs_until_marker(&mut logs_client, known_events_log_marker).await;
+#[tokio::test]
+async fn logs_subscribers_receive_no_obs_payloads() {
+    let dir = TempDir::new().unwrap();
+    let mut world = RoutingWorld::start(&dir).await;
+    let events = [
+        (
+            "CurrentProgramSceneChanged",
+            serde_json::json!({ "sceneName": "BRB" }),
+            serde_json::json!({ "type": "CurrentProgramSceneChanged", "scene_name": "BRB" }),
+        ),
+        (
+            "InputMuteStateChanged",
+            serde_json::json!({ "inputName": "Mic", "inputMuted": true }),
+            serde_json::json!({ "type": "InputMuteStateChanged", "input_name": "Mic", "muted": true }),
+        ),
+        (
+            "SceneCreated",
+            serde_json::json!({ "sceneName": "Interview" }),
+            serde_json::json!({ "type": "SceneListChanged" }),
+        ),
+        (
+            "InputCreated",
+            serde_json::json!({ "inputName": "Browser Audio" }),
+            serde_json::json!({ "type": "InputCreated", "input_name": "Browser Audio" }),
+        ),
+        (
+            "InputVolumeChanged",
+            serde_json::json!({ "inputName": "Mic", "inputVolumeMul": 0.42, "inputVolumeDb": -7.5 }),
+            serde_json::json!({
+                "type": "InputVolumeChanged",
+                "input_name": "Mic",
+                "volume_mul": 0.42,
+                "volume_db": -7.5
+            }),
+        ),
+        (
+            "InputRemoved",
+            serde_json::json!({ "inputName": "Desktop" }),
+            serde_json::json!({ "type": "InputRemoved", "input_name": "Desktop" }),
+        ),
+    ];
+    for (event_type, data, forwarded) in events {
+        world.emit(event_type, data);
+        // Waiting for each forwarded event keeps the marker below after all six.
+        expect_obs_event(&mut world.events, forwarded).await;
+    }
+
+    let logs = world
+        .logs_before_marker("obs-event-routing-known-events-complete")
+        .await;
     assert_logs_do_not_receive_obs_payloads(
-        &logs_before_marker,
+        &logs,
         &[
             "CurrentProgramSceneChanged",
             "InputMuteStateChanged",
@@ -370,17 +438,16 @@ async fn obs_supervisor_publishes_obs_events_only_to_events_subscribers() {
             "InputRemoved",
         ],
     );
+    world.close();
+}
 
-    let state_before_unknown = state.snapshot().await;
-    let mut unknown_events_client = daemon.client().await;
-    unknown_events_client
-        .subscribe(&[TOPIC_EVENTS])
-        .await
-        .unwrap();
-    let mut unknown_logs_client = daemon.client().await;
-    unknown_logs_client.subscribe(&[TOPIC_LOGS]).await.unwrap();
+#[tokio::test]
+async fn an_unknown_event_is_neither_forwarded_nor_applied() {
+    let dir = TempDir::new().unwrap();
+    let mut world = RoutingWorld::start(&dir).await;
+    let before = world.daemon.state.snapshot().await;
 
-    fake_obs.emit_event(
+    world.emit(
         "VendorSpecificEvent",
         serde_json::json!({
             "sceneName": "SHOULD_NOT_APPEAR",
@@ -390,48 +457,34 @@ async fn obs_supervisor_publishes_obs_events_only_to_events_subscribers() {
     );
     // Events are applied in the order OBS sent them, so once this later,
     // known event shows up, the unknown one has been dealt with.
-    fake_obs.emit_event(
+    world.emit(
         "InputMuteStateChanged",
         serde_json::json!({ "inputName": "Mic", "inputMuted": true }),
     );
 
     expect_obs_event(
-        &mut unknown_events_client,
-        serde_json::json!({
-            "type": "InputMuteStateChanged",
-            "input_name": "Mic",
-            "muted": true
-        }),
+        &mut world.events,
+        serde_json::json!({ "type": "InputMuteStateChanged", "input_name": "Mic", "muted": true }),
     )
     .await;
-
-    assert_eq!(
-        state
-            .snapshot()
-            .await
-            .audio_inputs
-            .iter()
-            .find(|input| input.name == "Mic")
-            .and_then(|input| input.muted),
-        Some(true)
-    );
-    let state_after = state.snapshot().await;
+    let after = world
+        .daemon
+        .wait_for_snapshot("Mic muted", |snap| {
+            snap.audio_inputs
+                .iter()
+                .any(|input| input.name == "Mic" && input.muted == Some(true))
+        })
+        .await;
     assert!(
-        !serde_json::to_string(&state_after)
+        !serde_json::to_string(&after)
             .unwrap()
             .contains("SHOULD_NOT_APPEAR"),
         "the unknown event left a trace in the snapshot"
     );
-    assert_eq!(
-        state_after.current_scene,
-        state_before_unknown.current_scene
-    );
-    let unknown_event_log_marker = "obs-event-routing-unknown-event-complete";
-    publish_log_marker(&daemon.hub, unknown_event_log_marker);
-    let unknown_logs_before_marker =
-        drain_logs_until_marker(&mut unknown_logs_client, unknown_event_log_marker).await;
-    assert_logs_do_not_contain_text(&unknown_logs_before_marker, "VendorSpecificEvent");
-
-    let _ = daemon.shutdown.send(true);
-    fake_obs.shutdown();
+    assert_eq!(after.current_scene, before.current_scene);
+    let logs = world
+        .logs_before_marker("obs-event-routing-unknown-event-complete")
+        .await;
+    assert_logs_do_not_contain_text(&logs, "VendorSpecificEvent");
+    world.close();
 }

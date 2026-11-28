@@ -418,7 +418,8 @@ fn parse_json_stdout(stdout: &[u8]) -> serde_json::Value {
 }
 
 /// A reply the real daemon gave, recorded by the golden tests in
-/// `tests/server_integration.rs` (re-record with `OBSCTL_BLESS=1`).
+/// `tests/server_integration/golden_daemon_responses.rs` (re-record with
+/// `OBSCTL_BLESS=1`).
 fn daemon_reply(command: &str) -> serde_json::Value {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/ipc/responses")
