@@ -77,7 +77,7 @@ pub async fn run(options: ServerOptions) -> i32 {
     let supervisor_handle = tokio::spawn(supervisor.run());
 
     // Run accept loop until shutdown
-    ipc_server.run(Arc::clone(&lanes), shutdown_rx).await;
+    let accept_result = ipc_server.run(Arc::clone(&lanes), shutdown_rx).await;
     log.info("IPC accept loop stopped");
 
     // Nothing opens a lane once the accept loop has stopped, so from here the
@@ -85,12 +85,19 @@ pub async fn run(options: ServerOptions) -> i32 {
     // tidy-up below puts one deadline on both it and the supervisor.
     let lanes_handle = tokio::spawn(async move { lanes.drain().await });
 
-    // The exit code stays 0 whether or not every step of the shutdown managed
-    // to finish: the daemon was asked to stop and it stopped. An incomplete
-    // tidy-up is something to read about in the log, not a failed exit that
-    // would have systemd restart the service.
+    // Whether every step of the shutdown managed to finish does not change
+    // the exit code: an incomplete tidy-up is something to read about in the
+    // log, not a failed exit that would have systemd restart the service.
     let _completed = shut_down(&log, &socket_path, lanes_handle, supervisor_handle).await;
-    0
+    // An accept loop that failed, though, means the daemon stopped serving
+    // without being asked to: exit non-zero so `Restart=on-failure` fires.
+    match accept_result {
+        Ok(()) => 0,
+        Err(error) => {
+            error!("IPC server stopped accepting connections: {error}");
+            ObsctlError::IpcConnectionFailed(error.to_string()).exit_code()
+        }
+    }
 }
 
 /// Report a failure that stops the daemon before it has started, and give back

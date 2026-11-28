@@ -86,30 +86,85 @@ impl IpcServer {
     /// being handed one sender to clone, because who receives a session's
     /// commands is what decides the order they run in: see
     /// [`CommandLanes`].
-    pub async fn run(self, lanes: impl CommandLanes, mut shutdown: watch::Receiver<bool>) {
+    ///
+    /// A transient `accept` failure (out of file descriptors or memory, a
+    /// connection aborted before it was accepted) is logged and retried after
+    /// a short, growing pause; it used to end the loop, and with it the
+    /// daemon, with a success exit code. Any other failure is returned, so the
+    /// daemon can exit non-zero and a service manager can restart it.
+    pub async fn run(
+        self,
+        lanes: impl CommandLanes,
+        mut shutdown: watch::Receiver<bool>,
+    ) -> std::io::Result<()> {
+        let mut backoff = AcceptBackoff::default();
         loop {
             tokio::select! {
                 result = self.listener.accept() => {
                     match result {
                         Ok((stream, _)) => {
+                            backoff.reset();
                             let hub = Arc::clone(&self.hub);
                             let tx = lanes.open_lane();
                             let registry = self.registry.clone();
                             tokio::spawn(run_session(stream, hub, tx, registry));
                         }
+                        Err(e) if accept_error_is_transient(&e) => {
+                            let pause = backoff.next_pause();
+                            warn!("IPC accept failed, retrying in {pause:?}: {e}");
+                            tokio::select! {
+                                _ = tokio::time::sleep(pause) => {}
+                                _ = shutdown.changed() => {
+                                    if *shutdown.borrow() {
+                                        return Ok(());
+                                    }
+                                }
+                            }
+                        }
                         Err(e) => {
                             error!("IPC accept error: {e}");
-                            break;
+                            return Err(e);
                         }
                     }
                 }
                 _ = shutdown.changed() => {
                     if *shutdown.borrow() {
-                        break;
+                        return Ok(());
                     }
                 }
             }
         }
+    }
+}
+
+/// Whether an `accept(2)` failure is one the next call may not repeat.
+fn accept_error_is_transient(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::ConnectionAborted
+        || matches!(
+            error.raw_os_error(),
+            Some(libc::EMFILE | libc::ENFILE | libc::ENOBUFS | libc::ENOMEM | libc::ECONNABORTED)
+        )
+}
+
+/// The pause after consecutive transient accept failures: 50 ms, doubling up
+/// to 500 ms, back to 50 ms after a successful accept.
+#[derive(Default)]
+struct AcceptBackoff {
+    failures: u32,
+}
+
+impl AcceptBackoff {
+    const FIRST: std::time::Duration = std::time::Duration::from_millis(50);
+    const CAP: std::time::Duration = std::time::Duration::from_millis(500);
+
+    fn next_pause(&mut self) -> std::time::Duration {
+        let pause = Self::FIRST.saturating_mul(1 << self.failures.min(4));
+        self.failures = self.failures.saturating_add(1);
+        pause.min(Self::CAP)
+    }
+
+    fn reset(&mut self) {
+        self.failures = 0;
     }
 }
 
@@ -921,7 +976,10 @@ mod tests {
         assert_eq!(n, 0);
 
         shutdown_tx.send(true).unwrap();
-        server_handle.await.unwrap();
+        server_handle
+            .await
+            .unwrap()
+            .expect("a requested shutdown ends the loop cleanly");
     }
     /// A frame split across two writes, with a broadcast arriving in between,
     /// must still be understood.
@@ -1025,7 +1083,10 @@ mod tests {
         );
 
         shutdown_tx.send(true).unwrap();
-        server_handle.await.unwrap();
+        server_handle
+            .await
+            .unwrap()
+            .expect("a requested shutdown ends the loop cleanly");
     }
 
     /// An unterminated frame must be cut off at the size cap rather than
@@ -1060,6 +1121,42 @@ mod tests {
         assert_eq!(n, 0, "expected the session to close");
 
         shutdown_tx.send(true).unwrap();
-        server_handle.await.unwrap();
+        server_handle
+            .await
+            .unwrap()
+            .expect("a requested shutdown ends the loop cleanly");
+    }
+
+    #[test]
+    fn resource_exhaustion_and_aborted_connections_are_transient() {
+        for errno in [
+            libc::EMFILE,
+            libc::ENFILE,
+            libc::ENOBUFS,
+            libc::ENOMEM,
+            libc::ECONNABORTED,
+        ] {
+            let error = std::io::Error::from_raw_os_error(errno);
+            assert!(accept_error_is_transient(&error), "{error}");
+        }
+        let aborted = std::io::Error::from(std::io::ErrorKind::ConnectionAborted);
+        assert!(accept_error_is_transient(&aborted));
+    }
+
+    #[test]
+    fn other_accept_errors_are_fatal() {
+        for errno in [libc::EBADF, libc::EINVAL, libc::ENOTSOCK] {
+            let error = std::io::Error::from_raw_os_error(errno);
+            assert!(!accept_error_is_transient(&error), "{error}");
+        }
+    }
+
+    #[test]
+    fn accept_backoff_doubles_to_a_cap_and_resets() {
+        let mut backoff = AcceptBackoff::default();
+        let pauses: Vec<u128> = (0..6).map(|_| backoff.next_pause().as_millis()).collect();
+        assert_eq!(pauses, [50, 100, 200, 400, 500, 500]);
+        backoff.reset();
+        assert_eq!(backoff.next_pause().as_millis(), 50);
     }
 }
