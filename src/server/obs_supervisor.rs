@@ -14,6 +14,7 @@ use crate::obs::{
     connection::{ObsConnectionParams, connect},
 };
 use crate::runtime::reconnect_policy::ReconnectPolicy;
+use crate::server::connection_scope::ConnectionScope;
 use crate::server::log_relay::ServerLog;
 use crate::server::snapshot_refresh::{SnapshotRefresher, spawn_event_pump, spawn_refresh_worker};
 use crate::server::state_store::{ObsVersions, StateStore};
@@ -193,6 +194,7 @@ impl ObsSupervisor {
             client,
             versions,
             disconnect_rx,
+            scope,
         } = session;
 
         if let Err(e) = self.publish_initial_snapshot(&client, &versions).await {
@@ -214,6 +216,9 @@ impl ObsSupervisor {
         *self.obs_handle.lock().await = Some(client);
         let reason = self.wait_for_disconnect(disconnect_rx).await;
         *self.obs_handle.lock().await = None;
+        // Stops this connection's pump, refresh worker and stats poller, and
+        // with them the last client clones keeping the old WebSocket open.
+        drop(scope);
 
         let (level, message, last_error) = reason.report();
         self.log.log(level, message);
@@ -286,13 +291,16 @@ impl ObsSupervisor {
             websocket: obs_websocket_version,
         };
 
-        spawn_stats_poller(client.clone(), self.state.clone());
+        let mut scope = ConnectionScope::default();
+        spawn_stats_poller(&mut scope, client.clone(), self.state.clone());
 
         let refresh_tx = spawn_refresh_worker(
+            &mut scope,
             self.snapshot_refresher(&client, &versions),
             Arc::clone(&self.hub),
         );
         spawn_event_pump(
+            &mut scope,
             event_rx,
             self.state.clone(),
             Arc::clone(&self.hub),
@@ -303,6 +311,7 @@ impl ObsSupervisor {
             client,
             versions,
             disconnect_rx,
+            scope,
         })
     }
 
@@ -470,4 +479,6 @@ struct ConnectedSession {
     /// Resolves when the WebSocket task exits, which is how the supervisor
     /// learns OBS went away rather than the daemon deciding to let go.
     disconnect_rx: tokio::sync::oneshot::Receiver<()>,
+    /// The connection's background tasks; dropped when the connection ends.
+    scope: ConnectionScope,
 }

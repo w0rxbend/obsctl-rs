@@ -11,13 +11,12 @@ mod world;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Mutex, broadcast, mpsc, oneshot};
+use tokio::sync::{Mutex, broadcast, mpsc, oneshot, watch};
 use tokio_tungstenite::accept_async;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 
@@ -54,7 +53,7 @@ pub struct FakeObsHandle {
     /// Every request received, as (requestType, requestData). Unbounded, so a
     /// test that never reads it cannot stall the server.
     pub requests: mpsc::UnboundedReceiver<(String, Value)>,
-    connections: Arc<AtomicUsize>,
+    connections: Arc<ConnectionCounts>,
     shutdown: oneshot::Sender<()>,
     /// Broadcast to disconnect all active connection handlers.
     disconnect_tx: broadcast::Sender<()>,
@@ -111,7 +110,31 @@ impl FakeObsHandle {
 
     /// Clients that finished the handshake and are still connected.
     pub fn active_connections(&self) -> usize {
-        self.connections.load(Ordering::SeqCst)
+        self.connections.counts.borrow().active
+    }
+
+    /// Wait until `n` clients are connected. Panics after 5 s.
+    pub async fn wait_for_active_connections(&self, n: usize) {
+        self.wait_for_counts(&format!("{n} active connections"), |c| c.active == n)
+            .await;
+    }
+
+    /// Wait until `n` handshakes have completed since the server started.
+    /// Panics after 5 s.
+    pub async fn wait_for_handshakes(&self, n: usize) {
+        self.wait_for_counts(&format!("{n} handshakes"), |c| c.handshakes >= n)
+            .await;
+    }
+
+    async fn wait_for_counts(&self, description: &str, done: impl Fn(&Counts) -> bool) {
+        let mut counts = self.connections.counts.subscribe();
+        let reached =
+            tokio::time::timeout(Duration::from_secs(5), counts.wait_for(|c| done(c))).await;
+        assert!(
+            matches!(reached, Ok(Ok(_))),
+            "the fake OBS never saw {description}: {:?}",
+            *self.connections.counts.borrow()
+        );
     }
 
     /// Close all active WebSocket connections without stopping the accept loop.
@@ -198,7 +221,7 @@ struct ConnectionCtx {
     state: SharedState,
     requests: mpsc::UnboundedSender<(String, Value)>,
     auth: FakeObsAuth,
-    connections: Arc<AtomicUsize>,
+    connections: Arc<ConnectionCounts>,
     disconnect_tx: broadcast::Sender<()>,
     event_tx: broadcast::Sender<Value>,
 }
@@ -217,7 +240,7 @@ pub async fn spawn_fake_obs(auth: FakeObsAuth) -> FakeObsHandle {
         })),
         requests: requests_tx,
         auth,
-        connections: Arc::new(AtomicUsize::new(0)),
+        connections: Arc::new(ConnectionCounts::default()),
         disconnect_tx: broadcast::channel(8).0,
         event_tx: broadcast::channel(16).0,
     };
@@ -247,19 +270,34 @@ pub async fn spawn_fake_obs(auth: FakeObsAuth) -> FakeObsHandle {
     handle
 }
 
+/// How many clients are identified now, and how many ever were.
+#[derive(Debug, Clone, Copy, Default)]
+struct Counts {
+    active: usize,
+    handshakes: usize,
+}
+
+#[derive(Default)]
+struct ConnectionCounts {
+    counts: watch::Sender<Counts>,
+}
+
 /// Counts a connection as active for as long as it lives.
-struct ActiveConnection(Arc<AtomicUsize>);
+struct ActiveConnection(Arc<ConnectionCounts>);
 
 impl ActiveConnection {
-    fn open(counter: &Arc<AtomicUsize>) -> Self {
-        counter.fetch_add(1, Ordering::SeqCst);
-        Self(Arc::clone(counter))
+    fn open(counts: &Arc<ConnectionCounts>) -> Self {
+        counts.counts.send_modify(|c| {
+            c.active += 1;
+            c.handshakes += 1;
+        });
+        Self(Arc::clone(counts))
     }
 }
 
 impl Drop for ActiveConnection {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
+        self.0.counts.send_modify(|c| c.active -= 1);
     }
 }
 

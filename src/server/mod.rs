@@ -2,6 +2,7 @@ pub mod client_registry;
 pub mod command_args;
 pub mod command_executor;
 pub mod command_lanes;
+pub(crate) mod connection_scope;
 pub mod daemon;
 pub mod log_relay;
 pub mod obs_event_adapter;

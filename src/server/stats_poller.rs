@@ -1,4 +1,5 @@
 use crate::obs::{client::ObsClient, requests, state::ObsStats};
+use crate::server::connection_scope::ConnectionScope;
 use crate::server::state_store::{PolledMetrics, StateStore};
 
 const STATS_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
@@ -46,8 +47,12 @@ impl BitrateTracker {
 /// isn't available directly from obs-websocket, so it's derived from the
 /// delta of `GetStreamStatus.outputBytes` between polls (the same approach
 /// OBS's own stats dock and most third-party remotes use).
-pub(crate) fn spawn_stats_poller(client: ObsClient, state: StateStore) {
-    tokio::spawn(async move {
+pub(crate) fn spawn_stats_poller(
+    scope: &mut ConnectionScope,
+    client: ObsClient,
+    state: StateStore,
+) {
+    scope.spawn(async move {
         let mut bitrate = BitrateTracker::new();
         let mut interval = tokio::time::interval(STATS_POLL_INTERVAL);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -56,8 +61,8 @@ pub(crate) fn spawn_stats_poller(client: ObsClient, state: StateStore) {
             interval.tick().await;
 
             let Ok(stats_resp) = client.request(requests::get_stats()).await else {
-                // Client is most likely disconnected; the supervisor's main
-                // loop will notice and drop this poller along with it.
+                // Client is most likely disconnected; the supervisor drops
+                // this connection's scope, and this poller with it.
                 break;
             };
             let stats = ObsStats::from_response(&stats_resp);

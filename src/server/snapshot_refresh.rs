@@ -12,6 +12,7 @@ use crate::obs::{
     requests,
     validation::extract_resource_names,
 };
+use crate::server::connection_scope::ConnectionScope;
 use crate::server::log_relay::ServerLog;
 use crate::server::obs_event_adapter::{log_obs_event, needs_full_refresh, normalize_obs_event};
 use crate::server::state_store::{
@@ -143,6 +144,7 @@ impl SnapshotRefresher {
 /// clone: an ordinary sender held here would keep the channel open forever and
 /// the worker would never see the event pump let go.
 pub(crate) fn spawn_refresh_worker(
+    scope: &mut ConnectionScope,
     refresher: SnapshotRefresher,
     hub: Arc<BroadcastHub>,
 ) -> mpsc::Sender<()> {
@@ -150,7 +152,7 @@ pub(crate) fn spawn_refresh_worker(
     let refresh_self_tx = refresh_tx.downgrade();
     let log = ServerLog::new(hub, "obsctl_rs::server::obs_supervisor");
 
-    tokio::spawn(async move {
+    scope.spawn(async move {
         while refresh_rx.recv().await.is_some() {
             match refresher.refresh_once().await {
                 // Events arrived while this fetch was in flight, so it
@@ -176,12 +178,13 @@ pub(crate) fn spawn_refresh_worker(
 /// Fold every OBS event into the cached snapshot and fan it out to clients,
 /// asking for a full refresh when an event says a list has changed.
 pub(crate) fn spawn_event_pump(
+    scope: &mut ConnectionScope,
     mut event_rx: mpsc::Receiver<ObsEvent>,
     state: StateStore,
     hub: Arc<BroadcastHub>,
     refresh_tx: mpsc::Sender<()>,
 ) {
-    tokio::spawn(async move {
+    scope.spawn(async move {
         while let Some(event) = event_rx.recv().await {
             let needs_full_refresh = needs_full_refresh(&event);
 
