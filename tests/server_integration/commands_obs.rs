@@ -1,5 +1,7 @@
 //! Commands that go to OBS, against a daemon holding a fake-OBS client.
 
+use std::time::Duration;
+
 use serde_json::Value;
 use tempfile::TempDir;
 
@@ -9,7 +11,7 @@ use obsctl_rs::obs::state::{ObsSnapshot, SceneState};
 
 use crate::support::daemon::{TestDaemon, TestDaemonHandle};
 use crate::support::fake_obs_server::{FakeObsAuth, PreparedResponse, spawn_fake_obs};
-use crate::support::ipc::{cmd, extract_response};
+use crate::support::ipc::{cmd, extract_response, send_ok};
 use crate::support::obs::{config_for, connect_to};
 
 #[tokio::test]
@@ -140,4 +142,48 @@ async fn toggle_outputs_report_the_state_obs_switched_to() {
 
         fake_obs.shutdown();
     }
+}
+
+/// `obsctl scene 1` means the first scene the dashboard shows: with the first
+/// OBS scene hidden, that is the second one.
+#[tokio::test]
+async fn a_scene_row_number_skips_hidden_scenes() {
+    let mut fake_obs = spawn_fake_obs(FakeObsAuth::None).await;
+    let cfg = config_for(fake_obs.addr);
+    let obs_client = connect_to(&cfg).await.client;
+    let scene = |name: &str, hidden: bool| SceneState {
+        name: name.to_string(),
+        hidden,
+        ..SceneState::default()
+    };
+    let dir = TempDir::new().unwrap();
+    let daemon = TestDaemon::new(&dir)
+        .config(cfg)
+        .obs_client(obs_client)
+        .seed(ObsSnapshot {
+            connected: true,
+            scenes: vec![
+                scene("Utility BG", true),
+                scene("Main", false),
+                scene("BRB", false),
+            ],
+            ..ObsSnapshot::default()
+        })
+        .start()
+        .await;
+    let mut client = daemon.client().await;
+
+    let result = send_ok(
+        &mut client,
+        "set_scene",
+        serde_json::json!({ "target": "1" }),
+    )
+    .await;
+
+    assert_eq!(result["message"], "scene set: Main");
+    let request = fake_obs
+        .wait_for_request("SetCurrentProgramScene", Duration::from_secs(2))
+        .await;
+    assert_eq!(request, serde_json::json!({ "sceneName": "Main" }));
+    fake_obs.shutdown();
 }

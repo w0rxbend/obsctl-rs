@@ -149,7 +149,7 @@ impl StateStore {
                 .await
                 .scenes
                 .iter()
-                .map(|s| (&s.name, &s.alias, &s.shortcut)),
+                .map(|s| (&s.name, &s.alias, &s.shortcut, s.hidden)),
         )
     }
 
@@ -162,7 +162,7 @@ impl StateStore {
                 .await
                 .audio_inputs
                 .iter()
-                .map(|a| (&a.name, &a.alias, &a.shortcut)),
+                .map(|a| (&a.name, &a.alias, &a.shortcut, false)),
         )
     }
 
@@ -679,14 +679,15 @@ pub fn build_snapshot(refreshed: &RefreshedObsState, projection: &ConfigProjecti
 /// `resolve` works off `AliasEntry`, so both snapshot lists are projected into
 /// it the same way.
 fn alias_entries<'a>(
-    items: impl IntoIterator<Item = (&'a String, &'a Option<String>, &'a Option<String>)>,
+    items: impl IntoIterator<Item = (&'a String, &'a Option<String>, &'a Option<String>, bool)>,
 ) -> Vec<AliasEntry> {
     items
         .into_iter()
-        .map(|(name, alias, shortcut)| AliasEntry {
+        .map(|(name, alias, shortcut, hidden)| AliasEntry {
             name: name.clone(),
             alias: alias.clone(),
             shortcut: shortcut.clone(),
+            hidden,
         })
         .collect()
 }

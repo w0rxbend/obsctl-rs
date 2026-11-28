@@ -637,7 +637,8 @@ mouse clicks insert.
 Targets with spaces are quoted with either quote style — `:scene "Cam 1"` and
 `:scene 'Cam 1'` are the same command — and `Tab` completion quotes such names for
 you. `:scene 2` (or `:scene 02`) switches to a scene by its row number in the
-dashboard's scene list.
+dashboard's scene list. Hidden scenes have no row number, so the count skips them;
+`obsctl scene 2` uses the same numbering.
 
 ---
 

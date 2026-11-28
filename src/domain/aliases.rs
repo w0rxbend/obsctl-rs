@@ -9,6 +9,9 @@ pub struct AliasEntry {
     pub name: String,
     pub alias: Option<String>,
     pub shortcut: Option<String>,
+    /// Left out of the dashboard's list, so it has no row number. Names,
+    /// aliases and shortcuts still reach it.
+    pub hidden: bool,
 }
 
 /// The comparison form of a value being matched against an entry, when the
@@ -143,17 +146,18 @@ fn resolve_with<'a>(
         }
     }
 
-    // A bare number names a row: the dashboard numbers its scene list from 1,
-    // and `:scene 2` (or `:scene 02`) is how a user answers that numbering.
-    // It runs last, so a scene literally named `2` still wins by name, and it
-    // is scenes-only — the audio matrix numbers nothing, so an index there
-    // would point at a strip the user cannot see counted.
+    // A bare number names a row: the dashboard numbers its visible scenes from
+    // 1, and `:scene 2` (or `:scene 02`) is how a user answers that numbering,
+    // so hidden scenes are not counted. It runs last, so a scene literally
+    // named `2` still wins by name, and it is scenes-only — the audio matrix
+    // numbers nothing, so an index there would point at a strip the user
+    // cannot see counted.
     if kind == ResourceKind::Scene
         && !trimmed_target.is_empty()
         && trimmed_target.chars().all(|c| c.is_ascii_digit())
         && let Ok(index) = trimmed_target.parse::<usize>()
         && index >= 1
-        && let Some(entry) = entries.get(index - 1)
+        && let Some(entry) = entries.iter().filter(|e| !e.hidden).nth(index - 1)
     {
         return Ok(entry);
     }
@@ -198,6 +202,7 @@ mod tests {
             name: name.to_string(),
             alias: alias.map(String::from),
             shortcut: shortcut.map(String::from),
+            hidden: false,
         }
     }
 
@@ -425,5 +430,37 @@ mod tests {
             entry("By Alias", Some("x"), None),
         ];
         assert_eq!(resolve("x", &entries).unwrap().name, "By Shortcut");
+    }
+
+    fn hidden_entry(name: &str) -> AliasEntry {
+        AliasEntry {
+            hidden: true,
+            ..entry(name, None, None)
+        }
+    }
+
+    /// The dashboard numbers only the scenes it shows, so a row number has to
+    /// skip hidden ones: with `A` hidden, row 1 on screen is `B`.
+    #[test]
+    fn row_numbers_count_visible_scenes_only() {
+        let entries = vec![
+            hidden_entry("A"),
+            entry("B", None, None),
+            entry("C", None, None),
+        ];
+
+        assert_eq!(resolve("1", &entries).unwrap().name, "B");
+        assert_eq!(resolve("2", &entries).unwrap().name, "C");
+        assert!(matches!(
+            resolve("3", &entries),
+            Err(ObsctlError::SceneNotFound(_))
+        ));
+    }
+
+    #[test]
+    fn a_hidden_scene_still_resolves_by_name() {
+        let entries = vec![hidden_entry("A"), entry("B", None, None)];
+        assert_eq!(resolve("A", &entries).unwrap().name, "A");
+        assert_eq!(resolve("a", &entries).unwrap().name, "A");
     }
 }
