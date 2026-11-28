@@ -1,23 +1,16 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
-use tokio::sync::{Mutex, mpsc};
 use tracing::error;
 
 use crate::config::loader;
 use crate::domain::errors::ObsctlError;
-use crate::ipc::{session::BroadcastHub, socket_path, unix_server::IpcServer};
-use crate::obs::client::ObsClient;
+use crate::ipc::{socket_path, unix_server::IpcServer};
 use crate::runtime::shutdown;
 use crate::server::{
-    client_registry::ClientRegistry,
-    command_executor::{CommandExecutor, CommandExecutorConfig},
-    command_lanes::ExecutorLanes,
     log_relay::ServerLog,
-    obs_supervisor::{ObsSupervisor, ObsSupervisorConfig},
     options::ServerOptions,
-    state_store::{ConfigProjection, StateStore},
+    wiring::{DaemonInputs, DaemonServices},
 };
 
 /// Start the daemon and block until shutdown.
@@ -45,74 +38,39 @@ pub async fn run(options: ServerOptions) -> i32 {
         return startup_failure(&message, ObsctlError::IpcConnectionFailed(message.clone()));
     }
 
-    let hub = Arc::new(BroadcastHub::new());
-    let state = StateStore::new(Arc::clone(&hub));
-    // Seed the snapshot from the config before anything can subscribe to it.
-    // The scene profiles and the active one live only in the config file, so
-    // nothing about them needs OBS — but until this ran, the only writers of
-    // those snapshot fields were a config command and the refresh that follows
-    // a successful OBS connect. A daemon started with OBS closed therefore
-    // published an empty profile list, and the TUI's editor showed no profiles
-    // to activate even though `obsctl scene-profiles`, which answers from the
-    // config, listed them.
-    state
-        .merge_config(&ConfigProjection::from_config(&config))
-        .await;
-    let obs_handle: Arc<Mutex<Option<ObsClient>>> = Arc::new(Mutex::new(None));
-    let reconnecting = Arc::new(AtomicBool::new(false));
-    let config_shared = Arc::new(Mutex::new(config));
-    let registry = ClientRegistry::new();
-
-    let (shutdown_tx, shutdown_rx) = shutdown::channel();
-    let (reconnect_tx, reconnect_rx) = mpsc::channel::<()>(4);
+    let DaemonServices {
+        hub,
+        registry,
+        shutdown_tx,
+        shutdown_rx,
+        lanes,
+        supervisor,
+        ..
+    } = DaemonServices::build(DaemonInputs {
+        config,
+        config_path: Some(config_path),
+        socket_path: socket_path.clone(),
+    })
+    .await;
 
     // Bind IPC server
-    let ipc_server =
-        match IpcServer::bind_with_registry(&socket_path, Arc::clone(&hub), registry.clone()) {
-            Ok(s) => s,
-            Err(e) => {
-                return startup_failure(
-                    format!(
-                        "Failed to bind IPC socket at {}: {e}",
-                        socket_path.display()
-                    ),
-                    ObsctlError::IpcConnectionFailed(e.to_string()),
-                );
-            }
-        };
+    let ipc_server = match IpcServer::bind_with_registry(&socket_path, Arc::clone(&hub), registry) {
+        Ok(s) => s,
+        Err(e) => {
+            return startup_failure(
+                format!(
+                    "Failed to bind IPC socket at {}: {e}",
+                    socket_path.display()
+                ),
+                ObsctlError::IpcConnectionFailed(e.to_string()),
+            );
+        }
+    };
     let log = ServerLog::new(Arc::clone(&hub), "obsctl_rs::server::daemon");
     log.info(format!("IPC server listening at {}", socket_path.display()));
 
     // Install OS signal handlers
     shutdown::install_signal_handler(shutdown_tx.clone());
-
-    let executor = CommandExecutor::new(CommandExecutorConfig {
-        state: state.clone(),
-        obs: Arc::clone(&obs_handle),
-        config: Arc::clone(&config_shared),
-        config_path: Some(config_path.clone()),
-        socket_path: socket_path.clone(),
-        registry: registry.clone(),
-        reconnecting: Arc::clone(&reconnecting),
-        reconnect_tx: reconnect_tx.clone(),
-        shutdown_tx: shutdown_tx.clone(),
-        hub: Arc::clone(&hub),
-    });
-
-    let supervisor = ObsSupervisor::new(ObsSupervisorConfig {
-        config: Arc::clone(&config_shared),
-        state: state.clone(),
-        obs_handle: Arc::clone(&obs_handle),
-        reconnecting: Arc::clone(&reconnecting),
-        reconnect_rx,
-        shutdown: shutdown_rx.clone(),
-        hub: Arc::clone(&hub),
-    });
-
-    // One executor, reached through one lane per connection: commands from a
-    // single client keep the order that client sent them in, and a slow command
-    // from one client no longer holds up every other client's.
-    let lanes = Arc::new(ExecutorLanes::new(executor));
 
     // Spawn tasks
     let supervisor_handle = tokio::spawn(supervisor.run());
