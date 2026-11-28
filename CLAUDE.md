@@ -15,7 +15,7 @@ Running specific tests:
 
 ```sh
 cargo test --test cli_integration                  # one integration test file
-cargo test --test server_integration name_of_test  # one test in that file
+cargo test --test server_integration name_of_test  # one test in that target
 cargo test --lib volume::                          # unit tests in a module
 cargo test -- --nocapture                          # show println!/tracing output
 ```
@@ -27,7 +27,8 @@ builds tagged releases, so the checks above are the only gate and must be run lo
 Tests never require a real OBS or a real daemon: `tests/support/fake_obs_server.rs` implements the
 obs-websocket 5.x handshake over a random local port, and IPC tests bind sockets in `tempfile` dirs.
 Shared helpers live in `tests/support/` and are pulled in per target with `mod support;` (which
-compiles `tests/support/mod.rs`; see `tests/server_integration.rs`), not via a shared crate. Each
+compiles `tests/support/mod.rs`; a multi-file target such as `tests/server_integration/` needs
+`#[path = "../support/mod.rs"]`), not via a shared crate. Each
 `pub mod` there carries `#[allow(dead_code)]`, since a target rarely uses every helper. Daemon tests
 start the daemon with `support::daemon::TestDaemon`, which builds it through the production
 composition root `server::wiring::DaemonServices::build`; do not wire `CommandExecutor`,
@@ -131,7 +132,7 @@ new keys to `locales/en.yml` and keep `localization::SUPPORTED_LOCALES` in sync.
 documented APIs the daemon does not actually emit; assert against output produced by the server or
 the fake OBS server. Daemon replies that client tests answer with live in
 `tests/fixtures/ipc/responses/` and are recorded from the real daemon by the `golden_*` tests in
-`tests/server_integration.rs`; after an intended reply change, re-record with
+`tests/server_integration/golden_daemon_responses.rs`; after an intended reply change, re-record with
 `OBSCTL_BLESS=1 cargo test --test server_integration golden` and review the diff. Likewise, fake servers expose explicit readiness/shutdown handles — do not add
 sleep-based readiness to test helpers.
 

@@ -10,3 +10,5 @@ pub mod fake_obs_server;
 pub mod ipc;
 #[allow(dead_code, unused_imports)]
 pub mod obs;
+#[allow(dead_code, unused_imports)]
+pub mod snapshots;
