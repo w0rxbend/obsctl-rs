@@ -4,18 +4,15 @@ use ratatui::layout::Rect;
 
 use obsctl_rs::tui::widgets;
 
-use crate::support::render::{buf_string, term};
+use crate::support::render::render_to_string;
 use crate::support::tui_models::model_connected;
 
 #[test]
 fn live_bar_renders_idle_badge_and_stats_placeholder() {
     let model = model_connected();
-    let mut t = term(100, 3);
-    t.draw(|f| {
+    let out = render_to_string(100, 3, |f| {
         widgets::live_bar::render(f, Rect::new(0, 0, 100, 3), &model, true);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(
         out.contains("IDLE"),
         "nothing running should read as IDLE; got: {out}"
@@ -33,12 +30,9 @@ fn live_bar_renders_idle_badge_and_stats_placeholder() {
 #[test]
 fn live_bar_omits_its_badges_when_the_status_pane_is_showing() {
     let model = model_connected();
-    let mut t = term(100, 3);
-    t.draw(|f| {
+    let out = render_to_string(100, 3, |f| {
         widgets::live_bar::render(f, Rect::new(0, 0, 100, 3), &model, false);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(
         !out.contains("IDLE"),
         "state is owned by the status pane here, not the live bar; got: {out}"
@@ -65,12 +59,9 @@ fn live_bar_renders_active_stream_and_record_with_stats() {
             ..Default::default()
         });
     });
-    let mut t = term(100, 3);
-    t.draw(|f| {
+    let out = render_to_string(100, 3, |f| {
         widgets::live_bar::render(f, Rect::new(0, 0, 100, 3), &model, true);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(out.contains("LIVE"), "should show LIVE badge");
     assert!(out.contains("01:05"), "should show stream duration");
     assert!(out.contains("00:05"), "should show record duration");
@@ -90,12 +81,9 @@ fn live_bar_draws_braille_meters_for_cpu_and_memory() {
         });
     });
     // Two rows of inner height, so the meter row renders.
-    let mut t = term(100, 4);
-    t.draw(|f| {
+    let out = render_to_string(100, 4, |f| {
         widgets::live_bar::render(f, Rect::new(0, 0, 100, 4), &model, false);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
 
     assert!(out.contains("CPU"), "CPU meter label; got: {out}");
     assert!(out.contains("42.0%"), "CPU value; got: {out}");
@@ -120,12 +108,9 @@ fn live_bar_meters_fall_back_to_ascii_in_simplified_mode() {
             ..Default::default()
         });
     });
-    let mut t = term(100, 4);
-    t.draw(|f| {
+    let out = render_to_string(100, 4, |f| {
         widgets::live_bar::render(f, Rect::new(0, 0, 100, 4), &model, false);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(out.is_ascii(), "simplified meters must stay ASCII: {out}");
     assert!(
         out.contains("#####-----"),

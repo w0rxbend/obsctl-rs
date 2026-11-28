@@ -9,7 +9,7 @@ use obsctl_rs::tui::model::TuiModel;
 use obsctl_rs::tui::widgets;
 
 use crate::scene_profile::model_with_scene_profiles;
-use crate::support::render::{buf_string, row_foregrounds, term};
+use crate::support::render::{buf_string, render_to_string, row_foregrounds, term};
 use crate::support::tui_models::{model_connected, model_daemon_disconnected};
 
 /// The Scenes panel hint is arrows and a middot rather than emoji, so it is
@@ -20,12 +20,9 @@ fn scenes_hint_follows_unicode_support_rather_than_the_icon_switch() {
     let mut model = model_connected();
     model.advanced_ui = true;
     model.show_icons = false;
-    let mut t = term(60, 10);
-    t.draw(|f| {
+    let out = render_to_string(60, 10, |f| {
         let _ = widgets::scenes::render(f, Rect::new(0, 0, 60, 10), &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(
         out.contains("↵ switch"),
         "the hint stays Unicode when only icons are off; got: {out}"
@@ -39,12 +36,9 @@ fn scenes_hint_follows_unicode_support_rather_than_the_icon_switch() {
 #[test]
 fn scenes_renders_active_scene_marker() {
     let model = model_connected();
-    let mut t = term(60, 10);
-    t.draw(|f| {
+    let out = render_to_string(60, 10, |f| {
         let _ = widgets::scenes::render(f, Rect::new(0, 0, 60, 10), &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(out.contains("Scenes"), "should show Scenes title");
     assert!(out.contains("Main"), "should show scene name");
     assert!(out.contains("▶"), "should show active marker");
@@ -137,12 +131,9 @@ fn scenes_renders_empty_list_without_panic() {
     model.update_snapshot(|snap| {
         snap.scenes.clear();
     });
-    let mut t = term(60, 10);
-    t.draw(|f| {
+    let out = render_to_string(60, 10, |f| {
         let _ = widgets::scenes::render(f, Rect::new(0, 0, 60, 10), &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(out.contains("Scenes"), "should still render block title");
 }
 
@@ -348,12 +339,9 @@ fn scenes_panel_without_a_snapshot_has_no_badge() {
 #[test]
 fn scenes_renders_alias_and_shortcut() {
     let model = model_connected();
-    let mut t = term(80, 10);
-    t.draw(|f| {
+    let out = render_to_string(80, 10, |f| {
         let _ = widgets::scenes::render(f, Rect::new(0, 0, 80, 10), &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(out.contains("(m)"), "should render alias; got:\n{out}");
     assert!(out.contains("[1]"), "should render shortcut; got:\n{out}");
 }

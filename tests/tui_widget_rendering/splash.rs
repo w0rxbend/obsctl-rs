@@ -2,13 +2,12 @@
 
 use obsctl_rs::tui::widgets;
 
-use crate::support::render::{buf_string, term};
+use crate::support::render::{buf_string, render_to_string, term};
 use crate::support::tui_models::model_connected;
 
 #[test]
 fn splash_renders_wordmark_tagline_and_progress_bar() {
-    let mut t = term(60, 12);
-    t.draw(|f| {
+    let out = render_to_string(60, 12, |f| {
         widgets::splash::render_with_appearance(
             f,
             obsctl_rs::tui::theme::Theme::default_theme(),
@@ -17,9 +16,7 @@ fn splash_renders_wordmark_tagline_and_progress_bar() {
             true,
             true,
         );
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(
         out.contains("O B S"),
         "should show the wordmark; got: {out}"
@@ -41,8 +38,7 @@ fn splash_renders_wordmark_tagline_and_progress_bar() {
 
 #[test]
 fn splash_renders_large_logo_and_layered_loaders() {
-    let mut t = term(100, 20);
-    t.draw(|f| {
+    let out = render_to_string(100, 20, |f| {
         widgets::splash::render_with_appearance(
             f,
             obsctl_rs::tui::theme::Theme::default_theme(),
@@ -51,9 +47,7 @@ fn splash_renders_large_logo_and_layered_loaders() {
             true,
             true,
         );
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(out.contains("██████"), "should render large OBSCTL logo");
     assert!(
         out.contains("Scenes, audio, profiles, recording, and live telemetry"),
@@ -67,8 +61,7 @@ fn splash_renders_large_logo_and_layered_loaders() {
 
 #[test]
 fn splash_progress_bar_fills_as_frames_advance() {
-    let mut t = term(60, 12);
-    t.draw(|f| {
+    let out = render_to_string(60, 12, |f| {
         widgets::splash::render_with_appearance(
             f,
             obsctl_rs::tui::theme::Theme::default_theme(),
@@ -77,9 +70,7 @@ fn splash_progress_bar_fills_as_frames_advance() {
             true,
             true,
         );
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(
         out.contains("████████████████████████"),
         "bar should be fully filled at the last frame; got: {out}"
@@ -88,8 +79,7 @@ fn splash_progress_bar_fills_as_frames_advance() {
 
 #[test]
 fn splash_renders_the_preparing_band() {
-    let mut t = term(100, 20);
-    t.draw(|f| {
+    let out = render_to_string(100, 20, |f| {
         widgets::splash::render_with_appearance(
             f,
             obsctl_rs::tui::theme::Theme::default_theme(),
@@ -98,9 +88,7 @@ fn splash_renders_the_preparing_band() {
             true,
             true,
         );
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(
         out.contains("Preparing..."),
         "should label the preparing stage; got: {out}"
@@ -145,8 +133,7 @@ fn splash_preparing_band_shimmers_between_renders() {
 
 #[test]
 fn splash_preparing_band_is_ascii_noise_in_simplified_mode() {
-    let mut t = term(100, 20);
-    t.draw(|f| {
+    let out = render_to_string(100, 20, |f| {
         widgets::splash::render_with_appearance(
             f,
             obsctl_rs::tui::theme::Theme::default_theme(),
@@ -155,9 +142,7 @@ fn splash_preparing_band_is_ascii_noise_in_simplified_mode() {
             false,
             false,
         );
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(out.is_ascii(), "ASCII splash must stay ASCII: {out}");
     assert!(out.contains("Preparing..."), "got: {out}");
 }

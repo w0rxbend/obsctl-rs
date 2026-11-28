@@ -7,18 +7,15 @@ use obsctl_rs::ipc::protocol::LogLevel;
 use obsctl_rs::tui::model::TuiLogEntry;
 use obsctl_rs::tui::widgets;
 
-use crate::support::render::{buf_string, term};
+use crate::support::render::{buf_string, render_to_string, term};
 use crate::support::tui_models::model_connected;
 
 #[test]
 fn logs_renders_recent_entries() {
     let model = model_connected();
-    let mut t = term(60, 8);
-    t.draw(|f| {
+    let out = render_to_string(60, 8, |f| {
         widgets::logs::render(f, Rect::new(0, 0, 60, 8), &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(out.contains("Logs"), "should show Logs title");
     assert!(out.contains("INFO"), "should show level label");
     assert!(out.contains("server started"), "should show log message");

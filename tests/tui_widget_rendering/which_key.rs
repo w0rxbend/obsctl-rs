@@ -3,7 +3,7 @@
 use obsctl_rs::tui::keymap::Pending;
 use obsctl_rs::tui::widgets;
 
-use crate::support::render::{buf_string, term};
+use crate::support::render::{buf_string, render_to_string, term};
 use crate::support::tui_models::model_connected;
 
 #[test]
@@ -24,12 +24,9 @@ fn which_key_draws_nothing_until_a_sequence_is_pending() {
 fn which_key_lists_the_leader_menu_and_marks_groups() {
     let mut model = model_connected();
     model.pending = Pending::Leader;
-    let mut t = term(90, 26);
-    t.draw(|f| {
+    let out = render_to_string(90, 26, |f| {
         widgets::which_key::render(f, f.area(), &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(out.contains("<leader>"), "popup names the pending sequence");
     assert!(out.contains("+find"), "groups are marked with a leading +");
     assert!(out.contains("+stream"));
@@ -40,12 +37,9 @@ fn which_key_lists_the_leader_menu_and_marks_groups() {
 fn which_key_shows_the_subgroup_after_a_second_key() {
     let mut model = model_connected();
     model.pending = Pending::LeaderGroup('c');
-    let mut t = term(90, 26);
-    t.draw(|f| {
+    let out = render_to_string(90, 26, |f| {
         widgets::which_key::render(f, f.area(), &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(out.contains("<leader>c"));
     assert!(out.contains("reload config"));
     assert!(out.contains("validate config"));
@@ -68,12 +62,9 @@ fn which_key_never_renders_a_raw_i18n_key() {
     ] {
         let mut model = model_connected();
         model.pending = pending;
-        let mut t = term(90, 26);
-        t.draw(|f| {
+        let out = render_to_string(90, 26, |f| {
             widgets::which_key::render(f, f.area(), &model);
-        })
-        .unwrap();
-        let out = buf_string(&t);
+        });
         assert!(
             !out.contains("tui."),
             "{pending:?} rendered an unresolved i18n key: {out}"
@@ -86,12 +77,9 @@ fn which_key_shows_a_typed_count_prefix() {
     let mut model = model_connected();
     model.pending = Pending::G;
     model.pending_count = Some(12);
-    let mut t = term(90, 26);
-    t.draw(|f| {
+    let out = render_to_string(90, 26, |f| {
         widgets::which_key::render(f, f.area(), &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(out.contains("12"), "the pending count is visible: {out}");
     assert!(out.contains("top of list"));
 }
@@ -102,12 +90,9 @@ fn which_key_uses_ascii_only_symbols_in_simplified_mode() {
     model.advanced_ui = false;
     model.show_icons = false;
     model.pending = Pending::Leader;
-    let mut t = term(90, 26);
-    t.draw(|f| {
+    let out = render_to_string(90, 26, |f| {
         widgets::which_key::render(f, f.area(), &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(
         out.is_ascii(),
         "simplified which-key emitted non-ASCII characters: {out}"

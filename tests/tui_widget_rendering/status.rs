@@ -5,18 +5,15 @@ use ratatui::layout::Rect;
 use obsctl_rs::tui::model::TuiModel;
 use obsctl_rs::tui::widgets;
 
-use crate::support::render::{block_top_row, buf_string, term};
+use crate::support::render::{block_top_row, buf_string, render_to_string, term};
 use crate::support::tui_models::model_connected;
 
 #[test]
 fn status_pane_shows_idle_when_nothing_is_running() {
     let model = model_connected();
-    let mut t = term(32, 8);
-    t.draw(|f| {
+    let out = render_to_string(32, 8, |f| {
         widgets::status::render(f, Rect::new(0, 0, 32, 8), &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(
         out.contains(&block_top_row("IDLE")),
         "idle state should render IDLE in block letters; got: {out}"
@@ -37,12 +34,9 @@ fn status_pane_shows_live_and_rec_side_by_side_with_durations() {
         snap.stream_duration_ms = Some(65_000);
         snap.record_duration_ms = Some(5_000);
     });
-    let mut t = term(32, 8);
-    t.draw(|f| {
+    let out = render_to_string(32, 8, |f| {
         widgets::status::render(f, Rect::new(0, 0, 32, 8), &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(
         out.contains(&block_top_row("LIVE")),
         "LIVE block letters; got: {out}"
@@ -66,12 +60,9 @@ fn status_pane_shows_rec_alone_while_only_recording() {
         snap.recording = true;
         snap.record_duration_ms = Some(3_600_000);
     });
-    let mut t = term(32, 8);
-    t.draw(|f| {
+    let out = render_to_string(32, 8, |f| {
         widgets::status::render(f, Rect::new(0, 0, 32, 8), &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(out.contains(&block_top_row("REC")), "REC art; got: {out}");
     assert!(
         !out.contains(&block_top_row("LIVE")),
@@ -118,12 +109,9 @@ fn status_pane_degrades_to_a_single_line_when_too_small_for_block_letters() {
         snap.stream_duration_ms = Some(65_000);
     });
     // Three rows total leaves one inner row — no room for the 3-row font.
-    let mut t = term(24, 3);
-    t.draw(|f| {
+    let out = render_to_string(24, 3, |f| {
         widgets::status::render(f, Rect::new(0, 0, 24, 3), &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(
         out.contains("LIVE"),
         "compact form still names the state; got: {out}"
@@ -140,12 +128,9 @@ fn status_pane_renders_without_a_snapshot() {
     // a state rather than panicking on a missing snapshot.
     let mut model = TuiModel::default();
     model.connected_to_daemon = true;
-    let mut t = term(32, 8);
-    t.draw(|f| {
+    let out = render_to_string(32, 8, |f| {
         widgets::status::render(f, Rect::new(0, 0, 32, 8), &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(
         out.contains(&block_top_row("IDLE")),
         "no snapshot reads as idle; got: {out}"
@@ -165,12 +150,9 @@ fn status_pane_is_ascii_in_simplified_mode() {
         snap.stream_duration_ms = Some(1_000);
         snap.record_duration_ms = Some(1_000);
     });
-    let mut t = term(32, 8);
-    t.draw(|f| {
+    let out = render_to_string(32, 8, |f| {
         widgets::status::render(f, Rect::new(0, 0, 32, 8), &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(
         out.is_ascii(),
         "simplified status pane must be ASCII: {out}"
@@ -192,12 +174,9 @@ fn block_glyphs_follow_unicode_support_rather_than_the_icon_switch() {
     let mut model = model_connected();
     model.advanced_ui = true;
     model.show_icons = false;
-    let mut t = term(32, 8);
-    t.draw(|f| {
+    let out = render_to_string(32, 8, |f| {
         widgets::status::render(f, Rect::new(0, 0, 32, 8), &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(
         out.contains(&block_top_row("IDLE")),
         "block letters stay Unicode when only icons are switched off; got: {out}"

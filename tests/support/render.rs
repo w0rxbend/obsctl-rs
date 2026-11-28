@@ -48,3 +48,10 @@ pub fn row_containing(terminal: &Terminal<TestBackend>, needle: &str) -> u16 {
         .unwrap_or_else(|| panic!("{needle:?} is not on screen:\n{out}"));
     u16::try_from(index).expect("row fits a u16")
 }
+
+/// Draw one frame at `width` x `height` and read it back as text.
+pub fn render_to_string(width: u16, height: u16, draw: impl FnOnce(&mut ratatui::Frame)) -> String {
+    let mut terminal = term(width, height);
+    terminal.draw(draw).unwrap();
+    buf_string(&terminal)
+}

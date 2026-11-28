@@ -4,18 +4,15 @@ use ratatui::layout::Rect;
 
 use obsctl_rs::tui::widgets;
 
-use crate::support::render::{buf_string, term};
+use crate::support::render::{buf_string, render_to_string, term};
 use crate::support::tui_models::model_connected;
 
 #[test]
 fn settings_renders_theme_list_and_preview() {
     let model = model_connected();
-    let mut t = term(100, 20);
-    t.draw(|f| {
+    let out = render_to_string(100, 20, |f| {
         let _ = widgets::settings::render(f, Rect::new(0, 0, 100, 20), &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(out.contains("Settings"), "should show settings title");
     assert!(out.contains("Themes"), "should show theme list title");
     assert!(out.contains("Claude"), "should list the claude preset");

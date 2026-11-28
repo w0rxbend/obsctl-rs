@@ -4,18 +4,15 @@ use ratatui::layout::Rect;
 
 use obsctl_rs::tui::widgets;
 
-use crate::support::render::{buf_string, term};
+use crate::support::render::{buf_string, render_to_string, term};
 use crate::support::tui_models::model_connected;
 
 #[test]
 fn command_palette_renders_help_text_when_inactive() {
     let model = model_connected();
-    let mut t = term(80, 5);
-    t.draw(|f| {
+    let out = render_to_string(80, 5, |f| {
         widgets::command_palette::render(f, Rect::new(0, 0, 80, 5), &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(
         out.contains("Command Palette"),
         "should show palette title; got: {out}"
@@ -27,12 +24,9 @@ fn command_palette_renders_prompt_when_active() {
     let mut model = model_connected();
     model.command_palette.active = true;
     model.command_palette.input = "/scene main".into();
-    let mut t = term(80, 5);
-    t.draw(|f| {
+    let out = render_to_string(80, 5, |f| {
         widgets::command_palette::render(f, Rect::new(0, 0, 80, 5), &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(
         out.contains("/scene main"),
         "should show the typed input; got: {out}"
@@ -94,12 +88,9 @@ fn command_palette_renders_last_result() {
     for _ in 0..20 {
         model.anim.tick();
     }
-    let mut t = term(80, 5);
-    t.draw(|f| {
+    let out = render_to_string(80, 5, |f| {
         widgets::command_palette::render(f, Rect::new(0, 0, 80, 5), &model);
-    })
-    .unwrap();
-    let out = buf_string(&t);
+    });
     assert!(
         out.contains("scene set"),
         "should show last result; got: {out}"
