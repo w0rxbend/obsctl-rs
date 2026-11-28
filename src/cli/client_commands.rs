@@ -42,12 +42,20 @@ impl ProxyCtx {
     }
 
     async fn send(&self, payload: CommandPayload) -> Result<ServerMessage, ObsctlError> {
-        let mut client = IpcClient::connect(&self.socket_path).await.map_err(|_| {
-            ObsctlError::ServerUnavailable {
-                socket_path: self.socket_path.display().to_string(),
-                message: server_unavailable_hint(),
-            }
-        })?;
+        // Only "nobody is listening" gets the start-the-daemon hint; a socket
+        // path the client refused keeps its own reason (still exit 3).
+        let mut client =
+            IpcClient::connect(&self.socket_path)
+                .await
+                .map_err(|error| match error {
+                    ObsctlError::ServerUnavailable { socket_path, .. } => {
+                        ObsctlError::ServerUnavailable {
+                            socket_path,
+                            message: server_unavailable_hint(),
+                        }
+                    }
+                    other => other,
+                })?;
         send_command_within_timeout(&mut client, payload).await
     }
 

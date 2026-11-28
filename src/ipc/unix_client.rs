@@ -143,6 +143,15 @@ pub async fn send_command_within_timeout(
     }
 }
 
+/// Whether a connect error means nobody is listening, as opposed to a socket
+/// the client could not or would not use.
+fn daemon_absent(kind: std::io::ErrorKind) -> bool {
+    matches!(
+        kind,
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
+    )
+}
+
 pub struct IpcClient {
     frames: FrameReader<BufReader<tokio::net::unix::OwnedReadHalf>>,
     writer: tokio::net::unix::OwnedWriteHalf,
@@ -166,9 +175,16 @@ impl IpcClient {
             }
         }
 
-        let stream = UnixStream::connect(path)
-            .await
-            .map_err(|e| ObsctlError::IpcConnectionFailed(e.to_string()))?;
+        let stream = UnixStream::connect(path).await.map_err(|error| {
+            if daemon_absent(error.kind()) {
+                ObsctlError::ServerUnavailable {
+                    socket_path: path.display().to_string(),
+                    message: error.to_string(),
+                }
+            } else {
+                ObsctlError::IpcConnectionFailed(error.to_string())
+            }
+        })?;
         let (reader, writer) = stream.into_split();
         Ok(Self {
             frames: FrameReader::new(BufReader::new(reader)),

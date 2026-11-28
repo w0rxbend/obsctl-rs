@@ -1,9 +1,10 @@
 //! Proxy commands with no daemon to talk to: exit 3 and say so.
 
+use predicates::prelude::PredicateBooleanExt as _;
 use predicates::str::contains;
 use tempfile::TempDir;
 
-use crate::{config_with_socket, obsctl};
+use crate::{config_with_socket, obsctl, temp_config};
 
 #[test]
 fn status_without_server_exits_3() {
@@ -99,4 +100,30 @@ fn vol_without_server_exits_3() {
         .assert()
         .failure()
         .code(3);
+}
+
+/// A socket path the client refuses to use is reported as such, not as a
+/// daemon that is not running: the user would otherwise go start a daemon
+/// that is already up.
+#[test]
+fn a_socket_path_that_is_not_a_socket_says_so() {
+    let dir = TempDir::new().unwrap();
+    let not_a_socket = dir.path().join("obsctl.sock");
+    std::fs::write(&not_a_socket, "").unwrap();
+    let config = temp_config(&dir);
+    std::fs::write(
+        &config,
+        format!(
+            "version: 1\nserver:\n  socket_path: {}\n",
+            not_a_socket.display()
+        ),
+    )
+    .unwrap();
+
+    obsctl()
+        .args(["--config", config.to_str().unwrap(), "status"])
+        .assert()
+        .failure()
+        .code(3)
+        .stderr(contains("not a Unix socket").and(contains("not running").not()));
 }
