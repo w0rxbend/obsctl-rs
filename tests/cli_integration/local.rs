@@ -1,0 +1,139 @@
+//! Commands the CLI runs on its own: init, validate-config, help, version.
+
+use predicates::str::contains;
+use tempfile::TempDir;
+
+use crate::{config_with_socket, obsctl, temp_config};
+
+#[test]
+fn init_creates_config() {
+    let dir = TempDir::new().unwrap();
+    let path = temp_config(&dir);
+
+    obsctl()
+        .args(["--config", path.to_str().unwrap(), "init"])
+        .assert()
+        .success()
+        .stdout(contains("Initialized config"));
+
+    assert!(path.exists(), "config file should exist after init");
+}
+
+#[test]
+fn init_fails_without_force_when_config_exists() {
+    let dir = TempDir::new().unwrap();
+    let path = temp_config(&dir);
+
+    // First init succeeds.
+    obsctl()
+        .args(["--config", path.to_str().unwrap(), "init"])
+        .assert()
+        .success();
+
+    // Second init without --force fails.
+    obsctl()
+        .args(["--config", path.to_str().unwrap(), "init"])
+        .assert()
+        .failure()
+        .stderr(contains("--force"));
+}
+
+#[test]
+fn init_force_overwrites_existing_config() {
+    let dir = TempDir::new().unwrap();
+    let path = temp_config(&dir);
+
+    obsctl()
+        .args(["--config", path.to_str().unwrap(), "init"])
+        .assert()
+        .success();
+
+    obsctl()
+        .args(["--config", path.to_str().unwrap(), "--force", "init"])
+        .assert()
+        .success();
+}
+
+#[test]
+fn validate_config_passes_for_default() {
+    let dir = TempDir::new().unwrap();
+    let path = temp_config(&dir);
+
+    obsctl()
+        .args(["--config", path.to_str().unwrap(), "init"])
+        .assert()
+        .success();
+
+    obsctl()
+        .env("OBS_WEBSOCKET_PASSWORD", "testpassword")
+        .args(["--config", path.to_str().unwrap(), "validate-config"])
+        .assert()
+        .success()
+        .stdout(contains("valid"));
+}
+
+#[test]
+fn validate_config_fails_for_missing_file() {
+    let dir = TempDir::new().unwrap();
+    let path = temp_config(&dir);
+
+    obsctl()
+        .args(["--config", path.to_str().unwrap(), "validate-config"])
+        .assert()
+        .failure()
+        .code(2);
+}
+
+#[test]
+fn validate_config_fails_for_bad_yaml() {
+    let dir = TempDir::new().unwrap();
+    let path = temp_config(&dir);
+    std::fs::write(&path, "version: [\n").unwrap();
+
+    obsctl()
+        .args(["--config", path.to_str().unwrap(), "validate-config"])
+        .assert()
+        .failure()
+        .code(2);
+}
+
+#[test]
+fn validate_config_rejects_bad_version() {
+    let dir = TempDir::new().unwrap();
+    let path = temp_config(&dir);
+    let yaml = "version: 99\n";
+    std::fs::write(&path, yaml).unwrap();
+
+    obsctl()
+        .args(["--config", path.to_str().unwrap(), "validate-config"])
+        .assert()
+        .failure()
+        .code(2);
+}
+
+#[test]
+fn help_flag_works() {
+    obsctl()
+        .arg("--help")
+        .assert()
+        .success()
+        .stdout(contains("obsctl"));
+}
+
+#[test]
+fn version_flag_works() {
+    obsctl().arg("--version").assert().success();
+}
+
+#[test]
+fn volume_alias_works() {
+    let dir = TempDir::new().unwrap();
+    let config = config_with_socket(&dir);
+
+    // `volume` is an alias for `vol`, should fail with exit 3 (no server), not 5 (parse error).
+    obsctl()
+        .args(["--config", config.to_str().unwrap(), "volume", "Mic", "50"])
+        .assert()
+        .failure()
+        .code(3);
+}
