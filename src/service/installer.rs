@@ -10,6 +10,9 @@ use crate::support::validation::validate_no_control_characters;
 
 /// The systemd unit this program installs and controls.
 const UNIT_NAME: &str = "obsctl.service";
+/// systemctl(1): "program is not running" (LSB), what `status` exits with for a
+/// unit that is loaded but stopped.
+const SYSTEMCTL_STATUS_NOT_RUNNING: i32 = 3;
 
 pub struct ServiceInstaller<'a> {
     runner: &'a dyn CommandRunner,
@@ -73,8 +76,15 @@ impl<'a> ServiceInstaller<'a> {
         self.unit_command("restart")
     }
 
+    /// `systemctl status` exits 3 for a unit that is loaded but not running.
+    /// That is a status to show, not a failure, so its output is returned.
     pub fn status(&self) -> Result<String> {
-        self.unit_command("status")
+        let args = ["--user", "status", UNIT_NAME];
+        let output = self.runner.run_output(SYSTEMCTL_PROGRAM_NAME, &args)?;
+        match output.status {
+            Some(0 | SYSTEMCTL_STATUS_NOT_RUNNING) => Ok(output.stdout),
+            _ => Err(output.failure(SYSTEMCTL_PROGRAM_NAME, &args)),
+        }
     }
 
     /// Run `systemctl --user <verb> obsctl.service`.
@@ -148,12 +158,13 @@ mod tests {
     use std::os::unix::fs::symlink;
 
     use super::*;
-    use crate::service::systemd_user_service::CommandRunner;
+    use crate::service::systemd_user_service::{CommandOutput, CommandRunner};
 
     struct FakeRunner {
         calls: RefCell<Vec<(String, Vec<String>)>>,
         response: String,
-        fail: bool,
+        /// What every command exits with.
+        exit_code: i32,
     }
 
     impl FakeRunner {
@@ -161,7 +172,14 @@ mod tests {
             Self {
                 calls: RefCell::new(vec![]),
                 response: response.to_string(),
-                fail: false,
+                exit_code: 0,
+            }
+        }
+
+        fn exiting(code: i32, response: &str) -> Self {
+            Self {
+                exit_code: code,
+                ..Self::new(response)
             }
         }
 
@@ -169,7 +187,7 @@ mod tests {
             Self {
                 calls: RefCell::new(vec![]),
                 response: String::new(),
-                fail: true,
+                exit_code: 1,
             }
         }
 
@@ -179,18 +197,24 @@ mod tests {
     }
 
     impl CommandRunner for FakeRunner {
-        fn run(&self, program: &str, args: &[&str]) -> crate::domain::result::Result<String> {
+        fn run_output(
+            &self,
+            program: &str,
+            args: &[&str],
+        ) -> crate::domain::result::Result<CommandOutput> {
             self.calls.borrow_mut().push((
                 program.to_string(),
                 args.iter().map(|s| s.to_string()).collect(),
             ));
-            if self.fail {
-                Err(ObsctlError::ServiceInstallFailed(
-                    "fake failure".to_string(),
-                ))
-            } else {
-                Ok(self.response.clone())
-            }
+            Ok(CommandOutput {
+                status: Some(self.exit_code),
+                stdout: self.response.clone(),
+                stderr: if self.exit_code == 0 {
+                    String::new()
+                } else {
+                    "fake failure".to_string()
+                },
+            })
         }
     }
 
@@ -403,6 +427,30 @@ mod tests {
         assert_eq!(out, "active (running)");
         let calls = runner.calls();
         assert!(calls[0].1.contains(&"status".to_string()));
+    }
+
+    /// `systemctl status` exits 3 for a unit that is loaded but not running;
+    /// that is still a status, and the one a user most needs to read.
+    #[test]
+    fn status_reports_inactive_unit_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let runner = FakeRunner::exiting(3, "inactive (dead)");
+        let installer = make_installer(&runner, dir.path());
+
+        assert_eq!(installer.status().unwrap(), "inactive (dead)");
+    }
+
+    #[test]
+    fn status_fails_for_other_exit_codes() {
+        let dir = tempfile::tempdir().unwrap();
+        let runner = FakeRunner::exiting(4, "");
+        let installer = make_installer(&runner, dir.path());
+
+        let error = installer.status().unwrap_err().to_string();
+        assert!(
+            error.contains("--user status obsctl.service failed"),
+            "arguments read as a command line: {error}"
+        );
     }
 
     #[test]

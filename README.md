@@ -144,6 +144,9 @@ systemctl --user enable --now obsctl.service
 obsctl service status
 ```
 
+`obsctl service status` prints systemd's status text and exits 0 for a running unit and for a stopped one;
+other `systemctl` failures exit 1.
+
 The unit restarts the daemon on failure (`Restart=on-failure`). `obsctl server` exits 0 when it is asked to
 stop (SIGTERM, SIGINT, `shutdown-server`). It exits non-zero when it fails to start (2 for a config it cannot
 parse or validate, 1 for one it cannot read; see Exit Codes), and when the IPC socket

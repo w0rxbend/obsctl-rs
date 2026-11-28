@@ -52,32 +52,58 @@ fn quote_exec_path(path: &Path) -> String {
     format!("\"{escaped}\"")
 }
 
+/// What a finished command left behind. `status` is `None` when a signal
+/// ended it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandOutput {
+    pub status: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+impl CommandOutput {
+    /// The failure for a command that did not exit the way the caller needed.
+    pub fn failure(&self, program: &str, args: &[&str]) -> ObsctlError {
+        ObsctlError::ServiceInstallFailed(format!(
+            "{program} {} failed: {}",
+            args.join(" "),
+            self.stderr
+        ))
+    }
+}
+
 pub trait CommandRunner {
-    fn run(&self, program: &str, args: &[&str]) -> Result<String>;
+    /// Run the command and report how it exited, whatever the exit code.
+    fn run_output(&self, program: &str, args: &[&str]) -> Result<CommandOutput>;
+
+    /// Run the command and return its stdout, failing unless it exited 0.
+    fn run(&self, program: &str, args: &[&str]) -> Result<String> {
+        let output = self.run_output(program, args)?;
+        if output.status == Some(0) {
+            Ok(output.stdout)
+        } else {
+            Err(output.failure(program, args))
+        }
+    }
 }
 
 pub struct SystemctlRunner;
 
 impl CommandRunner for SystemctlRunner {
-    fn run(&self, program: &str, args: &[&str]) -> Result<String> {
-        let program = resolve_systemctl_program(program)?;
-        let output = std::process::Command::new(&program)
+    fn run_output(&self, program: &str, args: &[&str]) -> Result<CommandOutput> {
+        let resolved = resolve_systemctl_program(program)?;
+        let output = std::process::Command::new(&resolved)
             .args(args)
             .env_clear()
             .env("PATH", SAFE_SYSTEMCTL_PATH_ENV)
             .envs(systemctl_safe_env_vars())
             .output()
             .map_err(|e| ObsctlError::ServiceInstallFailed(e.to_string()))?;
-        let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            return Err(ObsctlError::ServiceInstallFailed(format!(
-                "{} {:?} failed: {stderr}",
-                program.display(),
-                args
-            )));
-        }
-        Ok(stdout)
+        Ok(CommandOutput {
+            status: output.status.code(),
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        })
     }
 }
 
