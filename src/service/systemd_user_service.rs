@@ -11,7 +11,6 @@ const SAFE_SYSTEMCTL_PATHS: [&str; 4] = [
     "/usr/sbin/systemctl",
     "/sbin/systemctl",
 ];
-pub const SYSTEMCTL_ENABLE_HINT: &str = "systemctl --user enable --now obsctl.service";
 const SAFE_SYSTEMCTL_PATH_ENV: &str = "/usr/bin:/bin";
 const SYSTEMCTL_RUNTIME_DIR_ENV: &str = "XDG_RUNTIME_DIR";
 

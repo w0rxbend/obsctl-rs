@@ -254,10 +254,7 @@ fn run_server(config_path: Option<PathBuf>, headless: bool) -> i32 {
         Err(error) => return error.exit_code(),
     };
 
-    let options = ServerOptions {
-        headless,
-        config_path,
-    };
+    let options = ServerOptions { config_path };
 
     rt.block_on(daemon::run(options))
 }
@@ -465,7 +462,7 @@ fn run_service(action: ServiceAction) -> i32 {
                 "{}",
                 t!(
                     "cli.service.enable_hint",
-                    hint = systemd_user_service::SYSTEMCTL_ENABLE_HINT
+                    hint = crate::service::hints::SYSTEMCTL_ENABLE
                 )
             );
             0

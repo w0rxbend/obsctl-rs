@@ -8,7 +8,7 @@ use ratatui::{
 };
 use rust_i18n::t;
 
-use crate::service::systemd_user_service::SYSTEMCTL_ENABLE_HINT;
+use crate::service::hints::{INSTALL_SERVICE, START_DAEMON, SYSTEMCTL_ENABLE};
 use crate::tui::{model::TuiModel, widgets::chrome};
 
 pub fn render_unavailable(f: &mut Frame, area: Rect, model: &TuiModel) {
@@ -33,14 +33,14 @@ pub fn render_unavailable(f: &mut Frame, area: Rect, model: &TuiModel) {
         Line::styled(err.to_string(), Style::default().fg(theme.warning)),
         Line::raw(""),
         Line::raw(t!("tui.connection.start_daemon_with").into_owned()),
+        Line::styled(format!("  {START_DAEMON}"), Style::default().fg(theme.info)),
+        Line::raw(t!("tui.connection.or_install_service").into_owned()),
         Line::styled(
-            "  obsctl server --headless",
+            format!("  {INSTALL_SERVICE}"),
             Style::default().fg(theme.info),
         ),
-        Line::raw(t!("tui.connection.or_install_service").into_owned()),
-        Line::styled("  obsctl service install", Style::default().fg(theme.info)),
         Line::styled(
-            format!("  {SYSTEMCTL_ENABLE_HINT}"),
+            format!("  {SYSTEMCTL_ENABLE}"),
             Style::default().fg(theme.info),
         ),
         Line::raw(""),

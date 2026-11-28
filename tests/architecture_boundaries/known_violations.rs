@@ -20,12 +20,6 @@ pub const KNOWN_VIOLATIONS: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "R13",
-        "src/tui/widgets/connection.rs",
-        "crate::service::systemd_user_service",
-        "T-208",
-    ),
-    (
-        "R13",
         "src/tui/widgets/logs.rs",
         "crate::obs::state",
         "T-403",

@@ -60,7 +60,7 @@ Crate layout — package `obsctl-rs`, lib crate `obsctl_rs`, binary `obsctl`. `m
 | `platform` | OS location policy: `paths` (config file, locale override directory), `socket_path` (default socket location, which socket paths are acceptable) |
 | `support` | `validation` (token/env-var hardening), `redaction`, `fs` |
 | `runtime` | `logger` (separate CLI vs server init), `shutdown` |
-| `service` | systemd `--user` unit install/management |
+| `service` | systemd `--user` unit install/management; `hints` (the start/install commands obsctl suggests) |
 
 ### Two data paths
 

@@ -14,17 +14,16 @@ use crate::{
         },
         unix_client::{IpcClient, send_command_within_timeout},
     },
-    service::systemd_user_service::SYSTEMCTL_ENABLE_HINT,
+    service::hints::{INSTALL_SERVICE, START_DAEMON, SYSTEMCTL_ENABLE},
     support::redaction::redact_message,
 };
 
 fn server_unavailable_hint() -> String {
     format!(
-        "{}\n{}\n  obsctl server --headless\n{}\n  obsctl service install\n  {}",
+        "{}\n{}\n  {START_DAEMON}\n{}\n  {INSTALL_SERVICE}\n  {SYSTEMCTL_ENABLE}",
         t!("cli.client.server_unavailable_intro"),
         t!("cli.client.server_unavailable_start"),
         t!("cli.client.server_unavailable_or_install"),
-        SYSTEMCTL_ENABLE_HINT
     )
 }
 
