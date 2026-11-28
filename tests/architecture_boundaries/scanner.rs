@@ -1,6 +1,8 @@
-//! Parses `src/` with `syn` and lists every reference from one crate module to
-//! another: `use` trees and inline paths, including paths inside macro calls.
-//! Test-only code (`#[cfg(test)]` items and the files they declare) is skipped.
+//! Parses `src/` with `syn` and lists every path a module references, either
+//! inside the crate (`crate::...`) or in a dependency (`tokio::...`,
+//! `std::fs::write`): `use` trees and inline paths, including paths inside
+//! macro calls. Test-only code (`#[cfg(test)]` items and the files they
+//! declare) is skipped.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -48,26 +50,78 @@ pub struct SourceFile {
     pub text: String,
 }
 
-pub fn scan_crate(manifest_dir: &Path) -> Vec<Reference> {
-    let src = manifest_dir.join("src");
-    let sources = rust_files(&src).into_iter().map(|path| SourceFile {
-        label: path
-            .strip_prefix(manifest_dir)
-            .unwrap()
-            .display()
-            .to_string(),
-        module: module_path_for(path.strip_prefix(&src).unwrap()),
-        text: fs::read_to_string(&path)
-            .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display())),
-    });
-    scan_sources(sources)
+/// Which source file defines a module, e.g. `src/tui/model.rs` -> `crate::tui::model`.
+pub struct FileModule {
+    pub label: String,
+    pub module: String,
 }
 
-pub fn scan_sources(sources: impl IntoIterator<Item = SourceFile>) -> Vec<Reference> {
+pub struct CrateScan {
+    pub references: Vec<Reference>,
+    pub files: Vec<FileModule>,
+}
+
+/// Names a path may start with to leave the crate: the standard library plus
+/// the `[dependencies]` of the manifest, with `-` spelled `_`.
+pub struct ExternRoots(HashSet<String>);
+
+impl ExternRoots {
+    pub fn new<'a>(names: impl IntoIterator<Item = &'a str>) -> Self {
+        let standard = ["std", "core", "alloc"];
+        let all = standard.into_iter().chain(names);
+        Self(all.map(|name| name.replace('-', "_")).collect())
+    }
+
+    pub fn from_manifest(manifest: &str) -> Self {
+        let dependencies = manifest
+            .lines()
+            .skip_while(|line| line.trim() != "[dependencies]")
+            .skip(1)
+            .take_while(|line| !line.trim_start().starts_with('['))
+            .filter_map(|line| line.split_once('=').map(|(name, _)| name.trim()))
+            .filter(|name| !name.is_empty() && !name.starts_with('#'));
+        Self::new(dependencies)
+    }
+
+    fn contains(&self, name: &str) -> bool {
+        self.0.contains(name)
+    }
+}
+
+pub fn scan_crate(manifest_dir: &Path) -> CrateScan {
+    let src = manifest_dir.join("src");
+    let manifest = read(&manifest_dir.join("Cargo.toml"));
+    let sources: Vec<SourceFile> = rust_files(&src)
+        .into_iter()
+        .map(|path| SourceFile {
+            label: path
+                .strip_prefix(manifest_dir)
+                .unwrap()
+                .display()
+                .to_string(),
+            module: module_path_for(path.strip_prefix(&src).unwrap()),
+            text: read(&path),
+        })
+        .collect();
+    let files = sources
+        .iter()
+        .map(|source| FileModule {
+            label: source.label.clone(),
+            module: source.module.join("::"),
+        })
+        .collect();
+    let references = scan_sources(sources, &ExternRoots::from_manifest(&manifest));
+    CrateScan { references, files }
+}
+
+pub fn scan_sources(
+    sources: impl IntoIterator<Item = SourceFile>,
+    extern_roots: &ExternRoots,
+) -> Vec<Reference> {
     let mut references = Vec::new();
     let mut test_only_modules = Vec::new();
     for source in sources {
-        let scan = scan_source(&source);
+        let scan = scan_source(&source, extern_roots);
         references.extend(scan.references);
         test_only_modules.extend(scan.test_only_modules);
     }
@@ -88,12 +142,17 @@ struct FileScan {
     test_only_modules: Vec<String>,
 }
 
-fn scan_source(source: &SourceFile) -> FileScan {
+fn scan_source(source: &SourceFile, extern_roots: &ExternRoots) -> FileScan {
     let file = syn::parse_file(&source.text)
         .unwrap_or_else(|error| panic!("cannot parse {}: {error}", source.label));
-    let mut visitor = FileVisitor::new(source.module.clone());
+    let mut visitor = FileVisitor::new(source.module.clone(), extern_roots);
     visitor.visit_file(&file);
     visitor.finish(&source.label)
+}
+
+fn read(path: &Path) -> String {
+    fs::read_to_string(path)
+        .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()))
 }
 
 fn rust_files(dir: &Path) -> Vec<PathBuf> {
@@ -149,7 +208,8 @@ struct RawReference {
 
 /// Collects raw paths while walking one file, then resolves them once the
 /// whole file is known, because a `use` or `mod` may follow the code using it.
-struct FileVisitor {
+struct FileVisitor<'a> {
+    extern_roots: &'a ExternRoots,
     module: ModulePath,
     raw: Vec<RawReference>,
     bindings: HashMap<ModulePath, HashMap<String, Vec<String>>>,
@@ -157,9 +217,10 @@ struct FileVisitor {
     test_only_modules: Vec<ModulePath>,
 }
 
-impl FileVisitor {
-    fn new(module: ModulePath) -> Self {
+impl<'a> FileVisitor<'a> {
+    fn new(module: ModulePath, extern_roots: &'a ExternRoots) -> Self {
         Self {
+            extern_roots,
             module,
             raw: Vec::new(),
             bindings: HashMap::new(),
@@ -193,9 +254,9 @@ impl FileVisitor {
         }
     }
 
-    /// Turns a path written in `module` into an absolute `crate::...` path.
-    /// Returns `None` for paths that leave the crate (`std`, `tokio`) or name
-    /// items local to the file.
+    /// Turns a path written in `module` into an absolute path: `crate::...`
+    /// inside the crate, `<dependency>::...` outside it. Returns `None` for
+    /// names local to the file (`Self::new`, a local enum).
     fn resolve(&self, module: &[String], segments: &[String], depth: usize) -> Option<ModulePath> {
         let (first, rest) = segments.split_first()?;
         match first.as_str() {
@@ -203,12 +264,23 @@ impl FileVisitor {
             "self" => Some(prefixed(module, rest)),
             "super" => resolve_super(module, segments),
             name if self.declares_child(module, name) => Some(prefixed(module, segments)),
-            name => {
-                let aliased = self.bindings.get(module)?.get(name)?;
-                let base = self.resolve(module, aliased, depth.checked_sub(1)?)?;
-                Some(prefixed(&base, rest))
-            }
+            name => match self.binding(module, name) {
+                Some(aliased) => {
+                    let base = self.resolve(module, aliased, depth.checked_sub(1)?)?;
+                    Some(prefixed(&base, rest))
+                }
+                None if self.extern_roots.contains(name) => Some(segments.to_vec()),
+                None => None,
+            },
         }
+    }
+
+    /// A `use tokio;` binding names the dependency itself, so it is skipped
+    /// rather than followed back to itself.
+    fn binding(&self, module: &[String], name: &str) -> Option<&Vec<String>> {
+        let aliased = self.bindings.get(module)?.get(name)?;
+        let names_itself = matches!(aliased.as_slice(), [only] if only == name);
+        (!names_itself).then_some(aliased)
     }
 
     fn declares_child(&self, module: &[String], name: &str) -> bool {
@@ -293,7 +365,7 @@ impl FileVisitor {
     }
 }
 
-impl<'ast> Visit<'ast> for FileVisitor {
+impl<'ast> Visit<'ast> for FileVisitor<'_> {
     fn visit_item(&mut self, item: &'ast Item) {
         if !is_test_only(item_attrs(item)) {
             visit::visit_item(self, item);

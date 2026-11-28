@@ -2,7 +2,7 @@
 //! guards this target replaced.
 
 use crate::rules::rule;
-use crate::scanner::{Reference, SourceFile, module_path, scan_sources};
+use crate::scanner::{ExternRoots, Reference, SourceFile, module_path, scan_sources};
 
 fn source(label: &str, module: &str, text: &str) -> SourceFile {
     SourceFile {
@@ -12,8 +12,12 @@ fn source(label: &str, module: &str, text: &str) -> SourceFile {
     }
 }
 
+fn scan(sources: impl IntoIterator<Item = SourceFile>) -> Vec<Reference> {
+    scan_sources(sources, &ExternRoots::new(["tokio", "serde-json"]))
+}
+
 fn scan_one(module: &str, text: &str) -> Vec<Reference> {
-    scan_sources([source("src/sample.rs", module, text)])
+    scan([source("src/sample.rs", module, text)])
 }
 
 fn targets(module: &str, text: &str) -> Vec<String> {
@@ -195,7 +199,7 @@ fn cfg_all_test_is_ignored_but_cfg_any_test_is_scanned() {
 
 #[test]
 fn cfg_test_child_file_is_ignored() {
-    let references = scan_sources([
+    let references = scan([
         source("src/sample.rs", "crate::sample", "#[cfg(test)] mod tests;"),
         source(
             "src/sample/tests.rs",
@@ -215,10 +219,61 @@ fn import_text_inside_a_string_literal_is_ignored() {
 }
 
 #[test]
-fn external_crate_paths_are_not_crate_references() {
+fn dependency_paths_resolve_to_the_dependency() {
+    assert_finds(
+        "crate::tui::app",
+        "use tokio::sync::Mutex;",
+        "tokio::sync::Mutex",
+    );
+    assert_finds(
+        "crate::tui::app",
+        "fn f() { serde_json::to_string(&1); }",
+        "serde_json::to_string",
+    );
+}
+
+#[test]
+fn path_through_an_imported_std_module_resolves() {
+    assert_finds(
+        "crate::config::writer",
+        "use std::fs; fn f() { fs::write(\"a\", \"b\"); }",
+        "std::fs::write",
+    );
+}
+
+#[test]
+fn self_binding_of_a_dependency_resolves() {
+    assert_finds(
+        "crate::tui::app",
+        "use tokio; fn f() { tokio::spawn(work()); }",
+        "tokio::spawn",
+    );
+}
+
+#[test]
+fn local_names_and_unknown_crates_are_dropped() {
     assert_finds_nothing(
         "crate::tui::app",
-        "use tokio::sync::Mutex; fn f() { std::process::exit(1); }",
+        "use unlisted::Thing; fn f() { Self::new(); Mode::Normal; }",
+    );
+}
+
+#[test]
+fn manifest_dependencies_become_extern_roots() {
+    let manifest = "[package]\nname = \"x\"\n\n[dependencies]\ntokio-tungstenite = \"0.24\"\n# note = 1\nserde = { version = \"1\" }\n\n[dev-dependencies]\ntempfile = \"3\"\n";
+    let roots = ExternRoots::from_manifest(manifest);
+    let references = scan_sources(
+        [source(
+            "src/sample.rs",
+            "crate::sample",
+            "use tokio_tungstenite::connect; use serde::Serialize; use tempfile::TempDir; use std::fs;",
+        )],
+        &roots,
+    );
+    let found: Vec<&str> = references.iter().map(|r| r.to_path.as_str()).collect();
+    assert_eq!(
+        found,
+        ["tokio_tungstenite::connect", "serde::Serialize", "std::fs"]
     );
 }
 
@@ -248,7 +303,7 @@ fn thin_client_guard_catches_grouped_obs_client_imports() {
         "use obs::{client::ObsEvent};",
     ];
     for import in imports {
-        assert_rule_trips("thin-clients", "src/tui/sample.rs", import);
+        assert_rule_trips("R13", "src/tui/sample.rs", import);
     }
 }
 
@@ -264,7 +319,7 @@ fn import_matchers_catch_direct_and_grouped_boundary_violations() {
         "use obs::{client::ObsEvent};",
     ];
     for import in obs_imports {
-        assert_rule_trips("ipc-contract", "src/ipc/sample.rs", import);
+        assert_rule_trips("R7", "src/ipc/sample.rs", import);
     }
 
     let ipc_imports = [
@@ -277,30 +332,17 @@ fn import_matchers_catch_direct_and_grouped_boundary_violations() {
         "use ipc::{protocol::ServerMessage};",
     ];
     for import in ipc_imports {
-        assert_rule_trips("pure-domain", "src/domain/sample.rs", import);
+        assert_rule_trips("R4", "src/domain/sample.rs", import);
     }
-}
-
-#[test]
-fn thin_client_rule_allows_shared_obs_state() {
-    let references = scan_sources([source(
-        "src/tui/sample.rs",
-        "crate::tui::sample",
-        "use crate::obs::state::ObsSnapshot;",
-    )]);
-    assert!(!references.is_empty());
-    assert!(
-        !references
-            .iter()
-            .any(|r| rule("thin-clients").is_violated_by(r))
-    );
 }
 
 fn assert_rule_trips(rule_id: &str, label: &str, import: &str) {
     let text = format!("mod obs; mod ipc; {import}");
-    let references = scan_sources([source(label, "crate", &text)]);
+    let references = scan([source(label, "crate", &text)]);
     assert!(
-        references.iter().any(|r| rule(rule_id).is_violated_by(r)),
+        references
+            .iter()
+            .any(|r| rule(rule_id).violation_target(r).is_some()),
         "rule `{rule_id}` should catch: {import}"
     );
 }

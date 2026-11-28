@@ -75,12 +75,22 @@ snapshot before any change events; tests must account for it.
 
 `tests/architecture_boundaries/` (`cargo test --test architecture_boundaries`) parses `src/` with `syn`
 and fails the build on violations. It resolves `use` trees (groups, aliases, `self`/`super`) and inline
-paths, including paths inside macro calls, and skips `#[cfg(test)]` items and the files they declare.
-The rules live in `tests/architecture_boundaries/rules.rs`:
+paths, including paths inside macro calls, to `crate::...` or dependency paths (`tokio::...`,
+`std::fs::write`), and skips `#[cfg(test)]` items and the files they declare.
 
-- `src/cli` and `src/tui` must not reference `obs::client` — they may use `obs::state` types.
-- `src/ipc` must not reference **any** `obs::*` module.
-- `src/domain` must not reference `ipc::protocol` wire types or `obs::client` types.
+- `rules.rs` is the rule table R1-R22 from `review/2026-11-28-deep-review/00-PLAN.md` §2.2: per-module
+  allow-lists (e.g. `ipc` may import only `error`, `domain`, `support`, `platform`, `snapshot`; the TUI
+  never `obs` or `server`), deny-lists (e.g. no `tokio` in `domain`, `tokio_tungstenite` only in
+  `obs/{client,connection,transport}.rs`, raw `std::fs` mutation only in the hardened helpers), and
+  exempt files. Rows for modules that do not exist yet match nothing until the module appears.
+  `domain::errors`/`domain::result` count as the `crate::error` kernel until they move there.
+- `known_violations.rs` is the ratchet: today's violations, each with the plan task that removes it,
+  plus the recorded top-level module cycle and the file cycles under `src/tui/`. The test fails on a
+  violation or cycle that is not listed **and** on a listed one that no longer occurs.
+
+PR policy: a PR that fixes a violation deletes its row; a PR that adds one is rejected (fix it, do not
+list it); a pure file move re-keys its rows in the same commit with the original task id; a PR that
+adds a module adds or extends its rule row.
 
 Blind spots: names reached only through a glob import (`use x::*`), and paths assembled from
 `macro_rules!` fragments (`$m::x`), are not resolved.
