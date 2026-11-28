@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+#[path = "../support/mod.rs"]
 mod support;
 
 use serde_json::Value;
