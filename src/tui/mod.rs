@@ -19,4 +19,5 @@ pub mod spinner;
 #[cfg(test)]
 pub(crate) mod test_support;
 pub mod theme;
+pub mod update;
 pub mod widgets;
