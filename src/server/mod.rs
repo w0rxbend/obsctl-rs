@@ -7,6 +7,7 @@ pub mod log_relay;
 pub mod obs_event_adapter;
 pub mod obs_supervisor;
 pub mod options;
+pub mod shared;
 pub mod snapshot_refresh;
 pub mod state;
 pub mod stats_poller;

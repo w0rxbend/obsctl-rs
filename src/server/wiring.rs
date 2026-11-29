@@ -5,15 +5,15 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
 use tokio::sync::{Mutex, mpsc, watch};
 
 use crate::config::model::Config;
 use crate::ipc::broadcast::BroadcastHub;
 use crate::ipc::client_registry::ClientRegistry;
-use crate::obs::{client::ObsClient, state::ObsSnapshot};
+use crate::obs::state::ObsSnapshot;
 use crate::runtime::shutdown;
+use crate::server::shared::obs_link::ObsLink;
 use crate::server::{
     command_executor::{CommandExecutor, CommandExecutorConfig},
     command_lanes::ExecutorLanes,
@@ -43,7 +43,7 @@ pub struct DaemonServices {
     pub state: StateStore,
     pub registry: ClientRegistry,
     /// The OBS client the supervisor installs once it connects.
-    pub obs_handle: Arc<Mutex<Option<ObsClient>>>,
+    pub obs: ObsLink,
     pub shutdown_tx: watch::Sender<bool>,
     pub shutdown_rx: watch::Receiver<bool>,
     pub lanes: Arc<ExecutorLanes>,
@@ -75,8 +75,7 @@ impl DaemonServices {
         if let Some(seed) = seed {
             state.seed(seed).await;
         }
-        let obs_handle: Arc<Mutex<Option<ObsClient>>> = Arc::new(Mutex::new(None));
-        let reconnecting = Arc::new(AtomicBool::new(false));
+        let obs = ObsLink::default();
         let config_shared = Arc::new(Mutex::new(config));
         let registry = ClientRegistry::new();
 
@@ -85,12 +84,11 @@ impl DaemonServices {
 
         let executor = CommandExecutor::new(CommandExecutorConfig {
             state: state.clone(),
-            obs: Arc::clone(&obs_handle),
+            obs: obs.clone(),
             config: Arc::clone(&config_shared),
             config_path,
             socket_path,
             registry: registry.clone(),
-            reconnecting: Arc::clone(&reconnecting),
             reconnect_tx,
             shutdown_tx: shutdown_tx.clone(),
             hub: Arc::clone(&hub),
@@ -99,8 +97,7 @@ impl DaemonServices {
         let supervisor = ObsSupervisor::new(ObsSupervisorConfig {
             config: config_shared,
             state: state.clone(),
-            obs_handle: Arc::clone(&obs_handle),
-            reconnecting,
+            obs: obs.clone(),
             reconnect_rx,
             shutdown: shutdown_rx.clone(),
             hub: Arc::clone(&hub),
@@ -115,7 +112,7 @@ impl DaemonServices {
             hub,
             state,
             registry,
-            obs_handle,
+            obs,
             shutdown_tx,
             shutdown_rx,
             lanes,

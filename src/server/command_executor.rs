@@ -1,8 +1,5 @@
 use std::path::PathBuf;
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::Arc;
 use std::time::Instant;
 
 use serde_json::{Value, json};
@@ -41,6 +38,7 @@ use crate::obs::{
     state::{ObsSnapshot, ServerStatus},
     validation::extract_resource_names,
 };
+use crate::server::shared::obs_link::ObsLink;
 use crate::server::{
     command_args::{
         optional_string, parse_server_command, required_string, required_string_array,
@@ -58,12 +56,11 @@ struct DumpReloadOutcome {
 
 pub struct CommandExecutorConfig {
     pub state: StateStore,
-    pub obs: Arc<Mutex<Option<ObsClient>>>,
+    pub obs: ObsLink,
     pub config: Arc<Mutex<Config>>,
     pub config_path: Option<PathBuf>,
     pub socket_path: PathBuf,
     pub registry: ClientRegistry,
-    pub reconnecting: Arc<AtomicBool>,
     pub reconnect_tx: mpsc::Sender<()>,
     pub shutdown_tx: tokio::sync::watch::Sender<bool>,
     pub hub: Arc<BroadcastHub>,
@@ -71,12 +68,11 @@ pub struct CommandExecutorConfig {
 
 pub struct CommandExecutor {
     state: StateStore,
-    obs: Arc<Mutex<Option<ObsClient>>>,
+    obs: ObsLink,
     config: Arc<Mutex<Config>>,
     config_path: Option<PathBuf>,
     socket_path: PathBuf,
     registry: ClientRegistry,
-    reconnecting: Arc<AtomicBool>,
     started_at: Instant,
     reconnect_tx: mpsc::Sender<()>,
     shutdown_tx: tokio::sync::watch::Sender<bool>,
@@ -106,7 +102,6 @@ impl CommandExecutor {
             config_path: cfg.config_path,
             socket_path: cfg.socket_path,
             registry: cfg.registry,
-            reconnecting: cfg.reconnecting,
             started_at: Instant::now(),
             reconnect_tx: cfg.reconnect_tx,
             shutdown_tx: cfg.shutdown_tx,
@@ -196,7 +191,7 @@ impl CommandExecutor {
             socket_path: self.socket_path.clone(),
             client_count: self.registry.count(),
             obs_connected: snap.connected,
-            reconnecting: self.reconnecting.load(Ordering::Relaxed),
+            reconnecting: self.obs.is_reconnecting(),
             last_error: snap.last_error.clone(),
         };
         drop(snap);
@@ -872,11 +867,7 @@ impl CommandExecutor {
     }
 
     async fn require_obs(&self) -> Result<ObsClient> {
-        self.obs
-            .lock()
-            .await
-            .clone()
-            .ok_or(ObsctlError::ObsUnavailable)
+        self.obs.require().await
     }
 }
 

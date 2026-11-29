@@ -1,6 +1,5 @@
 use std::ops::ControlFlow;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use tokio::sync::{Mutex, mpsc, watch};
 use tracing::{info, warn};
@@ -16,6 +15,7 @@ use crate::obs::{
 };
 use crate::server::connection_scope::ConnectionScope;
 use crate::server::log_relay::ServerLog;
+use crate::server::shared::obs_link::ObsLink;
 use crate::server::snapshot_refresh::{SnapshotRefresher, spawn_event_pump, spawn_refresh_worker};
 use crate::server::state::{ObsVersions, StateStore};
 use crate::server::stats_poller::spawn_stats_poller;
@@ -25,8 +25,7 @@ use crate::server::supervisor::reconnect_policy::ReconnectPolicy;
 pub struct ObsSupervisor {
     config: Arc<Mutex<Config>>,
     state: StateStore,
-    obs_handle: Arc<Mutex<Option<ObsClient>>>,
-    reconnecting: Arc<AtomicBool>,
+    obs: ObsLink,
     reconnect_rx: mpsc::Receiver<()>,
     shutdown: watch::Receiver<bool>,
     hub: Arc<BroadcastHub>,
@@ -43,8 +42,7 @@ pub struct ObsSupervisor {
 pub struct ObsSupervisorConfig {
     pub config: Arc<Mutex<Config>>,
     pub state: StateStore,
-    pub obs_handle: Arc<Mutex<Option<ObsClient>>>,
-    pub reconnecting: Arc<AtomicBool>,
+    pub obs: ObsLink,
     pub reconnect_rx: mpsc::Receiver<()>,
     pub shutdown: watch::Receiver<bool>,
     pub hub: Arc<BroadcastHub>,
@@ -55,8 +53,7 @@ impl ObsSupervisor {
         Self {
             config: cfg.config,
             state: cfg.state,
-            obs_handle: cfg.obs_handle,
-            reconnecting: cfg.reconnecting,
+            obs: cfg.obs,
             reconnect_rx: cfg.reconnect_rx,
             shutdown: cfg.shutdown,
             log: ServerLog::new(Arc::clone(&cfg.hub), "obsctl_rs::server::obs_supervisor"),
@@ -84,7 +81,7 @@ impl ObsSupervisor {
                 // The attempt was abandoned rather than failed, so there is
                 // nothing to report and nothing to retry.
                 ConnectOutcome::ShutdownRequested => {
-                    self.reconnecting.store(false, Ordering::Relaxed);
+                    self.obs.set_reconnecting(false);
                     return;
                 }
             }
@@ -116,7 +113,7 @@ impl ObsSupervisor {
         // all of that time `server-status` used to report
         // `reconnecting: false, obs_connected: false` — the same thing it
         // reports once the supervisor has given up for good.
-        self.reconnecting.store(true, Ordering::Relaxed);
+        self.obs.set_reconnecting(true);
         let attempt = match params {
             Ok(params) => self.attempt_connect_or_shutdown(&params).await,
             Err(error) => Some(Err(error)),
@@ -140,7 +137,7 @@ impl ObsSupervisor {
         self.log
             .info(format!("OBS connected: studio={studio} ws={websocket}"));
         policy.reset();
-        self.reconnecting.store(false, Ordering::Relaxed);
+        self.obs.set_reconnecting(false);
         ConnectOutcome::Connected(session)
     }
 
@@ -185,7 +182,7 @@ impl ObsSupervisor {
     /// Publishing the snapshot, handing the client to the command executor,
     /// waiting, and taking the client away again are one function because the
     /// taking-away has to happen on every way out. Spread across branches of
-    /// the loop, it was one edit away from leaving `obs_handle` holding a
+    /// the loop, it was one edit away from leaving the OBS link holding a
     /// client whose socket had already closed — which the executor would then
     /// keep handing to `scene`, `mute` and `vol`.
     async fn serve(&mut self, session: ConnectedSession) -> DisconnectReason {
@@ -212,9 +209,9 @@ impl ObsSupervisor {
                 .await;
         }
 
-        *self.obs_handle.lock().await = Some(client);
+        self.obs.install(client).await;
         let reason = self.wait_for_disconnect(disconnect_rx).await;
-        *self.obs_handle.lock().await = None;
+        self.obs.clear().await;
         // Stops this connection's pump, refresh worker and stats poller, and
         // with them the last client clones keeping the old WebSocket open.
         drop(scope);
@@ -265,7 +262,7 @@ impl ObsSupervisor {
                         // daemon is stopping, so there is nothing an operator
                         // could act on, and `serve`'s shutdown branch already
                         // covers the case where a connection was live.
-                        self.reconnecting.store(false, Ordering::Relaxed);
+                        self.obs.set_reconnecting(false);
                         return ControlFlow::Break(());
                     }
                 }
@@ -371,7 +368,7 @@ impl ObsSupervisor {
     /// [`ControlFlow::Break`] is returned so each of the two endings in
     /// `wait_before_retry` is a single line.
     async fn stop_supervising(&self, end: SupervisionEnd) -> ControlFlow<()> {
-        self.reconnecting.store(false, Ordering::Relaxed);
+        self.obs.set_reconnecting(false);
         self.log.log(end.log_level(), end.announcement());
         self.state
             .mark_disconnected(Some(end.reason().to_string()))

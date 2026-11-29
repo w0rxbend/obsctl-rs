@@ -404,12 +404,13 @@ pub const RULES: &[Rule] = &[
             "src/server/wiring.rs",
             "src/server/supervisor/",
             "src/server/commands/",
+            "src/server/shared/obs_link.rs",
         ],
         ..deny(
             "R20b",
             &["src/server/"],
             &["crate::obs::client"],
-            "only the supervisor, command handlers and wiring hold the OBS client",
+            "only the supervisor, command handlers, wiring and the shared ObsLink hold the OBS client",
         )
     },
     Rule {

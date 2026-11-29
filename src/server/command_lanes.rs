@@ -109,7 +109,6 @@ impl CommandLanes for ExecutorLanes {
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
-    use std::sync::atomic::AtomicBool;
 
     use serde_json::{Value, json};
     use tokio::sync::{Mutex as AsyncMutex, oneshot};
@@ -131,12 +130,11 @@ mod tests {
 
         ExecutorLanes::new(CommandExecutor::new(CommandExecutorConfig {
             state,
-            obs: Arc::new(AsyncMutex::new(None)),
+            obs: crate::server::shared::obs_link::ObsLink::default(),
             config: Arc::new(AsyncMutex::new(Config::default())),
             config_path: None,
             socket_path: PathBuf::from("/tmp/obsctl-lanes-test.sock"),
             registry: ClientRegistry::new(),
-            reconnecting: Arc::new(AtomicBool::new(false)),
             reconnect_tx,
             shutdown_tx,
             hub,

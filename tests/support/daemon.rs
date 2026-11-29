@@ -97,7 +97,7 @@ impl TestDaemon {
         })
         .await;
         if let Some(client) = self.obs_client {
-            *services.obs_handle.lock().await = Some(client);
+            services.obs.install(client).await;
         }
 
         let server = IpcServer::bind_with_registry(
