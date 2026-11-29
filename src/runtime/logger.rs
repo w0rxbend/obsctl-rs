@@ -73,8 +73,18 @@ pub fn init_server(level: LogFilterLevel, log_file: Option<PathBuf>) {
     // Open the log file first but hold any error until after `try_init`: a
     // `warn!` emitted before a subscriber exists is silently dropped.
     let mut open_error = None;
+    let mut group_writable_log_dir = None;
     let file = log_file.and_then(|path| match fs::open_append_private_no_follow(&path) {
-        Ok(file) => Some(file),
+        Ok(file) => {
+            group_writable_log_dir = path.parent().and_then(|parent| {
+                matches!(
+                    fs::ensure_dir_trust(parent, fs::DirTrust::NoForeignWrite),
+                    Ok(fs::DirTrustOk::GroupWritable)
+                )
+                .then(|| parent.to_path_buf())
+            });
+            Some(file)
+        }
         Err(error) => {
             open_error = Some((path, error));
             None
@@ -92,6 +102,12 @@ pub fn init_server(level: LogFilterLevel, log_file: Option<PathBuf>) {
 
     if let Some((path, error)) = open_error {
         tracing::warn!("failed to initialize log file {path:?}: {error}");
+    }
+    if let Some(path) = group_writable_log_dir {
+        tracing::warn!(
+            "{}",
+            rust_i18n::t!("fs.dir.group_writable", path = path.display())
+        );
     }
 }
 

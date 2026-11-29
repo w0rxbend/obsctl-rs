@@ -165,6 +165,20 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn default_socket_path_falls_back_when_runtime_dir_is_not_owner_only() {
+        let runtime = TempDir::new().unwrap();
+        crate::test_support::fs::set_permissions_for_test(runtime.path(), 0o755);
+
+        let uid = current_uid();
+        let fallback = PathBuf::from(format!("/tmp/obsctl-{uid}/obsctl.sock"));
+        with_xdg_runtime_dir(Some(runtime.path()), || {
+            let path = super::default_socket_path();
+            assert_eq!(path, fallback);
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn default_socket_path_falls_back_when_runtime_dir_is_unsafe() {
         let runtime = TempDir::new().unwrap();
         crate::test_support::fs::set_permissions_for_test(runtime.path(), 0o777);
@@ -330,7 +344,7 @@ mod tests {
 
     #[test]
     fn parse_optional_server_socket_path_parses_present_value() {
-        let dir = TempDir::new().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let path = dir.path().join("obsctl.sock");
         let parsed = super::parse_optional_server_socket_path(path.to_str()).unwrap();
         assert_eq!(parsed, Some(path));

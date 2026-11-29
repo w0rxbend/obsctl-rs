@@ -377,3 +377,18 @@ tui:
       theme_picker: "theme picker"
       toggle_icons: "toggle icons"
       toggle_advanced: "toggle advanced UI"
+
+fs:
+  dir:
+    not_private: "path is not a private directory"
+    config_parent_rejected: "config path parent directory is not private: %{reason}"
+    backup_parent_rejected: "config backup parent directory is unsafe: %{reason}"
+    service_parent_rejected: "service unit directory is not private: %{reason}"
+    group_writable: "directory %{path} is group-writable; a group member can replace files in it. This release warns and continues. A later release will reject the directory."
+    reason:
+      not_directory: "not a directory"
+      symlink: "symbolic link"
+      foreign_owner: "owner is not this user"
+      group_writable: "group can write"
+      other_writable: "others can write"
+      foreign_access: "group or others have access"

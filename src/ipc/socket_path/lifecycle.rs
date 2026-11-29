@@ -241,7 +241,7 @@ mod tests {
     async fn stale_socket_check_rejects_symlink_paths() {
         use std::os::unix::fs::symlink;
 
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let real = dir.path().join("real.sock");
         let link = dir.path().join("link.sock");
         symlink(&real, &link).unwrap();
@@ -255,7 +255,7 @@ mod tests {
     async fn stale_socket_check_rejects_non_socket_files() {
         use std::io::Write;
 
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let file = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
         let path = file.path().to_path_buf();
         let mut out = std::fs::OpenOptions::new()
@@ -281,7 +281,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn stale_socket_check_removes_stale_listener_socket() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let path = dir.path().join("stale.sock");
 
         let listener = tokio::net::UnixListener::bind(&path).unwrap();
@@ -295,7 +295,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn stale_socket_check_rejects_unsafe_socket_parent() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let parent = dir.path().join("unsafe-parent");
         std::fs::create_dir(&parent).unwrap();
         crate::test_support::fs::set_permissions_for_test(&parent, 0o777);
@@ -309,7 +309,7 @@ mod tests {
 
     #[test]
     fn cleanup_rejects_non_socket_paths() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let path = dir.path().join("not-a-socket.txt");
         std::fs::write(&path, b"payload").unwrap();
 
@@ -321,7 +321,7 @@ mod tests {
 
     #[test]
     fn cleanup_noop_when_path_missing() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let path = dir.path().join("missing.sock");
 
         super::cleanup(&path).unwrap();
@@ -333,7 +333,7 @@ mod tests {
     fn cleanup_rejects_broken_symlink() {
         use std::os::unix::fs::symlink;
 
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let path = dir.path().join("link.sock");
         let target = dir.path().join("missing.sock");
         symlink(&target, &path).unwrap();
@@ -347,7 +347,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn cleanup_rejects_unsafe_socket_parent() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let parent = dir.path().join("unsafe-parent");
         std::fs::create_dir(&parent).unwrap();
         crate::test_support::fs::set_permissions_for_test(&parent, 0o777);
@@ -363,7 +363,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn cleanup_removes_stale_socket() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let path = dir.path().join("stale.sock");
 
         let listener = tokio::net::UnixListener::bind(&path).unwrap();

@@ -102,6 +102,10 @@ impl TestDaemon {
             services.obs.install(client).await;
         }
 
+        // Socket parents must be owner-only. A default temp directory is 0755.
+        if let Some(parent) = self.socket_path.parent() {
+            super::fs::private_mode(parent);
+        }
         let server = IpcServer::bind_with_registry(
             &self.socket_path,
             Arc::clone(&services.hub),

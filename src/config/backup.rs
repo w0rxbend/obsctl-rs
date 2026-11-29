@@ -3,9 +3,11 @@
 use std::ffi::OsStr;
 use std::path::Path;
 
+use rust_i18n::t;
+
 use crate::error::ObsctlError;
 use crate::error::Result;
-use crate::support::fs;
+use crate::support::fs::{self, DirTrust};
 
 /// Write a timestamped backup of the config file.
 ///
@@ -19,9 +21,10 @@ pub fn write_backup(config_path: &Path) -> Result<std::path::PathBuf> {
         ObsctlError::ConfigInvalid("refusing to back up symlinked config path".to_string())
     })?;
     let parent = config_path.parent().unwrap_or(Path::new("."));
-    fs::ensure_private_dir(parent).map_err(|_| {
-        ObsctlError::ConfigInvalid("config backup parent directory is unsafe".to_string())
+    let outcome = fs::ensure_dir_trust(parent, DirTrust::NoForeignWrite).map_err(|error| {
+        ObsctlError::ConfigInvalid(t!("fs.dir.backup_parent_rejected", reason = error).to_string())
     })?;
+    fs::warn_if_group_writable(parent, outcome);
 
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

@@ -1,10 +1,12 @@
 // Service install/uninstall/start/stop/restart/status actions using a CommandRunner.
 use std::path::{Path, PathBuf};
 
+use rust_i18n::t;
+
 use super::systemd_user_service::{CommandRunner, SYSTEMCTL_PROGRAM_NAME, unit_file_content};
 use crate::error::ObsctlError;
 use crate::error::Result;
-use crate::support::fs;
+use crate::support::fs::{self, DirTrust};
 use crate::support::validation::validate_no_control_characters;
 
 /// The systemd unit this program installs and controls.
@@ -26,8 +28,15 @@ impl<'a> ServiceInstaller<'a> {
     pub fn install(&self, exec_path: &Path) -> Result<()> {
         let exec_path = validate_service_exec_path(exec_path)?;
 
-        fs::ensure_private_parent(&self.unit_path)
-            .map_err(|e| ObsctlError::ServiceInstallFailed(e.to_string()))?;
+        let outcome =
+            fs::ensure_parent_dir(&self.unit_path, DirTrust::NoForeignWrite).map_err(|error| {
+                ObsctlError::ServiceInstallFailed(
+                    t!("fs.dir.service_parent_rejected", reason = error).to_string(),
+                )
+            })?;
+        if let Some(parent) = self.unit_path.parent() {
+            fs::warn_if_group_writable(parent, outcome);
+        }
         fs::ensure_path_not_symlink(&self.unit_path).map_err(|_| {
             ObsctlError::ServiceInstallFailed(
                 "refusing to overwrite symlink at service unit path".to_string(),

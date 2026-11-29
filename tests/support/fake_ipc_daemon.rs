@@ -96,6 +96,10 @@ pub fn serve(
     let hub = Arc::new(BroadcastHub::new());
     let (cmd_tx, mut cmd_rx) = mpsc::channel::<CommandDispatch>(64);
     let (shutdown, shutdown_rx) = watch::channel(false);
+    // Socket parents must be owner-only. A default temp directory is 0755.
+    if let Some(parent) = socket_path.parent() {
+        super::fs::private_mode(parent);
+    }
     let server = IpcServer::bind(socket_path, Arc::clone(&hub)).expect("the fake daemon binds");
     tokio::spawn(server.run(cmd_tx, shutdown_rx.clone()));
 

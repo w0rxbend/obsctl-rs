@@ -215,6 +215,14 @@ keymap:
 >
 > The daemon dials OBS over `ws://`, or `wss://` when `connection.tls` is true. It accepts at most 1 MiB in one WebSocket frame and 4 MiB in one message. When a password is configured, OBS must send an authentication challenge; a Hello without one is refused instead of used as an unauthenticated session.
 
+Directories obsctl trusts have to be owned by the user running it.
+
+The socket directory and `XDG_RUNTIME_DIR` must be mode `0700`: no group or other permission bits. A group-writable socket directory is refused, because a group member could replace the socket. A runtime directory that is not `0700` is ignored, and the socket falls back to `/tmp/obsctl-<uid>/obsctl.sock`.
+
+The config directory, the directory that holds config backups, and the log directory must not be writable by other users. Mode `0755` is accepted. Mode `0700` is accepted. Group write (`0770` or `0775`, typical of umask `002`) is a warning in this release and will be refused in a later one. Other users being able to write the directory is refused now.
+
+A missing socket parent, config directory, or log directory is created as `0700`.
+
 Configs can be shared with the Crystal `obsctl` implementation. Rust preserves
 `server.pid_file`, `server.start_embedded_if_missing`, and `audio.inputs[].kind`
 when saving, although these fields do not affect Rust runtime behavior. Both

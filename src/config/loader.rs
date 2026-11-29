@@ -2,7 +2,9 @@ use std::path::Path;
 
 use crate::error::ObsctlError;
 use crate::error::Result;
-use crate::support::fs;
+use rust_i18n::t;
+
+use crate::support::fs::{self, DirTrust, DirTrustOk};
 
 use super::socket::resolve_configured_socket_path;
 use super::{model::Config, schema};
@@ -12,13 +14,26 @@ pub fn load(path: &Path) -> Result<Config> {
 }
 
 pub fn load_with_warnings(path: &Path) -> Result<(Config, Vec<schema::ValidationWarning>)> {
+    let mut warnings = Vec::new();
     if let Some(parent) = path.parent() {
         if !parent.exists() {
             return Err(ObsctlError::ConfigNotFound(path.display().to_string()));
         }
-        fs::ensure_private_dir(parent).map_err(|_| {
-            ObsctlError::ConfigInvalid("config path parent directory is not private".to_string())
-        })?;
+        match fs::ensure_dir_trust(parent, DirTrust::NoForeignWrite) {
+            Ok(DirTrustOk::Trusted) => {}
+            Ok(DirTrustOk::GroupWritable) => {
+                // `load` drops this list. The warn line is what daemon startup sees.
+                fs::warn_if_group_writable(parent, DirTrustOk::GroupWritable);
+                warnings.push(schema::ValidationWarning(
+                    t!("fs.dir.group_writable", path = parent.display()).to_string(),
+                ));
+            }
+            Err(error) => {
+                return Err(ObsctlError::ConfigInvalid(
+                    t!("fs.dir.config_parent_rejected", reason = error).to_string(),
+                ));
+            }
+        }
     }
 
     fs::ensure_path_not_symlink(path).map_err(|_| {
@@ -34,7 +49,7 @@ pub fn load_with_warnings(path: &Path) -> Result<(Config, Vec<schema::Validation
     })?;
     let config: Config =
         serde_yaml::from_str(&content).map_err(|e| ObsctlError::ConfigInvalid(e.to_string()))?;
-    let warnings = schema::validate(&config)?;
+    warnings.extend(schema::validate(&config)?);
     Ok((config, warnings))
 }
 
@@ -68,6 +83,16 @@ pub fn load_runtime(path: &Path) -> Result<LoadedRuntime> {
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    const MINIMAL_CONFIG: &str = "\
+version: 1
+connection:
+  host: 127.0.0.1
+  port: 4455
+  password_env: \"\"
+  connect_timeout_ms: 3000
+  request_timeout_ms: 2500
+";
 
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
@@ -231,6 +256,40 @@ mod tests {
 
         let err = load(&config_path).unwrap_err();
         assert!(err.to_string().contains("parent directory is not private"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn load_warns_when_config_directory_is_group_writable() {
+        let dir = TempDir::new().unwrap();
+        crate::test_support::fs::set_permissions_for_test(dir.path(), 0o775);
+        let path = dir.path().join("config.yml");
+        std::fs::write(&path, MINIMAL_CONFIG).unwrap();
+
+        let (_config, warnings) = load_with_warnings(&path).unwrap();
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.0.contains("group-writable")),
+            "a 0775 config directory must warn, not fail: {warnings:?}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn load_accepts_config_directory_mode_0755_without_a_warning() {
+        let dir = TempDir::new().unwrap();
+        crate::test_support::fs::set_permissions_for_test(dir.path(), 0o755);
+        let path = dir.path().join("config.yml");
+        std::fs::write(&path, MINIMAL_CONFIG).unwrap();
+
+        let (_config, warnings) = load_with_warnings(&path).unwrap();
+        assert!(
+            warnings
+                .iter()
+                .all(|warning| !warning.0.contains("group-writable")),
+            "0755 is not group-writable: {warnings:?}"
+        );
     }
 
     #[test]

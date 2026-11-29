@@ -7,11 +7,23 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use super::path::{ensure_path_not_symlink, no_parent, not_regular_file};
-use super::private_dir::{ensure_private_dir, ensure_private_dir_created, ensure_private_parent};
+use super::private_dir::{DirTrust, ensure_dir_trust, ensure_parent_dir, into_io_denial};
+
+fn accept_shared_dir(path: &Path) -> io::Result<()> {
+    ensure_dir_trust(path, DirTrust::NoForeignWrite)
+        .map(|_| ())
+        .map_err(|error| into_io_denial(error, path))
+}
+
+fn accept_shared_parent(path: &Path) -> io::Result<()> {
+    ensure_parent_dir(path, DirTrust::NoForeignWrite)
+        .map(|_| ())
+        .map_err(|error| into_io_denial(error, path.parent().unwrap_or(path)))
+}
 
 fn ensure_atomic_target_safe(path: &Path, parent: &Path) -> io::Result<()> {
     ensure_path_not_symlink(path)?;
-    ensure_private_dir(parent)?;
+    accept_shared_dir(parent)?;
     Ok(())
 }
 
@@ -74,7 +86,7 @@ where
 {
     let parent = path.parent().ok_or_else(no_parent)?;
 
-    ensure_private_dir(parent)?;
+    accept_shared_dir(parent)?;
     ensure_path_not_symlink(path)?;
 
     let current = stdfs::symlink_metadata(path)?;
@@ -252,7 +264,7 @@ impl<'a> AtomicWrite<'a> {
     {
         let parent = path.parent().ok_or_else(no_parent)?;
 
-        ensure_private_parent(path)?;
+        accept_shared_parent(path)?;
 
         // `tmp_guard` removes the temporary file on every path out of this function
         // except the successful rename below, which disarms it explicitly.
@@ -290,12 +302,15 @@ impl<'a> AtomicWrite<'a> {
     }
 }
 
-/// Open `path` for appending, creating it owner-only (0600) inside an
-/// owner-only directory, without following a symlink at `path` and refusing
-/// anything that is not a regular file.
+/// Open `path` for appending, creating the file owner-only (`0600`) and
+/// without following a symlink at `path`.
+///
+/// A missing parent is created owner-only (`0700`). An existing parent must
+/// be owned by this user and not writable by others. Group write is still
+/// accepted; the caller warns.
 pub fn open_append_private_no_follow(path: &Path) -> io::Result<File> {
-    if let Some(parent) = path.parent() {
-        ensure_private_dir_created(parent)?;
+    if path.parent().is_some() {
+        accept_shared_parent(path)?;
     }
     ensure_path_not_symlink(path)?;
 

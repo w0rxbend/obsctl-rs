@@ -367,7 +367,6 @@ mod tests {
 
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
-    use tempfile::tempdir;
 
     #[tokio::test]
     async fn connect_rejects_relative_socket_path() {
@@ -380,7 +379,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn connect_rejects_symlinked_socket_path() {
-        let dir = tempdir().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let real = dir.path().join("real.sock");
         let link = dir.path().join("link.sock");
         symlink(&real, &link).unwrap();
@@ -396,7 +395,7 @@ mod tests {
         use std::fs::File;
         use std::io::Write;
 
-        let dir = tempdir().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let socket_path = dir.path().join("not-socket.txt");
         let mut file = File::create(&socket_path).unwrap();
         file.write_all(b"not a socket").unwrap();
@@ -414,7 +413,7 @@ mod tests {
         use crate::ipc::protocol::{CommandPayload, ServerMessage};
         use tokio::io::AsyncWriteExt;
         use tokio::net::UnixListener;
-        let dir = tempdir().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let socket_path = dir.path().join("server.sock");
         let listener = UnixListener::bind(&socket_path).unwrap();
 
@@ -458,7 +457,7 @@ mod tests {
         use tokio::io::AsyncWriteExt;
         use tokio::net::UnixListener;
 
-        let dir = tempdir().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let socket_path = dir.path().join("server.sock");
         let listener = UnixListener::bind(&socket_path).unwrap();
 
@@ -502,7 +501,7 @@ mod tests {
         use tokio::io::AsyncWriteExt;
         use tokio::net::UnixListener;
 
-        let dir = tempdir().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let socket_path = dir.path().join("server.sock");
         let listener = UnixListener::bind(&socket_path).unwrap();
 
@@ -550,7 +549,7 @@ mod tests {
         use crate::ipc::protocol::CommandPayload;
         use tokio::net::UnixListener;
 
-        let dir = tempdir().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let socket_path = dir.path().join("silent.sock");
         let listener = UnixListener::bind(&socket_path).unwrap();
 

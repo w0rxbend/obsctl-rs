@@ -262,7 +262,6 @@ mod tests {
     use super::*;
     use crate::ipc::protocol::{MAX_SUBSCRIBE_TOPICS, TOPIC_EVENTS, TOPIC_LOGS, TOPIC_STATE};
     use std::sync::Arc;
-    use tempfile::TempDir;
     use tokio::sync::mpsc;
 
     #[cfg(unix)]
@@ -295,7 +294,7 @@ mod tests {
 
     #[tokio::test]
     async fn bind_and_accept() {
-        let dir = TempDir::new().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let socket_path = dir.path().join("test.sock");
         let hub = Arc::new(BroadcastHub::new());
         let server = IpcServer::bind(&socket_path, hub).unwrap();
@@ -308,7 +307,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn bind_rejects_symlink_parent() {
-        let dir = TempDir::new().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let parent = dir.path().join("parent");
         std::fs::create_dir(&parent).unwrap();
         let linked_parent = dir.path().join("linked-parent");
@@ -326,7 +325,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn bind_rejects_world_writable_parent() {
-        let dir = TempDir::new().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let parent = dir.path().join("private");
         std::fs::create_dir(&parent).unwrap();
         crate::test_support::fs::set_permissions_for_test(&parent, 0o777);
@@ -554,7 +553,7 @@ mod tests {
         use tokio::sync::watch;
         use tokio::time::{Duration, timeout};
 
-        let dir = TempDir::new().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let socket_path = dir.path().join("server.sock");
         let hub = Arc::new(BroadcastHub::new());
         let server = IpcServer::bind(&socket_path, hub).unwrap();
@@ -607,7 +606,7 @@ mod tests {
         use tokio::sync::watch;
         use tokio::time::{Duration, timeout};
 
-        let dir = TempDir::new().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let socket_path = dir.path().join("server.sock");
         let hub = Arc::new(BroadcastHub::new());
         let server = IpcServer::bind(&socket_path, Arc::clone(&hub)).unwrap();
@@ -704,7 +703,7 @@ mod tests {
         use tokio::sync::watch;
         use tokio::time::{Duration, timeout};
 
-        let dir = TempDir::new().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let socket_path = dir.path().join("server.sock");
         let hub = Arc::new(BroadcastHub::new());
         let server = IpcServer::bind(&socket_path, hub).unwrap();

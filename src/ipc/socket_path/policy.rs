@@ -93,6 +93,23 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn ensure_private_socket_parent_rejects_group_writable_directory() {
+        let base = private_tmp_dir();
+        let parent = base.path().join("group-writable");
+        std::fs::create_dir(&parent).unwrap();
+        crate::test_support::fs::set_permissions_for_test(&parent, 0o770);
+        let socket_path = parent.join("obsctl.sock");
+
+        let error = super::ensure_private_socket_parent(&socket_path).unwrap_err();
+        let message = error.to_string();
+        assert!(
+            message.contains("not a private directory"),
+            "a 0770 socket parent must be refused: {message}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn ensure_private_socket_parent_rejects_missing_unsafe_ancestor_symlink() {
         use std::os::unix::fs::symlink;
 

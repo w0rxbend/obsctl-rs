@@ -95,7 +95,7 @@ mod tests {
             broadcast::BroadcastHub, dispatch::CommandDispatch, unix_server::IpcServer,
         };
 
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_support::fs::private_tempdir();
         let socket_path = dir.path().join("obsctl.sock");
         let hub = std::sync::Arc::new(BroadcastHub::new());
         let server = IpcServer::bind(&socket_path, hub).unwrap();

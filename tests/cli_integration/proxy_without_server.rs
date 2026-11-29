@@ -108,6 +108,8 @@ fn vol_without_server_exits_3() {
 #[test]
 fn a_socket_path_that_is_not_a_socket_says_so() {
     let dir = TempDir::new().unwrap();
+    // The parent check runs before the file-type check.
+    crate::support::fs::private_mode(dir.path());
     let not_a_socket = dir.path().join("obsctl.sock");
     std::fs::write(&not_a_socket, "").unwrap();
     let config = temp_config(&dir);
