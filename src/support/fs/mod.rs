@@ -220,25 +220,27 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn ensure_regular_file_rejects_symlink_and_non_file_paths() {
+    fn ensure_regular_file_with_metadata_rejects_symlink_and_non_file_paths() {
         use std::os::unix::fs::symlink;
 
         let dir = tempdir().unwrap();
         let file = dir.path().join("unit");
         std::fs::write(&file, "data").unwrap();
-        assert!(ensure_regular_file(&file).is_ok());
+        assert!(ensure_regular_file_with_metadata(&file).is_ok());
 
         let real_dir = dir.path().join("dir");
         std::fs::create_dir(&real_dir).unwrap();
         assert_eq!(
-            ensure_regular_file(&real_dir).unwrap_err().kind(),
+            ensure_regular_file_with_metadata(&real_dir)
+                .unwrap_err()
+                .kind(),
             std::io::ErrorKind::InvalidInput
         );
 
         let link = dir.path().join("link");
         symlink(&file, &link).unwrap();
         assert_eq!(
-            ensure_regular_file(&link).unwrap_err().kind(),
+            ensure_regular_file_with_metadata(&link).unwrap_err().kind(),
             std::io::ErrorKind::PermissionDenied
         );
     }

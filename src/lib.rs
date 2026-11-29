@@ -1,3 +1,6 @@
+#[cfg(not(unix))]
+compile_error!("obsctl supports Unix platforms only");
+
 pub(crate) mod cli;
 pub mod config;
 pub(crate) mod domain;

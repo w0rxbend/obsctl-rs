@@ -14,17 +14,9 @@ pub fn is_private_dir_metadata(metadata: &std::fs::Metadata) -> bool {
         return false;
     }
 
-    #[cfg(unix)]
-    {
-        let mode = metadata.permissions().mode();
-        let uid = metadata.uid();
-        mode & 0o002 == 0 && uid == current_uid()
-    }
-
-    #[cfg(not(unix))]
-    {
-        true
-    }
+    let mode = metadata.permissions().mode();
+    let uid = metadata.uid();
+    mode & 0o002 == 0 && uid == current_uid()
 }
 
 pub fn ensure_private_dir(path: &Path) -> io::Result<()> {
@@ -34,7 +26,6 @@ pub fn ensure_private_dir(path: &Path) -> io::Result<()> {
 
     let metadata = std::fs::symlink_metadata(path)?;
     if !is_private_dir_metadata(&metadata) {
-        #[cfg(unix)]
         let details = format!(
             " (path={}, mode={:o}, owner={}, expected_owner={})",
             path.display(),
@@ -42,8 +33,6 @@ pub fn ensure_private_dir(path: &Path) -> io::Result<()> {
             metadata.uid(),
             current_uid()
         );
-        #[cfg(not(unix))]
-        let details = format!(" (path={})", path.display());
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             format!("path is not a private directory{details}"),

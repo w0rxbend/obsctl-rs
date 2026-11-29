@@ -13,16 +13,8 @@
 /// they agreed with each other and the guard passed. `geteuid()` is the kernel
 /// answering about this process; it cannot fail and has no fallback path.
 pub fn current_uid() -> u32 {
-    #[cfg(unix)]
-    {
-        // SAFETY: `geteuid` reads a field of the calling process. It takes no
-        // arguments, touches no memory we own, and is documented as always
-        // succeeding, so there is no error case and nothing to invalidate.
-        unsafe { libc::geteuid() }
-    }
-
-    #[cfg(not(unix))]
-    {
-        0
-    }
+    // SAFETY: `geteuid` reads a field of the calling process. It takes no
+    // arguments, touches no memory we own, and is documented as always
+    // succeeding, so there is no error case and nothing to invalidate.
+    unsafe { libc::geteuid() }
 }

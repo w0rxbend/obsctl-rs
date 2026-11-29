@@ -200,17 +200,7 @@ pub(super) fn create_secure_temp_file_in(
             Ok(file) => {
                 let guard = TempFile::new(tmp_path);
 
-                #[cfg(unix)]
                 return Ok((file, guard));
-
-                #[cfg(not(unix))]
-                {
-                    // On platforms where `OpenOptions::mode` is unavailable the
-                    // permissions are applied after the fact; failing that, the
-                    // guard removes the file as the scope ends.
-                    secure_permissions(guard.path(), mode)?;
-                    return Ok((file, guard));
-                }
             }
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e),

@@ -180,7 +180,6 @@ fn systemctl_safe_env_vars() -> Vec<(String, String)> {
 /// already returned, rather than by stating the path a second time. Two stats
 /// leave a window in which the thing that was checked and the thing that is
 /// described are not the same file.
-#[cfg(unix)]
 fn validate_systemctl_binary(path: &Path) -> std::io::Result<()> {
     fs::ensure_path_not_symlink(path)?;
     let metadata = fs::ensure_regular_file_with_metadata(path)?;
@@ -199,12 +198,6 @@ fn validate_systemctl_binary(path: &Path) -> std::io::Result<()> {
             },
         )
     })
-}
-
-#[cfg(not(unix))]
-fn validate_systemctl_binary(path: &Path) -> std::io::Result<()> {
-    fs::ensure_path_not_symlink(path)?;
-    fs::ensure_regular_file(path)
 }
 
 #[cfg(test)]

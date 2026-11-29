@@ -46,10 +46,6 @@ pub fn ensure_path_not_symlink(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-pub fn ensure_regular_file(path: &Path) -> io::Result<()> {
-    ensure_regular_file_with_metadata(path).map(|_| ())
-}
-
 pub fn ensure_regular_file_with_metadata(path: &Path) -> io::Result<std::fs::Metadata> {
     let metadata = std::fs::symlink_metadata(path)?;
     if metadata.file_type().is_symlink() {
