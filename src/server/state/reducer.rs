@@ -2,7 +2,7 @@
 
 use time::OffsetDateTime;
 
-use crate::obs::client::ObsEvent;
+use crate::obs::events::ObsEvent;
 use crate::obs::state::{AudioState, ObsSnapshot};
 
 /// Fold one OBS event into the cached snapshot, reporting whether anything

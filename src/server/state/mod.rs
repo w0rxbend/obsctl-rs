@@ -22,7 +22,7 @@ use self::reducer::apply_to_snapshot;
 use crate::domain::aliases::AliasEntry;
 use crate::ipc::broadcast::BroadcastHub;
 use crate::ipc::protocol::{ServerMessage, Topic};
-use crate::obs::client::ObsEvent;
+use crate::obs::events::ObsEvent;
 use crate::obs::state::ObsSnapshot;
 
 #[derive(Clone)]
@@ -290,7 +290,7 @@ mod tests {
 
     use crate::config::model::{AudioInputConfig, Config, SceneConfig};
     use crate::ipc::protocol::{ServerMessage, Topic};
-    use crate::obs::client::ObsEvent;
+    use crate::obs::events::ObsEvent;
     use crate::obs::state::{AudioState, ObsSnapshot, ObsStats, SceneState};
 
     use super::*;

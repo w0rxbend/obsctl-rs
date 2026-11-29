@@ -8,7 +8,9 @@ use tokio_tungstenite::tungstenite::Message;
 use tracing::{debug, warn};
 
 use crate::domain::{errors::ObsctlError, result::Result};
-use crate::obs::event_decoder::{EventPayload, translate_event};
+/// Re-exported for callers that still name the event type through the client.
+pub use crate::obs::events::ObsEvent;
+use crate::obs::events::decode::{EventPayload, translate_event};
 use crate::obs::protocol::{
     HelloData, IdentifyData, OPCODE_EVENT, OPCODE_HELLO, OPCODE_IDENTIFIED, OPCODE_IDENTIFY,
     OPCODE_REQUEST, OPCODE_REQUEST_RESPONSE, ObsMessage, RequestData, RequestResponseData,
@@ -26,52 +28,6 @@ const ES_OUTPUTS: u32 = 64;
 const ES_INPUT_VOLUME_METERS: u32 = 65536;
 const EVENT_SUBSCRIPTIONS: u32 =
     ES_GENERAL | ES_CONFIG | ES_SCENES | ES_INPUTS | ES_OUTPUTS | ES_INPUT_VOLUME_METERS;
-
-/// Events emitted by the OBS client to its supervisor.
-#[derive(Debug, Clone, PartialEq)]
-pub enum ObsEvent {
-    CurrentProgramSceneChanged {
-        scene_name: String,
-    },
-    SceneListChanged,
-    InputCreated {
-        input_name: String,
-    },
-    InputRemoved {
-        input_name: String,
-    },
-    InputMuteStateChanged {
-        input_name: String,
-        muted: bool,
-    },
-    InputVolumeChanged {
-        input_name: String,
-        volume_mul: f64,
-        volume_db: f64,
-    },
-    /// High-frequency (~60 fps) per-input RMS magnitude, linear 0-1 scale.
-    InputVolumeMeters {
-        inputs: Vec<(String, f32)>,
-    },
-    StreamStateChanged {
-        active: bool,
-    },
-    RecordStateChanged {
-        active: bool,
-    },
-    CurrentProfileChanged {
-        profile_name: String,
-    },
-    ProfileListChanged,
-    CurrentSceneCollectionChanged {
-        scene_collection_name: String,
-    },
-    SceneCollectionListChanged,
-    Other {
-        event_type: String,
-        data: Value,
-    },
-}
 
 struct ObsClientRequest {
     request: RequestData,

@@ -10,8 +10,9 @@ use crate::domain::errors::ObsctlError;
 use crate::domain::result::Result;
 use crate::ipc::{broadcast::BroadcastHub, protocol::LogLevel};
 use crate::obs::{
-    client::{ObsClient, ObsEvent, ObsSession},
+    client::{ObsClient, ObsSession},
     connection::{ObsConnectionParams, connect},
+    events::ObsEvent,
 };
 use crate::server::connection_scope::ConnectionScope;
 use crate::server::log_relay::ServerLog;

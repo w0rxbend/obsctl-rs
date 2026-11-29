@@ -8,7 +8,7 @@ use serde_json::Value;
 use tracing::warn;
 
 use crate::domain::volume::is_valid_multiplier;
-use crate::obs::client::ObsEvent;
+use crate::obs::events::ObsEvent;
 use crate::obs::validation::extract_resource_names;
 use crate::support::validation::{MAX_TARGET_TOKEN_LENGTH, trim_and_validate_token_with_max_len};
 

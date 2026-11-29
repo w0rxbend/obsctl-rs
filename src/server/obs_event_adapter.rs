@@ -1,6 +1,6 @@
 use crate::ipc::broadcast::BroadcastHub;
 use crate::ipc::protocol::{InputMeterLevel, LogEvent, LogLevel, ObsEventPayload};
-use crate::obs::client::ObsEvent;
+use crate::obs::events::ObsEvent;
 
 pub fn normalize_obs_event(event: &ObsEvent) -> Option<ObsEventPayload> {
     match event {
