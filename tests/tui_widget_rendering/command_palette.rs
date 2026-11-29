@@ -96,3 +96,21 @@ fn command_palette_renders_last_result() {
         "should show last result; got: {out}"
     );
 }
+
+/// In ASCII mode the result line must be ASCII too, including the
+/// typographic arrow and dash that daemon reply lines carry ("volume → 70%").
+#[test]
+fn command_palette_result_is_ascii_in_ascii_mode() {
+    let mut model = model_connected();
+    model.appearance.advanced_ui = false;
+    model.appearance.show_icons = false;
+    model.set_last_result("volume → 70%  —  ok");
+    for _ in 0..40 {
+        model.anim.tick();
+    }
+    let out = render_to_string(80, 5, |f| {
+        widgets::command_palette::render(f, Rect::new(0, 0, 80, 5), &model);
+    });
+    assert!(out.contains("volume -> 70%"), "got: {out}");
+    assert!(out.is_ascii(), "non-ASCII in ASCII mode: {out}");
+}

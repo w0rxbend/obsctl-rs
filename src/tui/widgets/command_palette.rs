@@ -56,9 +56,15 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
                 model.symbol("✉", "msg:"),
             ),
         };
-        let revealed = model
-            .revealed_last_result(RESULT_REVEAL_CHARS_PER_TICK)
-            .unwrap_or("");
+        // Reply lines carry typographic punctuation; ASCII mode spells it
+        // plainly, on the full text and the revealed part alike.
+        let full = chrome::typographic(model, full);
+        let revealed = chrome::typographic(
+            model,
+            model
+                .revealed_last_result(RESULT_REVEAL_CHARS_PER_TICK)
+                .unwrap_or(""),
+        );
         if revealed.len() < full.len() {
             lines.push(Line::from(vec![
                 Span::styled(format!("{icon}  {revealed}"), style),

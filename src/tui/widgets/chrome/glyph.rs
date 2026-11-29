@@ -85,8 +85,8 @@ pub fn separator(look: impl Into<Appearance>) -> Span<'static> {
 }
 
 /// Rewrite the typographic punctuation an ASCII-only terminal cannot show —
-/// the ellipsis `…` and the em dash `—` — into plain equivalents, unless the
-/// model is drawing the advanced UI.
+/// the ellipsis `…`, the em dash `—` and the arrow `→` — into plain
+/// equivalents, unless the model is drawing the advanced UI.
 ///
 /// Writing a sentence once in its typographic form and passing it through here
 /// keeps its typographic and ASCII spellings in step. Storing both, in the two
@@ -97,7 +97,9 @@ pub fn typographic(look: impl Into<Appearance>, text: &str) -> String {
     if look.prefs.advanced_ui {
         text.to_string()
     } else {
-        text.replace('…', "...").replace('—', "-")
+        text.replace('…', "...")
+            .replace('—', "-")
+            .replace('→', "->")
     }
 }
 
