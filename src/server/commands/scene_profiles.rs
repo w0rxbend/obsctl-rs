@@ -209,11 +209,7 @@ pub(super) fn scenes_hidden_by(snapshot: &ObsSnapshot, hidden: &[String]) -> usi
 #[cfg(test)]
 mod tests {
 
-    // --- the daemon's hidden count, pinned beside the TUI's (T-012) ---
-    //
-    // The daemon counts *scenes* a profile hides; the TUI picker counts
-    // *entries* that match a scene (`tui::model::scenes_matching`). The two
-    // disagree when one scene is listed under two spellings.
+    // --- the daemon's hidden count (the TUI picker uses the same rule) ---
 
     use super::scenes_hidden_by;
     use crate::snapshot::{ObsSnapshot, SceneState};

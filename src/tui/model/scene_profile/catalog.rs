@@ -1,6 +1,6 @@
 //! What the editor reads from the daemon's snapshot.
 
-use crate::domain::scene_profiles::same_profile_name;
+use crate::domain::scene_profiles::{count_scenes_hidden, same_profile_name};
 use crate::snapshot::{ObsSnapshot, SceneProfileState, SceneState};
 
 /// The scenes and scene profiles the editor works against, borrowed from the
@@ -56,7 +56,7 @@ impl<'a> SceneCatalog<'a> {
             .position(|profile| same_profile_name(&profile.name, active))
     }
 
-    /// How many of `hidden` name a scene the snapshot actually has.
+    /// How many of the snapshot's scenes `hidden` takes off the list.
     ///
     /// A profile's `hidden` list is config, and config outlives the scenes it
     /// names: a scene renamed in OBS leaves its old spelling behind, hiding
@@ -72,6 +72,8 @@ impl<'a> SceneCatalog<'a> {
         if !self.scene_list_known() {
             return hidden.len();
         }
-        hidden.iter().filter(|name| self.has_scene(name)).count()
+        // The daemon's rule, so the picker and `obsctl scene-profile` agree:
+        // scenes, not entries — two spellings of one scene hide it once.
+        count_scenes_hidden(self.scenes.iter().map(|scene| scene.name.as_str()), hidden)
     }
 }

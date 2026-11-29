@@ -632,14 +632,16 @@ fn editor_reports_no_stale_entry_for_a_duplicate_spelling() {
     );
 }
 
+/// Two spellings of one scene hide one scene, which is what the daemon
+/// reports (`count_scenes_hidden`); the picker used to say 2.
 #[test]
-fn picker_counts_duplicate_spellings_twice_currently() {
+fn picker_counts_a_scene_listed_under_two_spellings_once() {
     let model = model_with_scenes(vec![scene("Main"), scene("Live")]);
     assert_eq!(
         model
             .scene_catalog()
             .scenes_matching(&names(&["Main", "main"])),
-        2
+        1
     );
 }
 
