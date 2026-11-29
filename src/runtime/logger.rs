@@ -1,9 +1,19 @@
-use std::io::{self, IsTerminal};
+use std::io::{self, IsTerminal, Write};
 use std::path::PathBuf;
+use std::sync::Mutex;
+
+use tracing_subscriber::fmt::writer::MakeWriter;
+use tracing_subscriber::{EnvFilter, Layer, Registry, fmt, prelude::*};
 
 use crate::support::fs;
+use crate::support::redaction::redact_message;
 use crate::support::validation::{MAX_TARGET_TOKEN_LENGTH, trim_and_validate_token_with_max_len};
-use tracing_subscriber::{EnvFilter, Layer, Registry, fmt, prelude::*};
+
+/// Bytes of one process-log line held before redaction. A longer line is
+/// redacted up to this cap and the rest of that line is dropped: writing the
+/// tail after the key has already been consumed would leak the part of a
+/// secret that no longer sits next to `password=`.
+const MAX_PENDING_LOG_LINE_BYTES: usize = 64 * 1024;
 
 /// The five log verbosities `obsctl` accepts on `--log-level` and `RUST_LOG`.
 ///
@@ -70,15 +80,13 @@ pub fn init_server(level: LogFilterLevel, log_file: Option<PathBuf>) {
             None
         }
     });
-    let mut layers = vec![stderr_layer().with_target(false).boxed()];
+    let mut layers = vec![redacting_layer(
+        io::stderr as fn() -> io::Stderr,
+        io::stderr().is_terminal(),
+        false,
+    )];
     if let Some(file) = file {
-        layers.push(
-            fmt::layer()
-                .with_writer(std::sync::Mutex::new(file))
-                .with_ansi(false)
-                .with_target(true)
-                .boxed(),
-        );
+        layers.push(redacting_layer(Mutex::new(file), false, true));
     }
     init_registry(level, layers);
 
@@ -89,19 +97,133 @@ pub fn init_server(level: LogFilterLevel, log_file: Option<PathBuf>) {
 
 /// Minimal tracing init for CLI/TUI mode (stderr only).
 pub fn init_cli(level: LogFilterLevel) {
-    init_registry(level, vec![stderr_layer().boxed()]);
+    init_registry(
+        level,
+        vec![redacting_layer(
+            io::stderr as fn() -> io::Stderr,
+            io::stderr().is_terminal(),
+            true,
+        )],
+    );
 }
 
 type BoxedLayer = Box<dyn Layer<Registry> + Send + Sync>;
 
-/// The stderr layer both modes use. Colour codes only when stderr is a
-/// terminal: under systemd, stderr goes to the journal, which would store the
-/// escape codes verbatim.
-fn stderr_layer()
--> fmt::Layer<Registry, fmt::format::DefaultFields, fmt::format::Format, fn() -> io::Stderr> {
+/// The stderr and file layers.
+///
+/// `ansi` is on only for a terminal. Under systemd, stderr goes to the
+/// journal, which would store the colour codes verbatim. `with_target` stays
+/// a parameter because server stderr hides the module name and the file layer
+/// keeps it.
+fn redacting_layer<W>(writer: W, ansi: bool, with_target: bool) -> BoxedLayer
+where
+    W: for<'writer> MakeWriter<'writer> + Send + Sync + 'static,
+{
     fmt::layer()
-        .with_writer(io::stderr as fn() -> io::Stderr)
-        .with_ansi(io::stderr().is_terminal())
+        .with_writer(RedactingMakeWriter::new(writer))
+        .with_ansi(ansi)
+        .with_target(with_target)
+        .boxed()
+}
+
+/// Buffers one tracing event and redacts each line before it reaches stderr
+/// or the log file. The fmt layer builds a fresh writer per event and drops
+/// it, so a secret that arrives without a newline still has to be redacted
+/// on flush and on drop.
+struct RedactingWriter<W: Write> {
+    inner: W,
+    pending: Vec<u8>,
+    discard_until_newline: bool,
+}
+
+struct RedactingMakeWriter<M> {
+    inner: M,
+}
+
+impl<M> RedactingMakeWriter<M> {
+    fn new(inner: M) -> Self {
+        Self { inner }
+    }
+}
+
+impl<'a, M> MakeWriter<'a> for RedactingMakeWriter<M>
+where
+    M: MakeWriter<'a>,
+{
+    type Writer = RedactingWriter<M::Writer>;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        RedactingWriter::new(self.inner.make_writer())
+    }
+
+    fn make_writer_for(&'a self, meta: &tracing::Metadata<'_>) -> Self::Writer {
+        RedactingWriter::new(self.inner.make_writer_for(meta))
+    }
+}
+
+impl<W: Write> RedactingWriter<W> {
+    fn new(inner: W) -> Self {
+        Self {
+            inner,
+            pending: Vec::new(),
+            discard_until_newline: false,
+        }
+    }
+}
+
+impl<W: Write> RedactingWriter<W> {
+    fn emit_pending(&mut self) -> io::Result<()> {
+        if self.pending.is_empty() {
+            return Ok(());
+        }
+        let line = std::mem::take(&mut self.pending);
+        let (body, newline) = match line.split_last() {
+            Some((b'\n', body)) => (body, true),
+            _ => (line.as_slice(), false),
+        };
+        let body = body.strip_suffix(b"\r").unwrap_or(body);
+        let text = String::from_utf8_lossy(body);
+        self.inner
+            .write_all(redact_message(text.as_ref()).as_bytes())?;
+        if newline {
+            self.inner.write_all(b"\n")?;
+        }
+        Ok(())
+    }
+}
+
+impl<W: Write> Write for RedactingWriter<W> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        for &byte in buf {
+            if self.discard_until_newline {
+                if byte == b'\n' {
+                    self.discard_until_newline = false;
+                    self.inner.write_all(b"\n")?;
+                }
+                continue;
+            }
+            self.pending.push(byte);
+            if byte == b'\n' || self.pending.len() >= MAX_PENDING_LOG_LINE_BYTES {
+                let overlong = byte != b'\n';
+                self.emit_pending()?;
+                self.discard_until_newline = overlong;
+            }
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.emit_pending()?;
+        self.inner.flush()
+    }
+}
+
+impl<W: Write> Drop for RedactingWriter<W> {
+    fn drop(&mut self) {
+        // A dropped writer cannot return the io error. Flushing is what
+        // redacts a partial line the fmt layer did not finish with a newline.
+        let _ = self.flush();
+    }
 }
 
 /// Build and install the one subscriber: the level filter over `layers`. A
@@ -115,7 +237,46 @@ fn init_registry(level: LogFilterLevel, layers: Vec<BoxedLayer>) {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{self, Write};
+    use std::sync::{Arc, Mutex};
+
+    use tracing_subscriber::fmt::writer::MakeWriter;
+
     use super::*;
+
+    #[derive(Clone)]
+    struct Capture(Arc<Mutex<Vec<u8>>>);
+
+    struct CaptureWriter(Arc<Mutex<Vec<u8>>>);
+
+    impl Capture {
+        fn new() -> Self {
+            Self(Arc::new(Mutex::new(Vec::new())))
+        }
+
+        fn text(&self) -> String {
+            String::from_utf8(self.0.lock().expect("test log buffer").clone())
+                .expect("log bytes are utf-8")
+        }
+    }
+
+    impl Write for CaptureWriter {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.0.lock().expect("test log buffer").write(buf)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.0.lock().expect("test log buffer").flush()
+        }
+    }
+
+    impl<'a> MakeWriter<'a> for Capture {
+        type Writer = CaptureWriter;
+
+        fn make_writer(&'a self) -> Self::Writer {
+            CaptureWriter(Arc::clone(&self.0))
+        }
+    }
 
     #[test]
     fn log_filter_level_parses_the_five_accepted_spellings() {
@@ -185,6 +346,68 @@ mod tests {
         std::fs::create_dir(&path).unwrap();
 
         assert!(fs::open_append_private_no_follow(&path).is_err());
+    }
+
+    #[test]
+    fn redacting_layer_hides_a_password_in_a_direct_tracing_line() {
+        let capture = Capture::new();
+        let layer = redacting_layer(capture.clone(), false, true);
+        let subscriber = tracing_subscriber::registry().with(layer);
+
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::warn!("connect failed password=hunter2");
+        });
+
+        let text = capture.text();
+        assert!(
+            !text.contains("hunter2"),
+            "log layer leaked the secret: {text}"
+        );
+        assert!(text.contains("[REDACTED]"));
+    }
+
+    #[test]
+    fn redacting_layer_keeps_a_line_with_no_secret() {
+        let capture = Capture::new();
+        let layer = redacting_layer(capture.clone(), false, false);
+        let subscriber = tracing_subscriber::registry().with(layer);
+
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::info!("scene set to Live");
+        });
+
+        let text = capture.text();
+        assert!(text.contains("scene set to Live"), "{text}");
+        assert!(!text.contains("[REDACTED]"));
+    }
+
+    #[test]
+    fn redacting_writer_redacts_a_partial_line_on_drop() {
+        let mut output = Vec::new();
+        {
+            let mut writer = RedactingWriter::new(&mut output);
+            writer.write_all(b"password=hunter2").unwrap();
+        }
+
+        let text = String::from_utf8(output).unwrap();
+        assert_eq!(text, "password=[REDACTED]");
+    }
+
+    #[test]
+    fn redacting_writer_drops_the_tail_past_the_line_cap() {
+        let mut bytes = b"password=".to_vec();
+        bytes.extend(std::iter::repeat_n(b'x', MAX_PENDING_LOG_LINE_BYTES));
+        bytes.extend(b"hunter2\n");
+
+        let mut output = Vec::new();
+        {
+            let mut writer = RedactingWriter::new(&mut output);
+            writer.write_all(&bytes).unwrap();
+        }
+
+        let text = String::from_utf8(output).unwrap();
+        assert_eq!(text, "password=[REDACTED]\n");
+        assert!(!text.contains("hunter2"));
     }
 
     #[test]

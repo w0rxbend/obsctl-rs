@@ -120,9 +120,12 @@ updating the mapping tables.
 socket setup) use the local `ObsctlError` classification. Proxy commands that got a daemon response
 use `PublicErrorCode::exit_code()` — that table is the stable daemon-reachable contract.
 
-**Redaction at the boundary, not the presentation layer.** Use `support::redaction` (`redact_message`
-/ `redact_json_value`, keyed on `authentication`/`password`/`token`/`auth`) when building log lines
-and IPC payloads, not just when printing. Redaction is idempotent by design; keep it that way.
+**Redaction at the boundary, not the presentation layer.** `redact_message` (keyed on
+`authentication`/`password`/`token`/`auth`) runs in `ServerLog` (one string for the process log and
+the `logs` topic), in the tracing sink (`RedactingWriter` on stderr and the log file), at
+`LogEvent` / `ErrorPayload` construction, and in the CLI report for local errors that never crossed
+IPC. It is idempotent; keep it that way. There is no JSON-value redactor: no sink logs a JSON
+value, and redacting every `--json` result would change keys such as `password_env`.
 
 **Untrusted input is validated in `support::validation`.** Env vars, target names, and paths go
 through the token helpers (length caps, control-char rejection). `OBSCTL_CONFIG` and socket paths

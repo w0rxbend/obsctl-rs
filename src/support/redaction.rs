@@ -1,41 +1,9 @@
-use serde_json::Value;
-
 pub const REDACTED_SECRET: &str = "[REDACTED]";
 
 const SECRET_KEYS: [&str; 4] = ["authentication", "password", "token", "auth"];
 
 pub fn redact_message(message: impl AsRef<str>) -> String {
     redact_associated_secret_values(message.as_ref())
-}
-
-pub fn redact_json_value(value: &mut Value) {
-    match value {
-        Value::Object(map) => {
-            let secret_keys: Vec<String> = map
-                .keys()
-                .filter(|key| is_secret_key(key))
-                .cloned()
-                .collect();
-            for key in secret_keys {
-                map.insert(key, Value::String(REDACTED_SECRET.to_string()));
-            }
-            for v in map.values_mut() {
-                redact_json_value(v);
-            }
-        }
-        Value::Array(arr) => {
-            for v in arr.iter_mut() {
-                redact_json_value(v);
-            }
-        }
-        _ => {}
-    }
-}
-
-fn is_secret_key(key: &str) -> bool {
-    SECRET_KEYS
-        .iter()
-        .any(|secret_key| key.eq_ignore_ascii_case(secret_key))
 }
 
 fn redact_associated_secret_values(message: &str) -> String {
@@ -274,7 +242,6 @@ fn is_identifier_char(ch: Option<char>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn redacts_unicode_adjacent_secret_assignments() {
@@ -327,29 +294,6 @@ mod tests {
             "upstream rejected Authorization: Bearer [REDACTED]"
         );
         assert!(!redacted.contains("eyJ.secret.token"));
-    }
-
-    #[test]
-    fn redacts_structured_json_secret_fields() {
-        let mut value = json!({
-            "Password": "hunter2",
-            "safe": "ok",
-            "nested": {
-                "authentication": "abc123",
-                "items": [{ "AUTH": "bearer" }, { "token": "[REDACTED]" }]
-            }
-        });
-
-        redact_json_value(&mut value);
-        let once = value.clone();
-        redact_json_value(&mut value);
-
-        assert_eq!(value, once);
-        assert_eq!(value["Password"], REDACTED_SECRET);
-        assert_eq!(value["nested"]["authentication"], REDACTED_SECRET);
-        assert_eq!(value["nested"]["items"][0]["AUTH"], REDACTED_SECRET);
-        assert_eq!(value["nested"]["items"][1]["token"], REDACTED_SECRET);
-        assert_eq!(value["safe"], "ok");
     }
 
     #[test]
