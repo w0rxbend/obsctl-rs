@@ -32,6 +32,11 @@ cli:
     prompt_host: "OBS host"
     prompt_port: "OBS port"
     prompt_password: "OBS WebSocket password (blank = no auth)"
+    prompt_password_storage: "Password storage (1 = environment variable, 2 = plaintext in the config)"
+    storage_invalid: "  Enter 1 for an environment variable or 2 to store the password in the config."
+    prompt_password_env: "Environment variable name"
+    password_env_hint: "Set %{name} in the environment before starting obsctl. The password is not written to the config."
+    password_visible: "  Stdin is not a terminal. The password will be visible as you type."
     port_out_of_range: "  Port must be in range 1-65535."
     port_invalid: "  Invalid port, enter an integer 1-65535."
 

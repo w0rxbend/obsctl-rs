@@ -1,6 +1,9 @@
 //! The OBS password in the config: plaintext `connection.password` or the
 //! environment variable `connection.password_env` names. Config vocabulary,
 //! so it lives here and not in `support`.
+//!
+//! A plaintext password is kept exactly as it was typed, including surrounding
+//! spaces. Callers must not trim it before it reaches this module.
 
 use crate::error::ObsctlError;
 use crate::support::validation::{
@@ -89,6 +92,14 @@ pub fn resolve_connection_password(
     Ok(password.map(str::to_string))
 }
 
+/// The name stored in `connection.password_env`.
+///
+/// The variable's value is not read here. A missing variable is a warning when
+/// the daemon connects, not a reason to reject the name during setup.
+pub fn validate_password_env_name(name: &str) -> Result<String, PasswordConfigError> {
+    validate_env_var_name(name).map_err(PasswordConfigError::PasswordEnvError)
+}
+
 /// [`resolve_connection_password`] with a failure reported the way config
 /// validation reports it: `ConfigInvalid` naming the field.
 pub(crate) fn resolve_connection_password_or_config_error(
@@ -172,6 +183,26 @@ mod tests {
                 Some("secret".to_string())
             );
         });
+    }
+
+    #[test]
+    fn resolve_connection_password_keeps_surrounding_whitespace() {
+        assert_eq!(
+            resolve_connection_password(Some("  secret  "), "")
+                .unwrap()
+                .as_deref(),
+            Some("  secret  ")
+        );
+    }
+
+    #[test]
+    fn validate_password_env_name_rejects_a_name_that_is_not_an_env_var() {
+        assert_eq!(
+            validate_password_env_name("1bad"),
+            Err(PasswordConfigError::PasswordEnvError(
+                ValidationError::InvalidEnvVarFormat
+            ))
+        );
     }
 
     #[test]

@@ -16,8 +16,12 @@ pub(in crate::cli) fn run_server(config_path: Option<PathBuf>, headless: bool) -
     if let Some(ref path) = config_path
         && !path.exists()
         && !headless
-        && let Err(error) =
-            setup_wizard::run(path, &mut std::io::stdin().lock(), &mut std::io::stderr())
+        && let Err(error) = setup_wizard::run(
+            path,
+            &mut std::io::stdin().lock(),
+            &mut std::io::stderr(),
+            setup_wizard::password_echo_for_stdin(),
+        )
     {
         eprintln!("{}", t!("cli.setup.failed", error = error.to_string()));
         return ObsctlError::Io(error).exit_code();
