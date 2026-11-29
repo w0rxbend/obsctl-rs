@@ -7,7 +7,7 @@ use crate::snapshot::{AudioState, ObsSnapshot, SceneProfileState, SceneState};
 use crate::tui::action::{SceneProfileAction, TuiAction};
 use crate::tui::gateway::persist_theme_choice;
 use crate::tui::hitboxes::Hitboxes;
-use crate::tui::keymap::Pending;
+use crate::tui::model::Pending;
 use crate::tui::model::{FocusPanel, SceneProfileRowKind, SceneProfileStage, TuiModel};
 use std::path::Path;
 use tokio::sync::mpsc;

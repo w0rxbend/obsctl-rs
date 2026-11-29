@@ -9,8 +9,8 @@ use ratatui::{
 use rust_i18n::t;
 
 use crate::snapshot::SceneState;
+use crate::tui::color;
 use crate::tui::{
-    anim,
     model::{FocusPanel, TuiModel},
     widgets::{chrome, name_list},
 };
@@ -51,7 +51,7 @@ fn scene_item<'a>(model: &'a TuiModel, index: usize, scene: &'a SceneState) -> L
     let theme = model.appearance.theme;
     let flash_t = flash_intensity(model, &scene.name);
     let active_color = if flash_t > 0.0 {
-        anim::blend(theme.success, theme.accent, flash_t)
+        color::blend(theme.success, theme.accent, flash_t)
     } else {
         theme.success
     };

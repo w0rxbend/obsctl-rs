@@ -59,7 +59,7 @@ Crate layout — package `obsctl-rs`, lib crate `obsctl_rs`, binary `obsctl`. `m
 | `obs` | obs-websocket client: `connection`, `auth`, `client` (implementation — *restricted*) with `identify`/`transport`/`pending`, `events` (event decoding), `requests` (typed builders), `responses` (reply decoding; obs-websocket keys stay here), `queries` (request + decode, what the server calls), `protocol` |
 | `snapshot` | The published language: `ObsSnapshot`, `SceneState`, `AudioState`, `ObsStats`, `ServerStatus`, shared by daemon and clients |
 | `error` | The error kernel: `ObsctlError` and `Result`, shared by every context |
-| `domain` | Pure logic: `aliases` (alias/shortcut resolution), `names`, `scene_profiles`, `volume` (`errors`/`result` are shims for `error` until T-415) |
+| `domain` | Pure logic: `aliases` (alias/shortcut resolution), `names`, `scene_profiles`, `volume` |
 | `tui` | `app` (event loop), `gateway` (everything sent to the daemon; `gateway::session` subscribes to `state`/`events`/`logs`, `SessionForwarder`), `update` (applies `TuiAction`s), `event_applier` (`ServerMessage` → `TuiModel`), `action` (`TuiAction`), `palette` (the palette language: `command`, `parse`, `tokenizer`, `vocabulary`, `completion`), `model`, `widgets/*`, `theme`, `layout`, `anim`, `input` |
 | `config` | `model`/`schema` (validation, env-var expansion), `scene_profile_edits` (catalog rules on `Config`), `ui` (palette prefix rules), `loader`, `writer`, `dump`, `backup` |
 | `platform` | OS location policy: `paths` (config file, locale override directory), `socket_path` (default socket location, which socket paths are acceptable) |
@@ -94,7 +94,6 @@ paths, including paths inside macro calls, to `crate::...` or dependency paths (
   never `obs` or `server`), deny-lists (e.g. no `tokio` in `domain`, `tokio_tungstenite` only in
   `obs/{client,connection,transport}.rs`, raw `std::fs` mutation only in the hardened helpers), and
   exempt files. Rows for modules that do not exist yet match nothing until the module appears.
-  `domain::errors`/`domain::result` are shims for the `crate::error` kernel and count as it until T-415.
 - `known_violations.rs` is the ratchet: today's violations, each with the plan task that removes it.
   The top-level module graph and the file graph under `src/tui/` must stay acyclic (hard checks, no
   ratchet). The test fails on a violation that is not listed **and** on a listed one that no longer

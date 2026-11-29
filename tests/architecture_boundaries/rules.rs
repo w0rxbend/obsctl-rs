@@ -27,36 +27,20 @@ impl Rule {
         if !self.covers(&reference.from_file) {
             return None;
         }
-        let target = canonical_target(&reference.to_path);
-        if let Some(denied) = self.denied.iter().find(|path| is_within(&target, path)) {
+        let target = reference.to_path.as_str();
+        if let Some(denied) = self.denied.iter().find(|path| is_within(target, path)) {
             return Some((*denied).to_owned());
         }
         let allowed = self.allowed?;
-        let is_crate_path = is_within(&target, "crate");
-        let is_allowed = allowed.iter().any(|path| is_within(&target, path));
-        (is_crate_path && !is_allowed).then(|| module_key(&target))
+        let is_crate_path = is_within(target, "crate");
+        let is_allowed = allowed.iter().any(|path| is_within(target, path));
+        (is_crate_path && !is_allowed).then(|| module_key(target))
     }
 
     fn covers(&self, file: &str) -> bool {
         self.scopes.iter().any(|scope| in_scope(file, scope))
             && !self.exempt.iter().any(|scope| in_scope(file, scope))
     }
-}
-
-/// `domain::errors` and `domain::result` are the crate's error kernel until
-/// T-401 moves them to `crate::error`, so rules treat them as that module.
-const ERROR_KERNEL_ALIASES: &[&str] = &["crate::domain::errors", "crate::domain::result"];
-const ERROR_KERNEL: &str = "crate::error";
-
-pub fn canonical_target(path: &str) -> String {
-    ERROR_KERNEL_ALIASES
-        .iter()
-        .find_map(|alias| {
-            path.strip_prefix(alias)
-                .filter(|rest| rest.is_empty() || rest.starts_with("::"))
-                .map(|rest| format!("{ERROR_KERNEL}{rest}"))
-        })
-        .unwrap_or_else(|| path.to_owned())
 }
 
 pub fn is_within(path: &str, ancestor: &str) -> bool {

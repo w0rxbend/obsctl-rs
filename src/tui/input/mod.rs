@@ -13,8 +13,7 @@ use self::dashboard::{main_key, pending_key};
 use self::palette::palette_key;
 use self::scene_profile::scene_profile_key;
 use self::settings::settings_key;
-pub use crate::tui::action::{SceneProfileAction, TuiAction};
-pub use crate::tui::model::MAX_COUNT;
+use crate::tui::action::TuiAction;
 use crate::tui::model::{KeyMode, TuiModel};
 
 /// What Esc does right now. The mouse's right-click reuses it, so the two
@@ -43,7 +42,8 @@ mod tests {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
     pub use crate::tui::action::{SceneProfileAction, TuiAction};
-    use crate::tui::keymap::{LEADER, Pending};
+    use crate::tui::keymap::LEADER;
+    use crate::tui::model::Pending;
     use crate::tui::model::{FocusPanel, SceneProfileStage, TuiModel};
 
     use super::*;

@@ -7,6 +7,7 @@ use ratatui::{
 };
 use rust_i18n::t;
 
+use crate::tui::color;
 use crate::tui::{anim, model::TuiModel, widgets::chrome};
 
 pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
@@ -16,7 +17,7 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
     // rather than throbbing in lockstep with them.
     let pulse = model.anim.pulse(30);
     let border = if model.appearance.advanced_ui {
-        anim::blend(theme.border, theme.accent, pulse * 0.45)
+        color::blend(theme.border, theme.accent, pulse * 0.45)
     } else {
         theme.border
     };

@@ -11,7 +11,7 @@ use crate::tui::action::TuiAction;
 /// Leader key, matching AstroNvim's default (`<Space>`).
 pub const LEADER: char = ' ';
 
-pub use crate::tui::model::Pending;
+use crate::tui::model::Pending;
 
 /// What pressing a which-key entry does: open another menu, or run something.
 #[derive(Debug, Clone, PartialEq, Eq)]

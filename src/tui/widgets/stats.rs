@@ -18,6 +18,7 @@ use ratatui::{
 
 use rust_i18n::t;
 
+use crate::tui::color;
 use crate::tui::stream_health::{
     Health, drop_health, drop_rate, fps_health, frame_budget_usage, frame_health,
 };
@@ -231,7 +232,7 @@ fn verdict_line(model: &TuiModel, health: Health) -> Line<'static> {
     // The verdict is the one row that should catch the eye when it turns
     // bad, so a degraded stream pulses in time with the LIVE badge.
     let color = if health == Health::Bad && model.appearance.advanced_ui {
-        anim::blend(
+        color::blend(
             theme.danger,
             theme.warning,
             model.anim.pulse(anim::PULSE_PERIOD_TICKS) * 0.5,

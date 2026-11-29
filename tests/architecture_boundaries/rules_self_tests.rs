@@ -109,30 +109,6 @@ fn file_scope_does_not_match_a_longer_sibling_name() {
 }
 
 #[test]
-fn error_kernel_aliases_count_as_the_error_module() {
-    assert_eq!(
-        target(
-            "R11",
-            "src/service/installer.rs",
-            "crate::domain::errors::ObsctlError"
-        ),
-        None
-    );
-    assert_eq!(
-        target("R7", "src/ipc/codec.rs", "crate::domain::result::Result"),
-        None
-    );
-    assert_eq!(
-        target(
-            "R10",
-            "src/runtime/logger.rs",
-            "crate::domain::errors::ObsctlError"
-        ),
-        Some("crate::error::ObsctlError".to_owned())
-    );
-}
-
-#[test]
 fn rule_ids_are_unique() {
     let mut ids = BTreeSet::new();
     for rule in RULES {

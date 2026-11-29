@@ -18,6 +18,7 @@ use ratatui::{
 };
 use rust_i18n::t;
 
+use crate::tui::color;
 use crate::tui::{
     anim,
     model::TuiModel,
@@ -39,7 +40,7 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
         // A live pane starts from a tint that is already visible and breathes
         // on top of it, which the shared 0..amount ramp cannot express.
         if model.appearance.advanced_ui {
-            anim::blend(theme.border, theme.danger, 0.35 + pulse * 0.55)
+            color::blend(theme.border, theme.danger, 0.35 + pulse * 0.55)
         } else {
             theme.border
         }
@@ -171,7 +172,7 @@ fn word_spans(
             Span::styled(
                 ch.to_string(),
                 Style::default()
-                    .fg(anim::blend(base, toward, t * 0.6))
+                    .fg(color::blend(base, toward, t * 0.6))
                     .add_modifier(Modifier::BOLD),
             )
         })
@@ -239,5 +240,5 @@ fn detail_text(state: BroadcastState, model: &TuiModel) -> String {
 /// even when both are showing.
 fn color(state: BroadcastState, theme: Theme, pulse: f32) -> Color {
     chrome::broadcast_pulse_color(state, theme, pulse, 0.4)
-        .unwrap_or_else(|| anim::blend(theme.muted, theme.info, pulse * 0.45))
+        .unwrap_or_else(|| color::blend(theme.muted, theme.info, pulse * 0.45))
 }

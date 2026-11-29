@@ -4,8 +4,8 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Span;
 
 use super::glyph::glyph_char;
-use crate::tui::anim;
 use crate::tui::appearance::Appearance;
+use crate::tui::color;
 
 /// A fixed-width filled/empty bar. `None` (nothing measured yet) draws as all
 /// empty, so the row keeps its width instead of collapsing.
@@ -73,7 +73,7 @@ pub fn meter(
         if ratio >= end {
             spans.push(Span::styled(
                 EIGHTHS[8].to_string(),
-                Style::default().fg(anim::blend(from, to, position)),
+                Style::default().fg(color::blend(from, to, position)),
             ));
         } else if ratio <= start {
             spans.push(Span::styled(
@@ -86,7 +86,7 @@ pub fn meter(
             let fraction = ((ratio - start) / (end - start) * 8.0).round() as usize;
             spans.push(Span::styled(
                 EIGHTHS[fraction.clamp(1, 8)].to_string(),
-                Style::default().fg(anim::blend(from, to, position)),
+                Style::default().fg(color::blend(from, to, position)),
             ));
         }
     }

@@ -40,7 +40,7 @@ pub fn default_socket_path() -> PathBuf {
             return runtime_dir.join("obsctl").join("obsctl.sock");
         }
     }
-    let uid = support::fs::current_uid();
+    let uid = support::process::current_uid();
     PathBuf::from(format!("/tmp/obsctl-{uid}/obsctl.sock"))
 }
 
@@ -137,7 +137,7 @@ fn is_valid_runtime_dir(path: &Path) -> bool {
 mod tests {
     use super::*;
     fn current_uid() -> u32 {
-        crate::support::fs::current_uid()
+        crate::support::process::current_uid()
     }
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;

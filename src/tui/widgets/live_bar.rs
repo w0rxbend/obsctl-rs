@@ -18,6 +18,7 @@ use ratatui::{
 use ratatui_braille_bar::BrailleBar;
 use rust_i18n::t;
 
+use crate::tui::color;
 use crate::tui::widgets::chrome;
 use crate::tui::{anim, model::TuiModel, spinner, theme::Theme};
 
@@ -172,7 +173,7 @@ fn gradient_spans(model: &TuiModel, text: &str, from: Color, to: Color) -> Vec<S
             Span::styled(
                 ch.to_string(),
                 Style::default()
-                    .fg(anim::blend(from, to, index as f32 / width))
+                    .fg(color::blend(from, to, index as f32 / width))
                     .add_modifier(Modifier::BOLD),
             )
         })

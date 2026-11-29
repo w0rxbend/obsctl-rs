@@ -13,8 +13,9 @@ use futures_util::StreamExt;
 use tokio::sync::mpsc;
 
 use obsctl_rs::error::ObsctlError;
-use obsctl_rs::obs::client::{ObsEvent, ObsSession, handshake};
+use obsctl_rs::obs::client::{ObsSession, handshake};
 use obsctl_rs::obs::connection::{ObsConnectionParams, connect};
+use obsctl_rs::obs::events::ObsEvent;
 use obsctl_rs::obs::protocol::RequestData;
 use obsctl_rs::obs::requests;
 use support::fake_obs_server::{FakeObsAuth, PreparedResponse, spawn_fake_obs, spawn_silent_obs};

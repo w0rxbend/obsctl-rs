@@ -10,6 +10,7 @@ use ratatui::widgets::{Block, BorderType, Borders};
 use super::label::{heading, self_badge};
 use crate::tui::anim;
 use crate::tui::appearance::Appearance;
+use crate::tui::color;
 
 pub const ASCII_BORDER: border::Set = border::Set {
     top_left: "+",
@@ -83,7 +84,7 @@ pub fn focus_frame(look: impl Into<Appearance>, focused: bool) -> (BorderType, C
         BorderType::Rounded
     };
     let color = if focused && look.prefs.advanced_ui {
-        anim::blend(
+        color::blend(
             look.prefs.theme.border_focus,
             look.prefs.theme.accent_alt,
             FOCUS_ACCENT_MIX,
@@ -110,7 +111,7 @@ pub fn breathing_border(
 ) -> Color {
     let look: Appearance = look.into();
     if look.prefs.advanced_ui {
-        anim::blend(
+        color::blend(
             base,
             toward,
             look.anim.pulse(anim::PULSE_PERIOD_TICKS) * amount,

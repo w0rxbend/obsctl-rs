@@ -46,7 +46,7 @@ pub fn pulse_at(frame: u64, radians_per_tick: f32) -> f32 {
     ((frame as f32 * radians_per_tick).sin() * 0.5 + 0.5).clamp(0.0, 1.0)
 }
 
-pub use crate::tui::color::blend;
+use crate::tui::color::blend;
 
 /// Build an animated per-character gradient. The wave makes headings feel
 /// alive without changing layout or relying on terminal-specific effects.

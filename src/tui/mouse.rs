@@ -19,7 +19,7 @@ use crate::tui::{
     model::{FocusPanel, SceneProfileStage, TuiModel},
 };
 
-pub use crate::tui::hitboxes::{HitView, Hitboxes, ListOffsets};
+use crate::tui::hitboxes::{HitView, Hitboxes};
 
 /// Rows a wheel tick moves. Three matches the usual terminal wheel step.
 const WHEEL_ROWS: usize = 3;
@@ -247,6 +247,7 @@ fn panel_mouse(
 mod tests {
     use super::*;
     use crate::snapshot::{AudioState, ObsSnapshot};
+    use crate::tui::hitboxes::ListOffsets;
     use crate::tui::test_support::{model_with_scenes, numbered_scenes};
 
     fn hits_main() -> Hitboxes {

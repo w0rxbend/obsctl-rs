@@ -1,7 +1,8 @@
 use tokio::sync::mpsc;
 
 use crate::error::{ObsctlError, Result};
-use crate::obs::client::{ObsEvent, ObsSession, handshake};
+use crate::obs::client::{ObsSession, handshake};
+use crate::obs::events::ObsEvent;
 
 /// Derived connection parameters, with password resolved from env if needed.
 pub struct ObsConnectionParams {

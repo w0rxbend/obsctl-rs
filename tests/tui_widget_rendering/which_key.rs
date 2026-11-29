@@ -1,6 +1,6 @@
 //! The which-key overlay.
 
-use obsctl_rs::tui::keymap::Pending;
+use obsctl_rs::tui::model::Pending;
 use obsctl_rs::tui::widgets;
 
 use crate::support::render::{buf_string, render_to_string, term};

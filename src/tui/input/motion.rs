@@ -3,7 +3,7 @@
 use crossterm::event::KeyCode;
 
 use crate::tui::action::TuiAction;
-use crate::tui::keymap::Pending;
+use crate::tui::model::Pending;
 
 /// The motions every screen shares, in one place so a key bound here works
 /// wherever there is something to move.

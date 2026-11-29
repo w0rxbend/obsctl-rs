@@ -8,6 +8,7 @@ use ratatui::{
 use ratatui_braille_bar::BrailleSpinner;
 use rust_i18n::t;
 
+use crate::tui::color;
 use crate::tui::{anim, spinner, theme::Theme, widgets::chrome};
 
 const PROGRESS_BAR_WIDTH: usize = 30;
@@ -83,7 +84,7 @@ pub fn render_with_appearance(
     let card = centered(area, 60, 13);
 
     let pulse = anim::pulse_at(frame, BORDER_PULSE_RATE);
-    let border = anim::blend(theme.accent, theme.accent_alt, pulse);
+    let border = color::blend(theme.accent, theme.accent_alt, pulse);
     let orbit = spinner::splash_frame(show_icons, frame);
     let block = Block::default()
         .borders(Borders::ALL)
@@ -279,7 +280,7 @@ fn render_large(f: &mut Frame, theme: Theme, frame: u64, total_frames: u64, show
     );
 
     let pulse = anim::pulse_at(frame, BORDER_PULSE_RATE);
-    let rail_color = anim::blend(theme.accent, theme.accent_alt, pulse);
+    let rail_color = color::blend(theme.accent, theme.accent_alt, pulse);
     let card = Block::default()
         .borders(Borders::LEFT)
         .border_type(BorderType::Thick)
@@ -327,7 +328,7 @@ fn live_identity_line(frame: u64, theme: Theme, show_icons: bool) -> Line<'stati
         [(">", "<"), ("-", "-"), (".", "."), ("-", "-")][phase]
     };
     let pulse = anim::pulse_at(frame, IDENTITY_PULSE_RATE);
-    let color = anim::blend(theme.danger, theme.warning, pulse * 0.35);
+    let color = color::blend(theme.danger, theme.warning, pulse * 0.35);
     let badge_style = if phase.is_multiple_of(2) {
         Style::default()
             .fg(theme.bg)
@@ -465,7 +466,7 @@ fn progress_line(progress: f32, theme: Theme, frame: u64, rich: bool) -> Line<'s
     for index in 0..PROGRESS_BAR_WIDTH {
         if index < filled {
             let t = index as f32 / PROGRESS_BAR_WIDTH as f32;
-            let color = anim::blend(theme.accent, theme.accent_alt, t);
+            let color = color::blend(theme.accent, theme.accent_alt, t);
             spans.push(Span::styled("█", Style::default().fg(color)));
         } else if index == filled && filled < PROGRESS_BAR_WIDTH {
             let cursor = if frame.is_multiple_of(2) {

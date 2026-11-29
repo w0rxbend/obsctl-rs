@@ -4,7 +4,7 @@
 use ratatui::style::{Color, Style};
 use ratatui::text::Span;
 
-use crate::tui::anim;
+use crate::tui::color;
 use crate::tui::theme::Theme;
 
 /// Quietest level the meter shows; below this the input reads as silent.
@@ -58,7 +58,7 @@ pub(super) fn unlit_color(zone: Color, theme: Theme) -> Color {
     // Blend toward the strip's surface fill, not the backdrop, so the unlit
     // cells sit flush with the card they are drawn on.
     match (zone, theme.bg) {
-        (Color::Rgb(..), Color::Rgb(..)) => anim::blend(zone, theme.surface(), 0.72),
+        (Color::Rgb(..), Color::Rgb(..)) => color::blend(zone, theme.surface(), 0.72),
         _ => theme.border,
     }
 }

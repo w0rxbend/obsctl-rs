@@ -16,7 +16,7 @@ mod scene_profile;
 use self::audio::{adjust_focused_volume, volume_delta};
 use self::effects::{DaemonWork, Dispatched, daemon, done};
 use self::navigation::activate_focused;
-pub(super) use self::outcome::{ActionCtx, ActionOutcome};
+pub(in crate::tui) use self::outcome::{ActionCtx, ActionOutcome};
 use self::scene_profile::scene_profile_action;
 use crate::{
     ipc::protocol::ServerCommand,

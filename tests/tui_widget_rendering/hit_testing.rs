@@ -5,7 +5,7 @@ use ratatui::backend::TestBackend;
 use ratatui::layout::Rect;
 
 use obsctl_rs::snapshot::SceneState;
-use obsctl_rs::tui::input::TuiAction;
+use obsctl_rs::tui::action::TuiAction;
 use obsctl_rs::tui::model::FocusPanel;
 use obsctl_rs::tui::widgets;
 
@@ -25,7 +25,8 @@ use crate::support::tui_models::model_connected;
 /// end against the text on screen.
 #[test]
 fn clicks_map_to_the_rows_ratatui_actually_drew() {
-    use obsctl_rs::tui::mouse::{HitView, Hitboxes, ListOffsets, handle_mouse};
+    use obsctl_rs::tui::hitboxes::{HitView, Hitboxes, ListOffsets};
+    use obsctl_rs::tui::mouse::handle_mouse;
     use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
     let area = Rect::new(0, 0, 40, 8);
@@ -94,8 +95,9 @@ fn clicks_map_to_the_rows_ratatui_actually_drew() {
 /// reaches the dashboard rects still sitting underneath.
 #[test]
 fn clicking_a_row_in_the_scene_profile_editor_moves_its_cursor() {
-    use obsctl_rs::tui::input::{SceneProfileAction, TuiAction};
-    use obsctl_rs::tui::mouse::{HitView, Hitboxes, handle_mouse};
+    use obsctl_rs::tui::action::{SceneProfileAction, TuiAction};
+    use obsctl_rs::tui::hitboxes::{HitView, Hitboxes};
+    use obsctl_rs::tui::mouse::handle_mouse;
     use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
     let mut model = model_with_scene_profiles();
@@ -148,7 +150,8 @@ fn clicking_a_row_in_the_scene_profile_editor_moves_its_cursor() {
 /// from under the half-typed name.
 #[test]
 fn clicking_during_the_naming_stage_does_nothing() {
-    use obsctl_rs::tui::mouse::{HitView, Hitboxes, handle_mouse};
+    use obsctl_rs::tui::hitboxes::{HitView, Hitboxes};
+    use obsctl_rs::tui::mouse::handle_mouse;
     use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
     let mut model = model_with_scene_profiles();

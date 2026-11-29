@@ -2,7 +2,7 @@
 
 use ratatui::style::Color;
 
-use crate::tui::anim;
+use crate::tui::color;
 use crate::tui::model::TuiModel;
 use crate::tui::spinner::BroadcastState;
 use crate::tui::theme::Theme;
@@ -60,7 +60,7 @@ pub fn broadcast_pulse_color(
 ) -> Option<Color> {
     match state {
         BroadcastState::Idle => None,
-        BroadcastState::Live => Some(anim::blend(theme.danger, theme.warning, pulse * amount)),
-        BroadcastState::Rec => Some(anim::blend(theme.warning, theme.danger, pulse * amount)),
+        BroadcastState::Live => Some(color::blend(theme.danger, theme.warning, pulse * amount)),
+        BroadcastState::Rec => Some(color::blend(theme.warning, theme.danger, pulse * amount)),
     }
 }

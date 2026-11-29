@@ -5,7 +5,8 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use super::motion::motion_key;
 use crate::tui::action::TuiAction;
 use crate::tui::keymap;
-use crate::tui::keymap::{LEADER, Pending};
+use crate::tui::keymap::LEADER;
+use crate::tui::model::Pending;
 use crate::tui::model::{FocusPanel, TuiModel};
 
 /// Second key of a pending sequence. Anything unmapped dismisses the

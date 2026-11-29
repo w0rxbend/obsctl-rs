@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::rules::{canonical_target, is_within};
+use crate::rules::is_within;
 use crate::scanner::{FileModule, Reference};
 
 pub type Cycle = BTreeSet<String>;
@@ -13,8 +13,7 @@ pub fn top_level_edges(references: &[Reference]) -> BTreeSet<(String, String)> {
         .iter()
         .filter_map(|reference| {
             let from = top_level_module(&reference.from_module)?;
-            let target = canonical_target(&reference.to_path);
-            let to = top_level_module(&target)?;
+            let to = top_level_module(&reference.to_path)?;
             (from != to).then(|| (from.to_owned(), to.to_owned()))
         })
         .collect()

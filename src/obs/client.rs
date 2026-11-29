@@ -12,7 +12,7 @@ use super::pending::fail_all_pending;
 use super::transport::{WsSink, WsStream, decode_frame, encode_request};
 use crate::error::ObsctlError;
 use crate::error::Result;
-pub use crate::obs::events::ObsEvent;
+use crate::obs::events::ObsEvent;
 use crate::obs::events::decode::{EventPayload, translate_event};
 use crate::obs::protocol::{
     OPCODE_EVENT, OPCODE_REQUEST_RESPONSE, RequestData, RequestResponseData,
