@@ -42,13 +42,13 @@ pub const KNOWN_VIOLATIONS: &[(&str, &str, &str, &str)] = &[
     ("R18e", "src/tui/actions.rs", "crate::tui::app", "T-321"),
     (
         "R20",
-        "src/server/commands/mod.rs",
+        "src/server/commands/obs_control.rs",
         "crate::obs::protocol",
         "T-314",
     ),
     (
         "R20",
-        "src/server/commands/mod.rs",
+        "src/server/commands/config_admin.rs",
         "crate::obs::validation",
         "T-314",
     ),
