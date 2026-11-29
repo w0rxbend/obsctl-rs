@@ -35,7 +35,7 @@ impl CommandExecutor {
         let base = self.config.write_base(&file, path).await;
         let merged = dump_config_mod::merge(&base.config, &obs_resources)?;
 
-        let backup = dump_config_mod::write_backup(path)?;
+        let backup = crate::config::backup::write_backup(path)?;
         write_atomic(&merged, path)?;
         info!(
             "Config dumped to {} (backup: {})",

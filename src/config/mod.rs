@@ -1,3 +1,4 @@
+pub mod backup;
 pub mod dump;
 pub mod loader;
 pub mod model;
