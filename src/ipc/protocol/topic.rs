@@ -27,15 +27,13 @@ impl SubscribeTopicsError {
     }
 
     pub fn to_protocol_response(&self, id: String) -> ServerMessage {
-        ServerMessage::Response {
+        ServerMessage::failure(
             id,
-            ok: false,
-            result: None,
-            error: Some(ErrorPayload::new(
+            ErrorPayload::new(
                 PublicErrorCode::IpcProtocolError,
                 self.as_protocol_error_message(),
-            )),
-        }
+            ),
+        )
     }
 }
 

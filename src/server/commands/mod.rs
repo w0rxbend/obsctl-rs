@@ -101,20 +101,9 @@ impl CommandExecutor {
         .await;
 
         match result {
-            Ok(data) => ServerMessage::Response {
-                id,
-                ok: true,
-                result: Some(data),
-                error: None,
-            },
+            Ok(data) => ServerMessage::success(id, data),
             Err(e) => {
-                let code = public_error_code(&e);
-                ServerMessage::Response {
-                    id,
-                    ok: false,
-                    result: None,
-                    error: Some(ErrorPayload::new(code, e.to_string())),
-                }
+                ServerMessage::failure(id, ErrorPayload::new(public_error_code(&e), e.to_string()))
             }
         }
     }

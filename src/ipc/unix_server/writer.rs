@@ -68,15 +68,13 @@ impl SessionWriter {
             return;
         };
 
-        let fallback = ServerMessage::Response {
-            id: id.clone(),
-            ok: false,
-            result: None,
-            error: Some(ErrorPayload::new(
+        let fallback = ServerMessage::failure(
+            id.clone(),
+            ErrorPayload::new(
                 PublicErrorCode::IpcProtocolError,
                 "response frame too large",
-            )),
-        };
+            ),
+        );
 
         match encode_framed(&fallback) {
             Ok(fallback_encoded) => {

@@ -33,6 +33,34 @@ pub enum ServerMessage {
 }
 
 impl ServerMessage {
+    /// A successful reply to request `id`.
+    pub fn success(id: String, result: Value) -> Self {
+        Self::Response {
+            id,
+            ok: true,
+            result: Some(result),
+            error: None,
+        }
+    }
+
+    /// A failed reply to request `id`.
+    pub fn failure(id: String, error: ErrorPayload) -> Self {
+        Self::Response {
+            id,
+            ok: false,
+            result: None,
+            error: Some(error),
+        }
+    }
+
+    /// A `state` topic event carrying `snapshot`, already serialized.
+    pub fn state_event(snapshot: Value) -> Self {
+        Self::Event {
+            topic: Topic::State,
+            data: snapshot,
+        }
+    }
+
     pub fn obs_event(event: ObsEventPayload) -> Self {
         Self::Event {
             topic: Topic::Events,

@@ -157,12 +157,7 @@ async fn handle_subscribe(
         subs.insert(*topic);
     }
 
-    let ack = ServerMessage::Response {
-        id,
-        ok: true,
-        result: Some(serde_json::json!({ "subscribed": topics })),
-        error: None,
-    };
+    let ack = ServerMessage::success(id, serde_json::json!({ "subscribed": topics }));
     writer.send(&ack).await;
 
     if needs_initial_state {
@@ -201,12 +196,7 @@ async fn send_initial_state(ctx: &SessionContext<'_>) {
 }
 
 pub(super) fn err_response(id: String, code: PublicErrorCode, message: &str) -> ServerMessage {
-    ServerMessage::Response {
-        id,
-        ok: false,
-        result: None,
-        error: Some(ErrorPayload::new(code, message)),
-    }
+    ServerMessage::failure(id, ErrorPayload::new(code, message))
 }
 
 pub(super) fn sanitize_response_id(response: ServerMessage, request_id: &str) -> ServerMessage {

@@ -83,13 +83,7 @@ async fn state_subscriber_does_not_receive_log_events() {
     // A marker published after the log: had the log been routed here, it
     // would arrive first.
     let marker = serde_json::json!({ "marker": "after the log" });
-    hub.publish(
-        Topic::State,
-        ServerMessage::Event {
-            topic: Topic::State,
-            data: marker.clone(),
-        },
-    );
+    hub.publish_state(marker.clone());
 
     let event = timeout(std::time::Duration::from_secs(2), client.next_event())
         .await

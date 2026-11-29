@@ -21,7 +21,6 @@ use tracing::debug;
 use self::reducer::apply_to_snapshot;
 use crate::domain::aliases::AliasEntry;
 use crate::ipc::broadcast::BroadcastHub;
-use crate::ipc::protocol::{ServerMessage, Topic};
 use crate::obs::events::ObsEvent;
 use crate::snapshot::ObsSnapshot;
 
@@ -222,11 +221,7 @@ impl StateStore {
                 return;
             }
         };
-        let msg = ServerMessage::Event {
-            topic: Topic::State,
-            data,
-        };
-        hub.publish(Topic::State, msg);
+        hub.publish_state(data);
         debug!("State broadcast: connected={}", snapshot.connected);
     }
 

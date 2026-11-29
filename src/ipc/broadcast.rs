@@ -1,5 +1,6 @@
 //! Per-topic broadcast channels shared by every IPC session.
 
+use serde_json::Value;
 use tokio::sync::broadcast;
 
 use crate::ipc::protocol::{LogEvent, ObsEventPayload, ServerMessage, Topic};
@@ -32,12 +33,19 @@ impl BroadcastHub {
         }
     }
 
-    pub fn publish(&self, topic: Topic, msg: ServerMessage) {
+    /// Send `msg` on `topic`'s channel. Private: each public publisher builds
+    /// the message for its own topic, so the topic is stated once.
+    fn publish(&self, topic: Topic, msg: ServerMessage) {
         let _ = match topic {
             Topic::State => self.state_tx.send(msg),
             Topic::Events => self.events_tx.send(msg),
             Topic::Logs => self.logs_tx.send(msg),
         };
+    }
+
+    /// Publish a serialized snapshot on the `state` topic.
+    pub fn publish_state(&self, snapshot: Value) {
+        self.publish(Topic::State, ServerMessage::state_event(snapshot));
     }
 
     pub fn publish_log(&self, event: LogEvent) {
