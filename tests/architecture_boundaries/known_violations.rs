@@ -26,7 +26,7 @@ pub const KNOWN_VIOLATIONS: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "R13",
-        "src/tui/widgets/logs.rs",
+        "src/tui/model/resource_index.rs",
         "crate::obs::state",
         "T-403",
     ),
@@ -36,38 +36,16 @@ pub const KNOWN_VIOLATIONS: &[(&str, &str, &str, &str)] = &[
         "crate::obs::state",
         "T-403",
     ),
-    ("R15", "src/tui/model/mod.rs", "crate::tui::input", "T-321"),
-    ("R15", "src/tui/model/mod.rs", "crate::tui::keymap", "T-321"),
-    (
-        "R15",
-        "src/tui/model/mod.rs",
-        "crate::tui::widgets",
-        "T-321",
-    ),
     (
         "R17",
         "src/tui/widgets/chrome.rs",
         "crate::tui::model",
         "T-341",
     ),
-    ("R18e", "src/tui/actions.rs", "crate::tui::app", "T-321"),
     (
         "R22b",
         "src/runtime/logger.rs",
         "std::fs::OpenOptions",
         "T-353",
     ),
-];
-
-/// Cycles among files under `src/tui/`. T-321 empties this list.
-pub const KNOWN_TUI_FILE_CYCLES: &[&[&str]] = &[
-    &["src/tui/actions.rs", "src/tui/app.rs"],
-    &[
-        "src/tui/completion.rs",
-        "src/tui/input.rs",
-        "src/tui/keymap.rs",
-        "src/tui/model/mod.rs",
-        "src/tui/widgets/chrome.rs",
-        "src/tui/widgets/logs.rs",
-    ],
 ];

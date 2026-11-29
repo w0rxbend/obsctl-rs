@@ -12,8 +12,8 @@ mod scanner_self_tests;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use graph::{Cycle, cycles, file_edges, top_level_edges};
-use known_violations::{KNOWN_TUI_FILE_CYCLES, KNOWN_VIOLATIONS};
+use graph::{cycles, file_edges, top_level_edges};
+use known_violations::KNOWN_VIOLATIONS;
 use rules::{RULES, rule};
 use scanner::{CrateScan, Reference, ReferenceKind, scan_crate};
 
@@ -92,14 +92,13 @@ fn top_level_graph_is_acyclic() {
     assert!(found.is_empty(), "top-level module cycles: {found:?}");
 }
 
+/// Files under `src/tui/` form a DAG. This was a ratchet until T-321; a
+/// cycle now fails outright.
 #[test]
-fn tui_file_cycles_match_the_ratchet() {
+fn tui_file_graph_is_acyclic() {
     let scan = production_scan();
-    assert_eq!(
-        cycles(&file_edges(&scan.references, &scan.files, "src/tui/")),
-        recorded(KNOWN_TUI_FILE_CYCLES),
-        "file cycles under src/tui changed; a cycle may only shrink (update KNOWN_TUI_FILE_CYCLES)"
-    );
+    let found = cycles(&file_edges(&scan.references, &scan.files, "src/tui/"));
+    assert!(found.is_empty(), "file cycles under src/tui: {found:?}");
 }
 
 /// Guards the guard: a scanner pointed at the wrong root, or one that stops
@@ -120,13 +119,6 @@ fn scanner_sees_known_production_edges() {
     ));
     assert!(has_edge("src/tui/app.rs", "crate::ipc", ReferenceKind::Use));
     assert!(has_edge("src/tui/app.rs", "crossterm", ReferenceKind::Use));
-}
-
-fn recorded(cycles: &[&[&str]]) -> BTreeSet<Cycle> {
-    cycles
-        .iter()
-        .map(|members| members.iter().map(|m| (*m).to_owned()).collect())
-        .collect()
 }
 
 fn describe_new((id, file, target): &ViolationKey, reference: &Reference) -> String {

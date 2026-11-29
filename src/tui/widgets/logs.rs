@@ -10,9 +10,8 @@ use rust_i18n::t;
 
 use crate::{
     ipc::protocol::LogLevel,
-    obs::state::ObsSnapshot,
     tui::{
-        model::{TuiLogEntry, TuiModel},
+        model::{LogResourceKind, ResourceIndex, TuiLogEntry, TuiModel},
         theme::Theme,
         widgets::chrome,
     },
@@ -107,14 +106,6 @@ fn log_line(entry: &TuiLogEntry, model: &TuiModel, resources: &ResourceIndex) ->
     Line::from(spans)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ResourceKind {
-    Scene,
-    Audio,
-    Profile,
-    Collection,
-}
-
 fn highlight_message(
     message: &str,
     model: &TuiModel,
@@ -201,66 +192,6 @@ fn highlight_message(
     spans
 }
 
-/// The resource names the log pane tints, paired with what kind of thing each
-/// one names.
-///
-/// The entries are non-empty, case-insensitively unique, and ordered
-/// longest-name-first so that `highlight_message`'s greedy prefix match never
-/// picks a shorter name that prefixes a longer one — with "main" before
-/// "main-cam", the text "main-cam" would be tinted as "main" plus a stray
-/// "-cam". That ordering used to be an unwritten side effect of the function
-/// that built the list; naming the type is what lets the invariant be stated
-/// (and tested) in one place.
-///
-/// The names are owned `String`s rather than borrows of the snapshot because
-/// the index is cached inside [`TuiModel`], and a borrowing index would make
-/// the model self-referential.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct ResourceIndex(Vec<(String, ResourceKind)>);
-
-impl ResourceIndex {
-    /// Build the index from the daemon's latest snapshot (`None` before the
-    /// first one arrives, which yields an empty index).
-    pub(crate) fn from_snapshot(snapshot: Option<&ObsSnapshot>) -> Self {
-        let mut resources: Vec<(String, ResourceKind)> = Vec::new();
-        if let Some(snapshot) = snapshot {
-            for scene in &snapshot.scenes {
-                resources.push((scene.name.clone(), ResourceKind::Scene));
-                if let Some(alias) = scene.alias.as_deref() {
-                    resources.push((alias.to_string(), ResourceKind::Scene));
-                }
-            }
-            for input in &snapshot.audio_inputs {
-                resources.push((input.name.clone(), ResourceKind::Audio));
-                if let Some(alias) = input.alias.as_deref() {
-                    resources.push((alias.to_string(), ResourceKind::Audio));
-                }
-            }
-            resources.extend(
-                snapshot
-                    .profiles
-                    .iter()
-                    .map(|profile| (profile.clone(), ResourceKind::Profile)),
-            );
-            resources.extend(
-                snapshot
-                    .scene_collections
-                    .iter()
-                    .map(|collection| (collection.clone(), ResourceKind::Collection)),
-            );
-        }
-        resources.retain(|(name, _)| !name.is_empty());
-        resources.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
-        resources.dedup_by(|left, right| left.0.eq_ignore_ascii_case(&right.0));
-        Self(resources)
-    }
-
-    /// The indexed names, longest first — see the type's invariant.
-    pub(crate) fn entries(&self) -> &[(String, ResourceKind)] {
-        &self.0
-    }
-}
-
 fn resource_matches(candidate: &str, name: &str) -> bool {
     let Some(prefix) = candidate.get(..name.len()) else {
         return false;
@@ -274,7 +205,7 @@ fn resource_matches(candidate: &str, name: &str) -> bool {
         .is_none_or(|ch| !is_boundary_word_char(ch))
 }
 
-fn exact_resource_kind(candidate: &str, resources: &ResourceIndex) -> Option<ResourceKind> {
+fn exact_resource_kind(candidate: &str, resources: &ResourceIndex) -> Option<LogResourceKind> {
     resources
         .entries()
         .iter()
@@ -290,12 +221,12 @@ fn is_token_char(ch: char) -> bool {
     ch.is_alphanumeric() || matches!(ch, '_' | '-' | '/' | ':' | '.' | '%' | '#')
 }
 
-fn resource_style(kind: ResourceKind, theme: Theme) -> Style {
+fn resource_style(kind: LogResourceKind, theme: Theme) -> Style {
     let color = match kind {
-        ResourceKind::Scene => theme.accent,
-        ResourceKind::Audio => theme.info,
-        ResourceKind::Profile => theme.warning,
-        ResourceKind::Collection => theme.accent_alt,
+        LogResourceKind::Scene => theme.accent,
+        LogResourceKind::Audio => theme.info,
+        LogResourceKind::Profile => theme.warning,
+        LogResourceKind::Collection => theme.accent_alt,
     };
     Style::default().fg(color).add_modifier(Modifier::BOLD)
 }

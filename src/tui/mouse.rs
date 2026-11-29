@@ -13,7 +13,7 @@ use ratatui::layout::{Position, Rect};
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 
 use crate::tui::{
-    input::{SceneProfileAction, TuiAction},
+    action::{SceneProfileAction, TuiAction},
     model::{FocusPanel, SceneProfileStage, TuiModel},
 };
 

@@ -14,17 +14,16 @@ use crate::{
     config::{loader, writer},
     ipc::protocol::ServerCommand,
     tui::{
-        app::SessionForwarder,
+        action::{SceneProfileAction, TuiAction},
         daemon::{
             PaletteOutcome, ReplyStyle, activate_scene_profile, clear_scene_profile,
             dispatch_palette_command, save_and_maybe_activate_scene_profile,
             send_simple_with_target,
         },
-        input::{SceneProfileAction, TuiAction},
         model::{CommandPaletteState, FocusPanel, SceneProfileCycle, TextField, TuiModel},
         mouse::Hitboxes,
         render::half_page,
-        session::TuiEventSession,
+        session::{SessionForwarder, TuiEventSession},
         theme::Theme,
     },
 };
@@ -712,7 +711,7 @@ mod tests {
     use super::{ActionCtx, ActionOutcome, DaemonWork, Dispatched, dispatch, persist_theme_choice};
     use crate::ipc::protocol::ServerCommand;
     use crate::obs::state::{AudioState, ObsSnapshot, SceneProfileState, SceneState};
-    use crate::tui::input::{SceneProfileAction, TuiAction};
+    use crate::tui::action::{SceneProfileAction, TuiAction};
     use crate::tui::keymap::Pending;
     use crate::tui::model::{FocusPanel, SceneProfileRowKind, SceneProfileStage, TuiModel};
     use crate::tui::mouse::Hitboxes;
@@ -722,7 +721,7 @@ mod tests {
     /// Local actions never touch the socket, so the paths and channels here
     /// exist only to satisfy the struct — nothing in this test reads them.
     struct LocalCtx {
-        session: crate::tui::app::SessionForwarder,
+        session: crate::tui::session::SessionForwarder,
         vol_tx: mpsc::UnboundedSender<(String, u8)>,
         hits: Hitboxes,
     }
@@ -730,7 +729,7 @@ mod tests {
     impl LocalCtx {
         fn new() -> Self {
             Self {
-                session: crate::tui::app::SessionForwarder::new(mpsc::channel(1).0),
+                session: crate::tui::session::SessionForwarder::new(mpsc::channel(1).0),
                 vol_tx: mpsc::unbounded_channel().0,
                 hits: Hitboxes::default(),
             }

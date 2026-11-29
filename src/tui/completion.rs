@@ -1,4 +1,3 @@
-use super::model::TuiModel;
 use crate::domain::parser::{self, ArgumentKind, CANONICAL_PALETTE_COMMANDS, PALETTE_PREFIXES};
 
 /// Split a leading palette prefix off `input`, if it has one.
@@ -22,7 +21,20 @@ fn sort_candidates(candidates: &mut Vec<String>, prefix: &str) {
     candidates.dedup();
 }
 
-pub fn compute(input: &str, model: &TuiModel) -> Vec<String> {
+/// The names a palette argument can complete to, as the model knows them.
+pub struct CompletionSource<'a> {
+    /// Each scene's OBS name and its configured alias, if any.
+    pub scenes: Vec<(&'a str, Option<&'a str>)>,
+    /// Each audio input's OBS name and its configured alias, if any.
+    pub audio: Vec<(&'a str, Option<&'a str>)>,
+    pub profiles: &'a [String],
+    pub collections: &'a [String],
+    /// obsctl scene profiles, which the daemon publishes in the same snapshot
+    /// as the OBS profiles and which are a different thing.
+    pub scene_profiles: Vec<String>,
+}
+
+pub fn compute(input: &str, source: &CompletionSource) -> Vec<String> {
     let (prefix, body) = split_prefix(input);
 
     // No space yet means the user is still naming the command; once there is
@@ -30,7 +42,7 @@ pub fn compute(input: &str, model: &TuiModel) -> Vec<String> {
     match body.split_once(' ') {
         None => complete_command(prefix, body, input),
         Some((typed_cmd, raw_arg_prefix)) => {
-            complete_argument(prefix, typed_cmd, raw_arg_prefix, model)
+            complete_argument(prefix, typed_cmd, raw_arg_prefix, source)
         }
     }
 }
@@ -56,7 +68,7 @@ fn complete_argument(
     prefix: &str,
     typed_cmd: &str,
     raw_arg_prefix: &str,
-    model: &TuiModel,
+    source: &CompletionSource,
 ) -> Vec<String> {
     let typed_cmd = typed_cmd.trim_end();
     // Candidates echo back exactly what the user typed, prefix and casing
@@ -73,20 +85,18 @@ fn complete_argument(
     // filtering, sorting, and re-attaching of the command word are the same
     // for all of them and happen once, below.
     let pool: Vec<String> = match parser::argument_kind(&cmd_key) {
-        ArgumentKind::Scene => model
-            .scenes()
+        ArgumentKind::Scene => source
+            .scenes
             .iter()
-            .flat_map(|s| name_and_alias(&s.name, &s.alias))
+            .flat_map(|&(name, alias)| name_and_alias(name, alias))
             .collect(),
-        ArgumentKind::Profile => model.profiles().to_vec(),
-        // The obsctl scene profiles, which the daemon publishes in the same
-        // snapshot as the OBS profiles above and which are a different thing.
-        ArgumentKind::SceneProfile => model.scene_profile_names(),
-        ArgumentKind::SceneCollection => model.scene_collections().to_vec(),
-        ArgumentKind::AudioInput => model
-            .audio_inputs()
+        ArgumentKind::Profile => source.profiles.to_vec(),
+        ArgumentKind::SceneProfile => source.scene_profiles.clone(),
+        ArgumentKind::SceneCollection => source.collections.to_vec(),
+        ArgumentKind::AudioInput => source
+            .audio
             .iter()
-            .flat_map(|a| name_and_alias(&a.name, &a.alias))
+            .flat_map(|&(name, alias)| name_and_alias(name, alias))
             .collect(),
         ArgumentKind::None => return vec![],
     };
@@ -121,10 +131,10 @@ fn quote_argument(name: &str) -> String {
 
 /// Both spellings the user may type for one target: the name OBS uses, and
 /// the alias the config gave it, if any.
-fn name_and_alias(name: &str, alias: &Option<String>) -> Vec<String> {
+fn name_and_alias(name: &str, alias: Option<&str>) -> Vec<String> {
     let mut names = vec![name.to_string()];
     if let Some(alias) = alias {
-        names.push(alias.clone());
+        names.push(alias.to_string());
     }
     names
 }
@@ -168,7 +178,7 @@ mod tests {
     #[test]
     fn command_prefix_no_space() {
         let model = make_model(vec![], vec![]);
-        let result = compute("/sc", &model);
+        let result = compute("/sc", &model.completion_source());
         assert_eq!(
             result,
             vec![
@@ -184,7 +194,7 @@ mod tests {
     fn candidates_keep_whichever_palette_prefix_was_typed() {
         let model = make_model(vec![scene("main", None)], vec![]);
         assert_eq!(
-            compute(":sc", &model),
+            compute(":sc", &model.completion_source()),
             vec![
                 ":scene".to_string(),
                 ":scene-profile".to_string(),
@@ -192,10 +202,13 @@ mod tests {
                 ":scene-profile-off".to_string(),
             ]
         );
-        assert_eq!(compute(":scene m", &model), vec![":scene main".to_string()]);
+        assert_eq!(
+            compute(":scene m", &model.completion_source()),
+            vec![":scene main".to_string()]
+        );
         // No prefix at all is still completed, unprefixed.
         assert_eq!(
-            compute("sc", &model),
+            compute("sc", &model.completion_source()),
             vec![
                 "scene".to_string(),
                 "scene-profile".to_string(),
@@ -208,21 +221,21 @@ mod tests {
     #[test]
     fn help_command_prefix() {
         let model = make_model(vec![], vec![]);
-        let result = compute("/h", &model);
+        let result = compute("/h", &model.completion_source());
         assert_eq!(result, vec!["/help".to_string()]);
     }
 
     #[test]
     fn status_exact_prefix() {
         let model = make_model(vec![], vec![]);
-        let result = compute("/status", &model);
+        let result = compute("/status", &model.completion_source());
         assert_eq!(result, vec!["/status".to_string()]);
     }
 
     #[test]
     fn exact_command_match_sorts_before_other_prefix_matches() {
         let model = make_model(vec![], vec![]);
-        let result = compute("/REC", &model);
+        let result = compute("/REC", &model.completion_source());
         assert_eq!(result, vec!["/rec".to_string(), "/reconnect".to_string()]);
     }
 
@@ -236,7 +249,7 @@ mod tests {
             ],
             vec![],
         );
-        let result = compute("/scene m", &model);
+        let result = compute("/scene m", &model.completion_source());
         assert!(result.contains(&"/scene main".to_string()));
         assert!(result.contains(&"/scene media".to_string()));
         assert!(result.contains(&"/scene m2".to_string()));
@@ -250,7 +263,7 @@ mod tests {
             profiles: vec!["Default".to_string(), "Streaming".to_string()],
             ..Default::default()
         });
-        let result = compute("/profile S", &model);
+        let result = compute("/profile S", &model.completion_source());
         assert!(result.contains(&"/profile Streaming".to_string()));
         assert!(!result.iter().any(|s| s.contains("Default")));
     }
@@ -262,7 +275,7 @@ mod tests {
             scene_collections: vec!["Podcast".to_string(), "Gaming".to_string()],
             ..Default::default()
         });
-        let result = compute("/collection G", &model);
+        let result = compute("/collection G", &model.completion_source());
         assert!(result.contains(&"/collection Gaming".to_string()));
         assert!(!result.iter().any(|s| s.contains("Podcast")));
     }
@@ -273,7 +286,7 @@ mod tests {
             vec![scene("main", None), scene("media", Some("m2"))],
             vec![],
         );
-        let result = compute("/SCENE m", &model);
+        let result = compute("/SCENE m", &model.completion_source());
         assert!(result.contains(&"/SCENE main".to_string()));
         assert!(result.contains(&"/SCENE media".to_string()));
         assert!(result.contains(&"/SCENE m2".to_string()));
@@ -286,7 +299,7 @@ mod tests {
             vec![scene("main", None), scene("media", Some("m2"))],
             vec![],
         );
-        let result = compute("/set-scene m", &model);
+        let result = compute("/set-scene m", &model.completion_source());
         assert!(result.contains(&"/set-scene main".to_string()));
         assert!(result.contains(&"/set-scene media".to_string()));
         assert!(result.contains(&"/set-scene m2".to_string()));
@@ -303,7 +316,7 @@ mod tests {
                 audio("desktop", None),
             ],
         );
-        let result = compute("/mute m", &model);
+        let result = compute("/mute m", &model.completion_source());
         assert!(result.contains(&"/mute mic".to_string()));
         assert!(result.contains(&"/mute music".to_string()));
         assert!(result.contains(&"/mute m-bg".to_string()));
@@ -313,7 +326,7 @@ mod tests {
     #[test]
     fn audio_arg_command_match_is_case_insensitive_and_preserves_typed_command() {
         let model = make_model(vec![], vec![audio("mic", None), audio("Mic Aux", None)]);
-        let result = compute("/MUTE mic", &model);
+        let result = compute("/MUTE mic", &model.completion_source());
         assert_eq!(
             result,
             // The spaced name arrives quoted: cycled into the input line
@@ -325,7 +338,7 @@ mod tests {
     #[test]
     fn volume_alias_arg_filter_preserves_typed_command() {
         let model = make_model(vec![], vec![audio("mic", None), audio("Mic Aux", None)]);
-        let result = compute("/volume mic", &model);
+        let result = compute("/volume mic", &model.completion_source());
         assert_eq!(
             result,
             vec!["/volume mic".to_string(), "/volume \"Mic Aux\"".to_string()]
@@ -342,7 +355,7 @@ mod tests {
                 audio("music", None),
             ],
         );
-        let result = compute("/mute mic", &model);
+        let result = compute("/mute mic", &model.completion_source());
         assert_eq!(
             result,
             vec!["/mute mIc".to_string(), "/mute \"Mic Aux\"".to_string()]
@@ -360,7 +373,7 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(
-            compute("/set-collection G", &model),
+            compute("/set-collection G", &model.completion_source()),
             vec!["/set-collection Gaming".to_string()]
         );
     }
@@ -368,7 +381,7 @@ mod tests {
     #[test]
     fn unknown_cmd_with_arg_returns_empty() {
         let model = make_model(vec![], vec![]);
-        let result = compute("/stream something", &model);
+        let result = compute("/stream something", &model.completion_source());
         assert!(result.is_empty());
     }
 
@@ -379,7 +392,7 @@ mod tests {
     fn spaced_names_complete_quoted() {
         let model = make_model(vec![scene("Cam 1", None), scene("Main", None)], vec![]);
         assert_eq!(
-            compute(":scene C", &model),
+            compute(":scene C", &model.completion_source()),
             vec![":scene \"Cam 1\"".to_string()]
         );
     }
@@ -390,11 +403,11 @@ mod tests {
     fn a_typed_quote_still_filters_by_the_name() {
         let model = make_model(vec![scene("Cam 1", None), scene("Main", None)], vec![]);
         assert_eq!(
-            compute(":scene \"C", &model),
+            compute(":scene \"C", &model.completion_source()),
             vec![":scene \"Cam 1\"".to_string()]
         );
         assert_eq!(
-            compute(":scene 'C", &model),
+            compute(":scene 'C", &model.completion_source()),
             vec![":scene \"Cam 1\"".to_string()]
         );
     }
@@ -409,7 +422,7 @@ mod tests {
             vec![audio("Mic Aux", None)],
         );
         for input in [":scene ", ":mute "] {
-            for candidate in compute(input, &model) {
+            for candidate in compute(input, &model.completion_source()) {
                 assert!(
                     parser::parse(&candidate).is_ok(),
                     "offered completion `{candidate}` does not parse"
@@ -423,7 +436,7 @@ mod tests {
     #[test]
     fn quoted_candidates_escape_inner_quotes_and_backslashes() {
         let model = make_model(vec![scene("Cam \"A\"", None)], vec![]);
-        let candidates = compute(":scene ", &model);
+        let candidates = compute(":scene ", &model.completion_source());
         assert_eq!(candidates, vec![":scene \"Cam \\\"A\\\"\"".to_string()]);
         assert_eq!(
             parser::parse(&candidates[0]).unwrap(),

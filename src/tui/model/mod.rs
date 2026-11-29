@@ -3,17 +3,21 @@
 //! re-exported here.
 
 mod focus;
+mod keys;
 mod logs;
 mod meters;
 mod metrics;
 mod palette;
+mod resource_index;
 mod text_field;
 
 pub use focus::*;
+pub use keys::*;
 pub use logs::*;
 pub use meters::*;
 pub use metrics::*;
 pub use palette::*;
+pub(crate) use resource_index::{LogResourceKind, ResourceIndex};
 pub use text_field::*;
 
 use std::collections::{BTreeSet, HashMap};
@@ -25,12 +29,10 @@ use crate::obs::state::{
     AudioState, ObsSnapshot, ObsStats, SceneProfileState, SceneState, ServerStatus,
 };
 use crate::tui::anim::AnimClock;
-use crate::tui::input::MAX_COUNT;
-use crate::tui::keymap::Pending;
+use crate::tui::completion::{self, CompletionSource};
 use crate::tui::series::RollingSeries;
 use crate::tui::theme;
 use crate::tui::theme::Theme;
-use crate::tui::widgets::logs::ResourceIndex;
 
 /// Which of the editor's three questions the user is answering.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -392,9 +394,28 @@ impl TuiModel {
     pub fn edit_palette(&mut self, edit: impl FnOnce(&mut CommandPaletteState)) {
         edit(&mut self.command_palette);
         let input = self.command_palette.input.clone();
-        let completions = crate::tui::completion::compute(&input, self);
+        let completions = completion::compute(&input, &self.completion_source());
         self.command_palette.completions = completions;
         self.command_palette.completion_idx = None;
+    }
+
+    /// What palette arguments can complete to right now.
+    pub fn completion_source(&self) -> CompletionSource<'_> {
+        CompletionSource {
+            scenes: self
+                .scenes()
+                .iter()
+                .map(|scene| (scene.name.as_str(), scene.alias.as_deref()))
+                .collect(),
+            audio: self
+                .audio_inputs()
+                .iter()
+                .map(|input| (input.name.as_str(), input.alias.as_deref()))
+                .collect(),
+            profiles: self.profiles(),
+            collections: self.scene_collections(),
+            scene_profiles: self.scene_profile_names(),
+        }
     }
 
     /// Open the command line, resolving `prefix` against the configured
@@ -1394,8 +1415,6 @@ mod tests {
 
     use crate::ipc::protocol::LogLevel;
     use crate::obs::state::{AudioState, ObsStats, SceneProfileState};
-    use crate::tui::input::MAX_COUNT;
-    use crate::tui::keymap::Pending;
     use crate::tui::series::RollingSeries;
     use crate::tui::theme;
 

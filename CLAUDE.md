@@ -55,7 +55,7 @@ Crate layout — package `obsctl-rs`, lib crate `obsctl_rs`, binary `obsctl`. `m
 | `server` | Daemon internals: `daemon` (startup/socket lifecycle), `wiring` (composition root: builds the object graph for `daemon` and tests), `commands` (IPC command → OBS request: executor, args, lanes), `state` (cached `ObsSnapshot`: store, projection, reducer, broadcasts), `shared` (`ObsLink`, `ConfigStore`, `ReconnectHandle`), `supervisor` (connect/reconnect loop, refresh, event pump and adapter, stats poller, `connection_params`, `reconnect_policy`) |
 | `obs` | obs-websocket client: `connection`, `auth`, `client` (implementation — *restricted*) with `identify`/`transport`/`pending`, `events` (event decoding), `requests` (typed builders), `responses` (reply decoding; obs-websocket keys stay here), `queries` (request + decode, what the server calls), `state` (`ObsSnapshot`, shared with clients), `protocol` |
 | `domain` | Pure logic: `command`, `parser` (TUI/palette command strings), `aliases` (alias/shortcut resolution), `volume`, `errors` (`ObsctlError`), `result` |
-| `tui` | `app` (event loop), `session` (subscribes to `state`/`events`/`logs`), `event_applier` (`ServerMessage` → `TuiModel`), `model`, `widgets/*`, `theme`, `layout`, `anim`, `completion`, `input` |
+| `tui` | `app` (event loop), `session` (subscribes to `state`/`events`/`logs`; `SessionForwarder`), `event_applier` (`ServerMessage` → `TuiModel`), `action` (`TuiAction`), `model`, `widgets/*`, `theme`, `layout`, `anim`, `completion`, `input` |
 | `config` | `model`/`schema` (validation, env-var expansion), `loader`, `writer`, `dump` |
 | `platform` | OS location policy: `paths` (config file, locale override directory), `socket_path` (default socket location, which socket paths are acceptable) |
 | `support` | `validation` (token/env-var hardening), `redaction`, `fs` |
@@ -90,10 +90,10 @@ paths, including paths inside macro calls, to `crate::...` or dependency paths (
   `obs/{client,connection,transport}.rs`, raw `std::fs` mutation only in the hardened helpers), and
   exempt files. Rows for modules that do not exist yet match nothing until the module appears.
   `domain::errors`/`domain::result` count as the `crate::error` kernel until they move there.
-- `known_violations.rs` is the ratchet: today's violations, each with the plan task that removes it,
-  plus the recorded file cycles under `src/tui/`. The top-level module graph must stay acyclic
-  (hard check, no ratchet). The test fails on a
-  violation or cycle that is not listed **and** on a listed one that no longer occurs.
+- `known_violations.rs` is the ratchet: today's violations, each with the plan task that removes it.
+  The top-level module graph and the file graph under `src/tui/` must stay acyclic (hard checks, no
+  ratchet). The test fails on a violation that is not listed **and** on a listed one that no longer
+  occurs.
 
 PR policy: a PR that fixes a violation deletes its row; a PR that adds one is rejected (fix it, do not
 list it); a pure file move re-keys its rows in the same commit with the original task id; a PR that
