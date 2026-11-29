@@ -8,9 +8,9 @@
 use ratatui::layout::Rect;
 
 use crate::tui::{
+    hitboxes::{HitView, Hitboxes, ListOffsets},
     layout,
-    model::{FocusPanel, Screen, TuiModel, View},
-    mouse::{HitView, Hitboxes, ListOffsets},
+    model::{Screen, TuiModel},
     widgets,
 };
 
@@ -116,30 +116,6 @@ fn overlay_scene_profile(f: &mut ratatui::Frame, model: &TuiModel, hits: Hitboxe
     } else {
         hits
     }
-}
-
-/// How far `Ctrl-D`/`Ctrl-U` (and `PgDn`/`PgUp`) move — half a screenful of
-/// whatever the current screen scrolls, and at least one step before the
-/// first frame has been drawn and the hitboxes are still empty.
-///
-/// The list panels scroll rows; the audio matrix scrolls channel strips
-/// sideways, so half a page there is half the strips that fit across it, not
-/// half its height; and in the settings view the thing that moves is the
-/// theme list rather than any panel.
-pub(super) fn half_page(hits: &Hitboxes, model: &TuiModel) -> usize {
-    /// Rows inside a one-cell block border.
-    fn rows_in(area: Rect) -> usize {
-        usize::from(area.height.saturating_sub(2))
-    }
-
-    let items = match (&model.view, model.focus) {
-        (View::Settings, _) => rows_in(hits.settings_list),
-        (View::Main, FocusPanel::Audio) => {
-            widgets::audio::visible_strips(hits[FocusPanel::Audio].width.saturating_sub(2))
-        }
-        (View::Main, panel) => rows_in(hits[panel]),
-    };
-    (items / 2).max(1)
 }
 
 /// Whole-frame tests through [`render`] itself, so a panel dropped from the

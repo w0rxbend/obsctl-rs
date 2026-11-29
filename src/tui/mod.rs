@@ -6,6 +6,7 @@ pub mod appearance;
 pub mod completion;
 pub mod daemon;
 pub mod event_applier;
+pub mod hitboxes;
 pub mod input;
 pub mod keymap;
 pub mod layout;

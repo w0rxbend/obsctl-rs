@@ -20,9 +20,8 @@ use crate::{
             dispatch_palette_command, save_and_maybe_activate_scene_profile,
             send_simple_with_target,
         },
+        hitboxes::Hitboxes,
         model::{CommandPaletteState, FocusPanel, SceneProfileCycle, TextField, TuiModel},
-        mouse::Hitboxes,
-        render::half_page,
         session::{SessionForwarder, TuiEventSession},
         theme::Theme,
     },
@@ -351,11 +350,11 @@ fn dispatch(action: TuiAction, model: &mut TuiModel, ctx: &ActionCtx<'_>) -> Dis
             done()
         }
         TuiAction::NavHalfPageUp => {
-            model.nav_up(half_page(ctx.hits, model));
+            model.nav_up(ctx.hits.half_page(model));
             done()
         }
         TuiAction::NavHalfPageDown => {
-            model.nav_down(half_page(ctx.hits, model));
+            model.nav_down(ctx.hits.half_page(model));
             done()
         }
         TuiAction::SelectIndex(panel, index) => {
@@ -712,9 +711,9 @@ mod tests {
     use crate::ipc::protocol::ServerCommand;
     use crate::obs::state::{AudioState, ObsSnapshot, SceneProfileState, SceneState};
     use crate::tui::action::{SceneProfileAction, TuiAction};
+    use crate::tui::hitboxes::Hitboxes;
     use crate::tui::keymap::Pending;
     use crate::tui::model::{FocusPanel, SceneProfileRowKind, SceneProfileStage, TuiModel};
-    use crate::tui::mouse::Hitboxes;
     use std::path::Path;
     use tokio::sync::mpsc;
 
