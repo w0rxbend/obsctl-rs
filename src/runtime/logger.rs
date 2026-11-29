@@ -1,4 +1,3 @@
-use std::io;
 use std::path::PathBuf;
 
 use crate::support::fs;
@@ -69,7 +68,7 @@ pub fn init_server(level: LogFilterLevel, log_file: Option<PathBuf>) {
     // Open the log file first but hold any error until after `try_init`: a
     // `warn!` emitted before a subscriber exists is silently dropped.
     let mut open_error = None;
-    let file = log_file.and_then(|path| match open_safe_log_file(&path) {
+    let file = log_file.and_then(|path| match fs::open_append_private_no_follow(&path) {
         Ok(file) => Some(file),
         Err(error) => {
             open_error = Some((path, error));
@@ -109,48 +108,6 @@ pub fn init_cli(level: LogFilterLevel) {
         .try_init();
 }
 
-fn prepare_log_parent(parent: &std::path::Path) -> std::io::Result<()> {
-    if parent.exists() {
-        fs::ensure_private_dir(parent)
-    } else {
-        let probe = parent.join("obsctl.log");
-        fs::ensure_private_parent(&probe)
-    }
-}
-
-fn open_safe_log_file(path: &std::path::Path) -> io::Result<std::fs::File> {
-    if let Some(parent) = path.parent() {
-        prepare_log_parent(parent)?;
-    }
-    fs::ensure_path_not_symlink(path)?;
-
-    #[cfg(unix)]
-    use std::os::unix::fs::OpenOptionsExt;
-
-    let file = {
-        let mut options = std::fs::OpenOptions::new();
-        options.create(true).append(true).write(true);
-        #[cfg(unix)]
-        options.mode(0o600);
-        #[cfg(unix)]
-        options.custom_flags(libc::O_NOFOLLOW);
-        options.open(path)?
-    };
-    if !file.metadata()?.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "log path is not a regular file",
-        ));
-    }
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-    }
-    Ok(file)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -182,7 +139,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("obsctl.log");
 
-        let file = open_safe_log_file(&path).unwrap();
+        let file = fs::open_append_private_no_follow(&path).unwrap();
         drop(file);
         assert!(path.exists());
     }
@@ -198,7 +155,7 @@ mod tests {
         let _ = std::fs::File::create(&real).unwrap();
         symlink(&real, &link).unwrap();
 
-        assert!(open_safe_log_file(&link).is_err());
+        assert!(fs::open_append_private_no_follow(&link).is_err());
     }
 
     #[cfg(unix)]
@@ -209,7 +166,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("obsctl.log");
 
-        let file = open_safe_log_file(&path).unwrap();
+        let file = fs::open_append_private_no_follow(&path).unwrap();
         let mode = file.metadata().unwrap().permissions().mode();
         drop(file);
         assert_eq!(mode & 0o777, 0o600);
@@ -222,7 +179,7 @@ mod tests {
         let path = dir.path().join("nested");
         std::fs::create_dir(&path).unwrap();
 
-        assert!(open_safe_log_file(&path).is_err());
+        assert!(fs::open_append_private_no_follow(&path).is_err());
     }
 
     #[test]

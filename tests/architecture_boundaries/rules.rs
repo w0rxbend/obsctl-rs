@@ -420,7 +420,6 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         exempt: &[
-            "src/support/fs.rs",
             "src/support/fs/",
             "src/ipc/socket_path.rs",
             "src/ipc/socket_path/",

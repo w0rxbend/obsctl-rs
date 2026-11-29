@@ -1,0 +1,278 @@
+//! Writing, reading and removing files without following links: the
+//! temp-file-and-rename write, the no-follow read, the type-guarded remove.
+
+use std::fs::{self as stdfs, File, OpenOptions};
+use std::io::{self, Read, Write};
+use std::path::Path;
+use std::path::PathBuf;
+
+use super::path::{ensure_path_not_symlink, no_parent, not_regular_file};
+use super::private_dir::{ensure_private_dir, ensure_private_dir_created, ensure_private_parent};
+
+fn ensure_atomic_target_safe(path: &Path, parent: &Path) -> io::Result<()> {
+    ensure_path_not_symlink(path)?;
+    ensure_private_dir(parent)?;
+    Ok(())
+}
+
+pub fn read_file_no_follow(path: &Path) -> io::Result<String> {
+    ensure_path_not_symlink(path)?;
+
+    #[cfg(unix)]
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    options.custom_flags(libc::O_NOFOLLOW);
+
+    let mut file = options.open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(not_regular_file());
+    }
+
+    let mut content = String::new();
+    file.read_to_string(&mut content)?;
+    Ok(content)
+}
+
+pub fn remove_with_type_guard<F>(path: &Path, expected: F, what: &str) -> io::Result<()>
+where
+    F: Fn(&std::fs::Metadata) -> bool,
+{
+    let parent = path.parent().ok_or_else(no_parent)?;
+
+    ensure_private_dir(parent)?;
+    ensure_path_not_symlink(path)?;
+
+    let current = stdfs::symlink_metadata(path)?;
+    if !expected(&current) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("path is not a {what}"),
+        ));
+    }
+
+    let (temp_handle, temp) = create_secure_temp_file_in(parent, "obsctl-remove-guard", 0o600)?;
+    drop(temp_handle);
+    // From here on every `return` leaves `temp` behind, and dropping it removes
+    // the file. Nothing below has to remember to clean up.
+
+    ensure_atomic_target_safe(path, parent)?;
+
+    if let Err(err) = stdfs::rename(path, temp.path()) {
+        return match err.kind() {
+            io::ErrorKind::NotFound => Ok(()),
+            _ => Err(err),
+        };
+    }
+
+    let metadata = stdfs::symlink_metadata(temp.path())?;
+
+    if !expected(&metadata) {
+        // The entry is now sitting at the temp path under our control. Put it
+        // back where it came from; only if that fails does the drop guard get
+        // to delete it, which is the same choice the previous code made.
+        if let Some(error) = stdfs::rename(temp.path(), path).err() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("path is not a {what} and could not restore original entry: {error}"),
+            ));
+        }
+
+        // The entry is back where it belongs, so the temp name is free again.
+        let _ = temp.keep();
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("path is not a {what}"),
+        ));
+    }
+
+    // The caller asked for the entry to be gone, and a failure to remove it is
+    // the caller's business, so this stays an explicit fallible step rather
+    // than being left to the guard, whose own removal ignores errors.
+    stdfs::remove_file(temp.path())?;
+    Ok(())
+}
+
+/// A temporary file that deletes itself when it goes out of scope.
+///
+/// The atomic-write path creates a temp file and then runs several safety
+/// checks before renaming it over the real destination. Every one of those
+/// checks can bail out, and each bail-out has to delete the temp file first.
+/// Spelled out by hand that was four removals in one function and five in the
+/// other — one of them written longhand instead of calling the local helper —
+/// so adding an early return later could silently leave a
+/// `.<prefix>.<random>.tmp` file in the user's config or state directory.
+///
+/// With a guard the deletion happens on every exit from the scope, including a
+/// panic, and the one path that must *not* delete (the successful rename, which
+/// has already moved the file away) opts out by calling [`TempFile::keep`].
+pub(super) struct TempFile {
+    path: PathBuf,
+    /// `false` once the file is no longer ours to remove.
+    armed: bool,
+}
+
+impl TempFile {
+    pub(super) fn new(path: PathBuf) -> Self {
+        Self { path, armed: true }
+    }
+
+    pub(super) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Stop guarding the file and hand its path back.
+    ///
+    /// Called immediately after the rename that turns the temp file into the
+    /// real destination file: at that point nothing exists at the temp path any
+    /// more, and blindly removing that name could delete a file some other
+    /// process has since created there.
+    pub(super) fn keep(mut self) -> PathBuf {
+        self.armed = false;
+        std::mem::take(&mut self.path)
+    }
+}
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = stdfs::remove_file(&self.path);
+        }
+    }
+}
+
+/// Create a fresh, private temporary file in `dir`.
+///
+/// Returns the open handle together with a [`TempFile`] guard: the file is
+/// removed as soon as the guard is dropped, so a caller only has to remember
+/// the *one* case where it should survive.
+pub(super) fn create_secure_temp_file_in(
+    dir: &Path,
+    name_prefix: &str,
+    mode: u32,
+) -> io::Result<(File, TempFile)> {
+    for _ in 0..1024 {
+        let suffix: u64 = rand::random();
+        let tmp_path = dir.join(format!(".{name_prefix}.{suffix:016x}.tmp"));
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(mode);
+        }
+
+        match options.open(&tmp_path) {
+            Ok(file) => {
+                let guard = TempFile::new(tmp_path);
+
+                #[cfg(unix)]
+                return Ok((file, guard));
+
+                #[cfg(not(unix))]
+                {
+                    // On platforms where `OpenOptions::mode` is unavailable the
+                    // permissions are applied after the fact; failing that, the
+                    // guard removes the file as the scope ends.
+                    secure_permissions(guard.path(), mode)?;
+                    return Ok((file, guard));
+                }
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "could not allocate temporary file name",
+    ))
+}
+
+pub fn write_atomic_with_temp_file<F>(
+    path: &Path,
+    tmp_prefix: &str,
+    mode: u32,
+    allow_overwrite: bool,
+    mut write: F,
+) -> io::Result<()>
+where
+    F: FnMut(&mut File) -> io::Result<()>,
+{
+    let parent = path.parent().ok_or_else(no_parent)?;
+
+    ensure_private_parent(path)?;
+
+    // `tmp_guard` removes the temporary file on every path out of this function
+    // except the successful rename below, which disarms it explicitly.
+    let (mut tmp, tmp_guard) = create_secure_temp_file_in(parent, tmp_prefix, mode)?;
+
+    if let Err(err) = write(&mut tmp) {
+        drop(tmp);
+        return Err(err);
+    }
+    tmp.flush()?;
+    tmp.sync_all()?;
+    drop(tmp);
+
+    // Re-check destination safety immediately before the rename.
+    ensure_atomic_target_safe(path, parent)?;
+
+    match stdfs::symlink_metadata(path) {
+        Ok(metadata) if !metadata.is_file() => return Err(not_regular_file()),
+        Ok(_) if !allow_overwrite => {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "destination already exists",
+            ));
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+
+    stdfs::rename(tmp_guard.path(), path)?;
+    // The temporary file is now the destination file; stop guarding the name it
+    // used to occupy.
+    let _ = tmp_guard.keep();
+    Ok(())
+}
+
+/// Open `path` for appending, creating it owner-only (0600) inside an
+/// owner-only directory, without following a symlink at `path` and refusing
+/// anything that is not a regular file.
+pub fn open_append_private_no_follow(path: &Path) -> io::Result<File> {
+    if let Some(parent) = path.parent() {
+        ensure_private_dir_created(parent)?;
+    }
+    ensure_path_not_symlink(path)?;
+
+    #[cfg(unix)]
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let file = {
+        let mut options = OpenOptions::new();
+        options.create(true).append(true).write(true);
+        #[cfg(unix)]
+        options.mode(0o600);
+        #[cfg(unix)]
+        options.custom_flags(libc::O_NOFOLLOW);
+        options.open(path)?
+    };
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "log path is not a regular file",
+        ));
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    }
+    Ok(file)
+}

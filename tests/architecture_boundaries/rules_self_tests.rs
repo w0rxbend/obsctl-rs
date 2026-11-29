@@ -82,7 +82,10 @@ fn denied_prefix_respects_segment_boundaries() {
 
 #[test]
 fn exempt_files_are_skipped() {
-    assert_eq!(target("R22b", "src/support/fs.rs", "std::fs::write"), None);
+    assert_eq!(
+        target("R22b", "src/support/fs/atomic.rs", "std::fs::write"),
+        None
+    );
     assert_eq!(
         target(
             "R20b",

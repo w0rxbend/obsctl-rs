@@ -54,10 +54,4 @@ pub const KNOWN_VIOLATIONS: &[(&str, &str, &str, &str)] = &[
         "crate::obs::state",
         "T-403",
     ),
-    (
-        "R22b",
-        "src/runtime/logger.rs",
-        "std::fs::OpenOptions",
-        "T-353",
-    ),
 ];
