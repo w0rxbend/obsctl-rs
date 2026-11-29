@@ -126,14 +126,14 @@ impl ConfigStore {
     ///
     /// Like `dump-config`, this rewrites the file from the parsed model, so
     /// comments and key ordering in a hand-written config do not survive it.
-    pub async fn edit<F>(
+    pub async fn edit<F, T>(
         &self,
         state: &StateStore,
         missing_path_message: &str,
         edit: F,
-    ) -> Result<(Config, Vec<ValidationWarning>)>
+    ) -> Result<Edited<T>>
     where
-        F: FnOnce(&mut Config) -> Result<()>,
+        F: FnOnce(&mut Config) -> Result<T>,
     {
         // Checked first: with nowhere to write, the edit cannot be made
         // durable, and applying it in memory only would be a change the user
@@ -160,7 +160,7 @@ impl ConfigStore {
 
         let before = base.config;
         let mut edited = before.clone();
-        edit(&mut edited)?;
+        let outcome = edit(&mut edited)?;
 
         let warnings = validate(&edited)?;
         // An edit that landed on the config the file already holds has
@@ -177,8 +177,20 @@ impl ConfigStore {
         }
 
         self.install(&file, edited.clone(), state).await;
-        Ok((edited, warnings))
+        Ok(Edited {
+            config: edited,
+            warnings,
+            outcome,
+        })
     }
+}
+
+/// What a successful [`ConfigStore::edit`] leaves: the config now in force,
+/// what validation warned about, and what the edit itself reported.
+pub struct Edited<T> {
+    pub config: Config,
+    pub warnings: Vec<ValidationWarning>,
+    pub outcome: T,
 }
 
 /// Choose the config that a command rewriting the config file should build on.

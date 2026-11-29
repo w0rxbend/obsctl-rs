@@ -1,4 +1,5 @@
-//! The scene-profile commands, and the rules for naming and counting profiles.
+//! The scene-profile commands: decode the arguments, apply the catalog edit
+//! on `Config` (see `config::scene_profile_edits`), and build the reply.
 
 use serde_json::{Value, json};
 use tracing::info;
@@ -6,25 +7,25 @@ use tracing::info;
 use super::CommandExecutor;
 use super::reply::serialize_result;
 use crate::config::model::{Config, SceneProfileConfig};
-use crate::config::schema::ValidationWarning;
-use crate::domain::scene_profiles::{count_scenes_hidden, same_profile_name};
-use crate::error::ObsctlError;
+use crate::config::scene_profile_edits::DeleteOutcome;
+use crate::domain::scene_profiles::count_scenes_hidden;
 use crate::error::Result;
 use crate::ipc::protocol::{
     DeleteSceneProfileResult, RENAME_FROM, SaveSceneProfileResult, SceneProfileEntry,
     SceneProfileListing, SetSceneProfileResult,
 };
 use crate::server::commands::args::{optional_string, required_string, required_string_array};
+use crate::server::shared::config_store::Edited;
 use crate::snapshot::ObsSnapshot;
 
 impl CommandExecutor {
     /// Apply a scene-profile edit through the config store's one
     /// read-modify-write path, and log what validation warned about.
-    async fn edit_config_file<F>(&self, edit: F) -> Result<(Config, Vec<ValidationWarning>)>
+    async fn edit_config_file<F, T>(&self, edit: F) -> Result<Edited<T>>
     where
-        F: FnOnce(&mut Config) -> Result<()>,
+        F: FnOnce(&mut Config) -> Result<T>,
     {
-        let (edited, warnings) = self
+        let edited = self
             .config
             .edit(
                 &self.state,
@@ -32,8 +33,8 @@ impl CommandExecutor {
                 edit,
             )
             .await?;
-        self.log_config_warnings(&warnings, "after scene profile change");
-        Ok((edited, warnings))
+        self.log_config_warnings(&edited.warnings, "after scene profile change");
+        Ok(edited)
     }
 
     /// Switch a scene profile on. The per-scene `hidden` flags stop deciding
@@ -41,20 +42,16 @@ impl CommandExecutor {
     pub(super) async fn cmd_set_scene_profile(&self, args: &Value) -> Result<Value> {
         let target = required_string(args, "target")?;
 
-        let mut name = String::new();
-        let mut listed = Vec::new();
-        let (_, warnings) = self
-            .edit_config_file(|config| {
-                // The stored spelling, not the caller's: the config file
-                // should keep naming the profile the way it names it in the
-                // `scene_profiles` list above.
-                let profile = find_scene_profile(config, &target)
-                    .ok_or_else(|| scene_profile_not_found(&target))?;
-                name = profile.name.clone();
-                listed = profile.hidden.clone();
-                config.active_scene_profile = Some(name.clone());
-                Ok(())
-            })
+        let Edited {
+            warnings,
+            outcome:
+                SceneProfileConfig {
+                    name,
+                    hidden: listed,
+                },
+            ..
+        } = self
+            .edit_config_file(|config| config.activate_scene_profile(&target))
             .await?;
 
         // The scenes that will really disappear, not the entries the file
@@ -78,7 +75,7 @@ impl CommandExecutor {
     /// an error — the caller asked for a state, and that state is reached.
     pub(super) async fn cmd_clear_scene_profile(&self) -> Result<Value> {
         self.edit_config_file(|config| {
-            config.active_scene_profile = None;
+            config.clear_scene_profile();
             Ok(())
         })
         .await?;
@@ -107,59 +104,13 @@ impl CommandExecutor {
         let hidden = required_string_array(args, "hidden")?;
         let rename_from = optional_string(args, RENAME_FROM)?;
 
-        let mut created = false;
-        let mut renamed = false;
-        let (config, warnings) = self
+        let Edited {
+            config,
+            warnings,
+            outcome,
+        } = self
             .edit_config_file(|config| {
-                let profile = SceneProfileConfig {
-                    name: name.clone(),
-                    hidden: hidden.clone(),
-                };
-                // The entry being replaced, when the caller named one, and the
-                // entry the new name would land on. A rename is interesting
-                // only when those are two different entries.
-                let replacing = rename_from
-                    .as_deref()
-                    .and_then(|previous| scene_profile_position(config, previous));
-                let by_name = scene_profile_position(config, &name);
-
-                match (replacing, by_name) {
-                    // Renaming onto a name a *different* profile answers to
-                    // would destroy that profile: this save would overwrite
-                    // it, and the entry being renamed away from would go too.
-                    // Two profiles collapsing into one is not something a user
-                    // can undo — `edit_config_file` writes no backup — so it
-                    // is refused rather than done quietly.
-                    (Some(from), Some(other)) if from != other => {
-                        return Err(scene_profile_name_taken(&name));
-                    }
-                    (Some(from), _) => {
-                        let previous = config.scene_profiles[from].name.clone();
-                        renamed = !same_profile_name(&previous, &name);
-                        let was_active = config
-                            .active_scene_profile
-                            .as_deref()
-                            .is_some_and(|active| same_profile_name(active, &previous));
-                        config.scene_profiles[from] = profile;
-                        // `active_scene_profile` points by name, so renaming
-                        // the profile in effect has to move the pointer with
-                        // it or the config would name a profile that is no
-                        // longer there.
-                        if was_active {
-                            config.active_scene_profile = Some(name.clone());
-                        }
-                    }
-                    // Not a rename: create, or replace whole a profile of the
-                    // same name — spelling included, since the name the caller
-                    // just gave is the one they meant even when it differs
-                    // from the stored one only in case.
-                    (None, Some(index)) => config.scene_profiles[index] = profile,
-                    (None, None) => {
-                        created = true;
-                        config.scene_profiles.push(profile);
-                    }
-                }
-                Ok(())
+                config.save_scene_profile(&name, hidden.clone(), rename_from.as_deref())
             })
             .await?;
 
@@ -172,10 +123,7 @@ impl CommandExecutor {
         // config the edit produced rather than from the caller's idea of what
         // was active, which the same edit may have just moved (a rename of the
         // active profile carries `active_scene_profile` with it).
-        let active = config
-            .active_scene_profile
-            .as_deref()
-            .is_some_and(|active| same_profile_name(active, &name));
+        let active = config.is_active_scene_profile(&name);
         // The scenes that will really disappear, not the entries the file
         // lists — see [`scenes_hidden_by`].
         let effective = scenes_hidden_by(&self.state.snapshot().await, &hidden);
@@ -186,8 +134,8 @@ impl CommandExecutor {
                 message: format!("scene profile saved: {name}"),
                 hidden: effective,
                 listed: hidden.len(),
-                created,
-                renamed,
+                created: outcome.created,
+                renamed: outcome.renamed,
                 active,
                 warnings: Self::warning_messages(&warnings),
             },
@@ -204,25 +152,13 @@ impl CommandExecutor {
     pub(super) async fn cmd_delete_scene_profile(&self, args: &Value) -> Result<Value> {
         let target = required_string(args, "target")?;
 
-        let mut deleted_name = String::new();
-        let mut deactivated = false;
-        self.edit_config_file(|config| {
-            let index = scene_profile_position(config, &target)
-                .ok_or_else(|| scene_profile_not_found(&target))?;
-            let removed = config.scene_profiles.remove(index);
-            deleted_name = removed.name.clone();
-
-            let was_active = config
-                .active_scene_profile
-                .as_deref()
-                .is_some_and(|active| same_profile_name(active, &removed.name));
-            if was_active {
-                config.active_scene_profile = None;
-                deactivated = true;
-            }
-            Ok(())
-        })
-        .await?;
+        let DeleteOutcome {
+            deleted_name,
+            deactivated,
+        } = self
+            .edit_config_file(|config| config.delete_scene_profile(&target))
+            .await?
+            .outcome;
 
         info!("Scene profile deleted: {deleted_name}");
         serialize_result(
@@ -267,40 +203,6 @@ pub(super) fn scenes_hidden_by(snapshot: &ObsSnapshot, hidden: &[String]) -> usi
         snapshot.scenes.iter().map(|scene| scene.name.as_str()),
         hidden,
     )
-}
-
-/// The scene profile in `config` that `target` names.
-fn find_scene_profile<'a>(config: &'a Config, target: &str) -> Option<&'a SceneProfileConfig> {
-    config
-        .scene_profiles
-        .iter()
-        .find(|profile| same_profile_name(&profile.name, target))
-}
-
-/// Where the scene profile `target` names sits in `config.scene_profiles`.
-fn scene_profile_position(config: &Config, target: &str) -> Option<usize> {
-    config
-        .scene_profiles
-        .iter()
-        .position(|profile| same_profile_name(&profile.name, target))
-}
-
-/// A scene profile the config does not define.
-///
-/// `ConfigInvalid` rather than a new error variant: the config file is the
-/// only place scene profiles exist, so "there is no such profile" is a
-/// statement about the config. A truthful new variant would mean a new public
-/// error code, a new CLI exit code and a new README row for a case the
-/// existing taxonomy already describes.
-fn scene_profile_not_found(target: &str) -> ObsctlError {
-    ObsctlError::ConfigInvalid(format!("scene profile not found: {target}"))
-}
-
-/// A rename that would land on a name another scene profile already answers
-/// to. `ConfigInvalid` for the same reason as above: it is a statement about
-/// what the config file already contains.
-fn scene_profile_name_taken(name: &str) -> ObsctlError {
-    ObsctlError::ConfigInvalid(format!("scene profile already exists: {name}"))
 }
 
 #[cfg(test)]

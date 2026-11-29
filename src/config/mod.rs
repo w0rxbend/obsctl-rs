@@ -2,6 +2,7 @@ pub mod backup;
 pub mod dump;
 pub mod loader;
 pub mod model;
+pub mod scene_profile_edits;
 pub mod schema;
 pub mod secrets;
 pub(crate) mod socket;
