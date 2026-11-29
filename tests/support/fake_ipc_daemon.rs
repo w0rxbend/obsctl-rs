@@ -11,7 +11,7 @@ use tokio::sync::{mpsc, watch};
 
 use obsctl_rs::ipc::{
     broadcast::BroadcastHub,
-    dispatch::CommandDispatch,
+    dispatch::{CommandDispatch, CommandOutcome},
     protocol::{CommandPayload, ErrorPayload, ServerMessage},
     unix_server::IpcServer,
 };
@@ -44,32 +44,17 @@ impl FakeIpcReply {
         }
     }
 
-    fn into_response(self, id: String, payload: &CommandPayload) -> ServerMessage {
+    fn into_outcome(self, payload: &CommandPayload) -> CommandOutcome {
         match self {
-            Self::Success(result) => ServerMessage::Response {
-                id,
-                ok: true,
-                result: Some(result),
-                error: None,
-            },
-            Self::Echo => ServerMessage::Response {
-                id,
-                ok: true,
-                result: Some(serde_json::json!({
-                    // `message` is what the CLI prints without `--json`, so the
-                    // command name is readable from plain stdout too.
-                    "message": payload.name,
-                    "command": payload.name,
-                    "args": payload.args,
-                })),
-                error: None,
-            },
-            Self::Error { code, message } => ServerMessage::Response {
-                id,
-                ok: false,
-                result: None,
-                error: Some(ErrorPayload::from_code(code, message)),
-            },
+            Self::Success(result) => Ok(result),
+            Self::Echo => Ok(serde_json::json!({
+                // `message` is what the CLI prints without `--json`, so the
+                // command name is readable from plain stdout too.
+                "message": payload.name,
+                "command": payload.name,
+                "args": payload.args,
+            })),
+            Self::Error { code, message } => Err(ErrorPayload::from_code(code, message)),
         }
     }
 }
@@ -125,7 +110,7 @@ pub fn serve(
                     if let Some(log) = &log {
                         log.record(&dispatch.payload.name);
                     }
-                    let msg = reply.clone().into_response(dispatch.id.clone(), &dispatch.payload);
+                    let msg = reply.clone().into_outcome(&dispatch.payload);
                     let _ = dispatch.reply.send(msg);
                 }
                 _ = stop.changed() => break,

@@ -20,10 +20,8 @@ use tracing::debug;
 use self::reply::message_reply;
 use crate::ipc::broadcast::BroadcastHub;
 use crate::ipc::client_registry::ClientRegistry;
-use crate::ipc::dispatch::CommandDispatch;
-use crate::ipc::protocol::{
-    CommandPayload, ErrorPayload, ServerCommand, ServerMessage, public_error_code,
-};
+use crate::ipc::dispatch::{CommandDispatch, CommandOutcome};
+use crate::ipc::protocol::{CommandPayload, ErrorPayload, ServerCommand, public_error_code};
 use crate::server::commands::args::{parse_server_command, validate_payload};
 use crate::server::log_relay::ServerLog;
 use crate::server::shared::config_store::ConfigStore;
@@ -62,7 +60,7 @@ impl CommandExecutor {
         }
     }
 
-    async fn handle(&self, id: String, payload: CommandPayload) -> ServerMessage {
+    async fn handle(&self, id: String, payload: CommandPayload) -> CommandOutcome {
         debug!("Command id={id} name={}", payload.name);
         let result = async {
             let command = parse_server_command(&payload.name)?;
@@ -101,10 +99,8 @@ impl CommandExecutor {
         .await;
 
         match result {
-            Ok(data) => ServerMessage::success(id, data),
-            Err(e) => {
-                ServerMessage::failure(id, ErrorPayload::new(public_error_code(&e), e.to_string()))
-            }
+            Ok(data) => Ok(data),
+            Err(e) => Err(ErrorPayload::new(public_error_code(&e), e.to_string())),
         }
     }
 }

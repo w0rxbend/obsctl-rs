@@ -4,14 +4,27 @@ use std::sync::Arc;
 
 use tokio::sync::{mpsc, oneshot};
 
-use crate::ipc::protocol::{CommandPayload, ServerMessage};
+use serde_json::Value;
+
+use crate::ipc::protocol::{CommandPayload, ErrorPayload};
 
 /// Dispatched from an IPC session to the server's command executor.
+/// What the executor answers a command with: the result, or the error the
+/// client sees. The IPC layer adds the request id, so a reply cannot carry
+/// someone else's.
+pub type CommandOutcome = Result<Value, ErrorPayload>;
+
 pub struct CommandDispatch {
+    /// The request id, for the executor's logs only.
     pub id: String,
     pub payload: CommandPayload,
-    pub reply: oneshot::Sender<ServerMessage>,
+    pub reply: oneshot::Sender<CommandOutcome>,
 }
+
+/// The command executor is gone (the daemon is shutting down), so nothing
+/// will answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExecutorGone;
 
 /// Where a newly accepted IPC session gets the channel it dispatches on.
 ///

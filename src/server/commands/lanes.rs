@@ -116,7 +116,7 @@ mod tests {
     use crate::config::model::Config;
     use crate::ipc::broadcast::BroadcastHub;
     use crate::ipc::client_registry::ClientRegistry;
-    use crate::ipc::protocol::{CommandPayload, ServerMessage};
+    use crate::ipc::protocol::CommandPayload;
     use crate::server::commands::CommandExecutorConfig;
     use crate::server::state::StateStore;
 
@@ -164,10 +164,11 @@ mod tests {
         .await
         .expect("the lane should accept a command");
 
-        match answer.await.expect("the lane should answer") {
-            ServerMessage::Response { id, result, .. } => json!({ "id": id, "result": result }),
-            other => panic!("expected a response, got {other:?}"),
-        }
+        let result = answer
+            .await
+            .expect("the lane should answer")
+            .expect("ping succeeds");
+        json!({ "id": id, "result": result })
     }
 
     #[tokio::test]
@@ -220,11 +221,8 @@ mod tests {
             .try_recv()
             .expect("the queued command should have run")
         {
-            ServerMessage::Response { id, ok, .. } => {
-                assert_eq!(id, "queued");
-                assert!(ok);
-            }
-            other => panic!("expected a response, got {other:?}"),
+            Ok(result) => assert_eq!(result["message"], "pong"),
+            Err(error) => panic!("expected ping to succeed, got {error:?}"),
         }
     }
 

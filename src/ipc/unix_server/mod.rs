@@ -179,7 +179,7 @@ impl AcceptBackoff {
 mod tests {
 
     use super::connection::SessionSubscriptions;
-    use super::handlers::{SessionContext, handle_line, sanitize_response_id};
+    use super::handlers::{SessionContext, handle_line};
     use super::writer::SessionWriter;
     use crate::ipc::broadcast::BroadcastHub;
     use crate::ipc::codec::decode;
@@ -475,74 +475,6 @@ mod tests {
         assert_ipc_protocol_error(&resp, "cmd-1");
     }
 
-    #[tokio::test]
-    async fn replace_malformed_handler_response_id_with_protocol_error() {
-        let (write_tx, mut write_rx) = mpsc::channel::<String>(4);
-        let writer = SessionWriter(write_tx);
-        let (command_tx, mut command_rx) = mpsc::channel::<CommandDispatch>(4);
-        let mut subs = SessionSubscriptions::default();
-
-        let handled = handle_line(
-            &serde_json::to_string(&ClientMessage::Command {
-                id: "cmd-1".to_string(),
-                command: CommandPayload {
-                    name: "ping".to_string(),
-                    args: serde_json::json!({}),
-                },
-            })
-            .unwrap(),
-            &mut subs,
-            &SessionContext {
-                command_tx: &command_tx,
-                writer: &writer,
-            },
-        )
-        .await;
-        assert_eq!(handled, SessionControl::Continue);
-
-        let dispatch = command_rx.recv().await.expect("expected command dispatch");
-        dispatch
-            .reply
-            .send(ServerMessage::Response {
-                id: "bad id".to_string(),
-                ok: true,
-                result: Some(serde_json::json!({ "message": "pong" })),
-                error: None,
-            })
-            .unwrap();
-
-        let resp = write_rx.recv().await.unwrap();
-        assert_ipc_protocol_error(&resp, "cmd-1");
-    }
-
-    #[test]
-    fn sanitize_response_id_requires_matching_request_id() {
-        let response = sanitize_response_id(
-            ServerMessage::Response {
-                id: "other-id".to_string(),
-                ok: true,
-                result: Some(serde_json::json!({ "message": "ok" })),
-                error: None,
-            },
-            "expected-id",
-        );
-
-        assert_ipc_protocol_error_message(response, "expected-id");
-    }
-
-    #[test]
-    fn sanitize_response_id_rejects_non_response_message() {
-        let response = sanitize_response_id(
-            ServerMessage::Event {
-                topic: Topic::Logs,
-                data: serde_json::json!({ "message": "not a response" }),
-            },
-            "expected-id",
-        );
-
-        assert_ipc_protocol_error_message(response, "expected-id");
-    }
-
     #[cfg(unix)]
     #[tokio::test]
     async fn drop_client_frame_without_newline_delimiter() {
@@ -615,12 +547,9 @@ mod tests {
 
         tokio::spawn(async move {
             while let Some(dispatch) = command_rx.recv().await {
-                let _ = dispatch.reply.send(ServerMessage::Response {
-                    id: dispatch.id,
-                    ok: true,
-                    result: Some(serde_json::json!({ "message": "pong" })),
-                    error: None,
-                });
+                let _ = dispatch
+                    .reply
+                    .send(Ok(serde_json::json!({ "message": "pong" })));
             }
         });
 

@@ -8,7 +8,7 @@ use super::connection::SessionSubscriptions;
 use super::writer::SessionWriter;
 use super::{STATE_INIT_REQUEST_ID, SessionControl};
 use crate::ipc::codec::decode;
-use crate::ipc::dispatch::CommandDispatch;
+use crate::ipc::dispatch::{CommandDispatch, CommandOutcome, ExecutorGone};
 use crate::ipc::protocol::{
     ClientMessage, CommandPayload, ErrorPayload, PublicErrorCode, ServerCommand, ServerMessage,
     Topic, normalize_subscribe_topics, validate_command_name, validate_ipc_request_id,
@@ -60,14 +60,16 @@ async fn handle_command(
     }
 
     let request_id = id.clone();
-    let dispatched = dispatch_and_forward(ctx, id, command, |reply, request_id| {
-        Some(reply.unwrap_or_else(|| {
-            err_response(
+    let dispatched = dispatch_and_forward(ctx, id, command, |outcome, request_id| {
+        Some(match outcome {
+            Some(Ok(result)) => ServerMessage::success(request_id.to_string(), result),
+            Some(Err(error)) => ServerMessage::failure(request_id.to_string(), error),
+            None => err_response(
                 request_id.to_string(),
                 PublicErrorCode::ServerError,
                 "command handler dropped",
-            )
-        }))
+            ),
+        })
     })
     .await;
     if dispatched.is_err() {
@@ -96,8 +98,8 @@ async fn dispatch_and_forward(
     ctx: &SessionContext<'_>,
     request_id: String,
     payload: CommandPayload,
-    on_reply: impl FnOnce(Option<ServerMessage>, &str) -> Option<ServerMessage> + Send + 'static,
-) -> Result<(), ()> {
+    on_reply: impl FnOnce(Option<CommandOutcome>, &str) -> Option<ServerMessage> + Send + 'static,
+) -> Result<(), ExecutorGone> {
     let writer = ctx.writer.clone();
     let (reply_tx, reply_rx) = oneshot::channel();
     if ctx
@@ -110,15 +112,11 @@ async fn dispatch_and_forward(
         .await
         .is_err()
     {
-        return Err(());
+        return Err(ExecutorGone);
     }
 
     tokio::spawn(async move {
-        let reply = reply_rx
-            .await
-            .ok()
-            .map(|r| sanitize_response_id(r, &request_id));
-        if let Some(message) = on_reply(reply, &request_id) {
+        if let Some(message) = on_reply(reply_rx.await.ok(), &request_id) {
             writer.send(&message).await;
         }
     });
@@ -177,17 +175,10 @@ async fn send_initial_state(ctx: &SessionContext<'_>) {
         ctx,
         STATE_INIT_REQUEST_ID.to_string(),
         CommandPayload::simple(ServerCommand::GetSnapshot),
-        |reply, _| match reply? {
-            ServerMessage::Response {
-                ok: true,
-                result: Some(data),
-                ..
-            } => Some(ServerMessage::Event {
-                topic: Topic::State,
-                data,
-            }),
-            _ => {
-                warn!("Ignoring malformed state-init response");
+        |outcome, _| match outcome? {
+            Ok(data) => Some(ServerMessage::state_event(data)),
+            Err(error) => {
+                warn!("Ignoring failed state-init snapshot: {}", error.message);
                 None
             }
         },
@@ -197,37 +188,4 @@ async fn send_initial_state(ctx: &SessionContext<'_>) {
 
 pub(super) fn err_response(id: String, code: PublicErrorCode, message: &str) -> ServerMessage {
     ServerMessage::failure(id, ErrorPayload::new(code, message))
-}
-
-pub(super) fn sanitize_response_id(response: ServerMessage, request_id: &str) -> ServerMessage {
-    let ServerMessage::Response { ref id, .. } = response else {
-        warn!("Malformed command handler response type for request {request_id}");
-        return err_response(
-            request_id.to_string(),
-            PublicErrorCode::IpcProtocolError,
-            "malformed command handler response",
-        );
-    };
-
-    if id != request_id {
-        warn!("Mismatched response id from command handler ({id}), expected {request_id}");
-        return err_response(
-            request_id.to_string(),
-            PublicErrorCode::IpcProtocolError,
-            "response id mismatch",
-        );
-    }
-
-    if validate_ipc_request_id(id).is_err() {
-        warn!(
-            "Malformed response id from command handler ({id}), replacing for request {request_id}"
-        );
-        return err_response(
-            request_id.to_string(),
-            PublicErrorCode::IpcProtocolError,
-            "malformed response id",
-        );
-    }
-
-    response
 }
