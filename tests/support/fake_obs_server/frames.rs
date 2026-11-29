@@ -32,8 +32,11 @@ pub(super) async fn run_handshake(
     sink: &mut WsSink,
     source: &mut WsSource,
     auth: &FakeObsAuth,
+    hello_padding_bytes: usize,
 ) -> Option<()> {
-    sink.send(text(hello_message(auth))).await.ok()?;
+    sink.send(text(hello_message(auth, hello_padding_bytes)))
+        .await
+        .ok()?;
 
     let identify = receive_identify(source).await?;
     if identify.get("op").and_then(Value::as_u64) != Some(u64::from(OPCODE_IDENTIFY)) {
@@ -54,7 +57,7 @@ pub(super) async fn run_handshake(
     Some(())
 }
 
-fn hello_message(auth: &FakeObsAuth) -> Value {
+fn hello_message(auth: &FakeObsAuth, hello_padding_bytes: usize) -> Value {
     let mut hello = json!({
         "op": OPCODE_HELLO,
         "d": {
@@ -67,6 +70,10 @@ fn hello_message(auth: &FakeObsAuth) -> Value {
             "challenge": AUTH_CHALLENGE,
             "salt": AUTH_SALT,
         });
+    }
+    if hello_padding_bytes > 0 {
+        // Ignored by the client decoder. Present only to push the frame over a cap.
+        hello["d"]["padding"] = Value::String("a".repeat(hello_padding_bytes));
     }
     hello
 }

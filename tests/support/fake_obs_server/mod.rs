@@ -221,6 +221,8 @@ struct ConnectionCtx {
     state: SharedState,
     requests: mpsc::UnboundedSender<(String, Value)>,
     auth: FakeObsAuth,
+    /// Extra bytes in Hello `d.padding`, so a test can exceed the client frame cap.
+    hello_padding_bytes: usize,
     connections: Arc<ConnectionCounts>,
     disconnect_tx: broadcast::Sender<()>,
     event_tx: broadcast::Sender<Value>,
@@ -228,6 +230,17 @@ struct ConnectionCtx {
 
 /// Spawn a fake OBS server on a random local port.
 pub async fn spawn_fake_obs(auth: FakeObsAuth) -> FakeObsHandle {
+    spawn_fake_obs_with_hello_padding(auth, 0).await
+}
+
+/// Like [`spawn_fake_obs`], with `hello_padding_bytes` of ignored Hello payload.
+///
+/// The client drops unknown Hello fields, so a normal-sized pad still
+/// identifies. A pad past the client frame cap must fail the socket instead.
+pub async fn spawn_fake_obs_with_hello_padding(
+    auth: FakeObsAuth,
+    hello_padding_bytes: usize,
+) -> FakeObsHandle {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
 
@@ -240,6 +253,7 @@ pub async fn spawn_fake_obs(auth: FakeObsAuth) -> FakeObsHandle {
         })),
         requests: requests_tx,
         auth,
+        hello_padding_bytes,
         connections: Arc::new(ConnectionCounts::default()),
         disconnect_tx: broadcast::channel(8).0,
         event_tx: broadcast::channel(16).0,
@@ -310,7 +324,7 @@ async fn handle_connection(stream: TcpStream, ctx: ConnectionCtx) {
     };
     let (mut sink, mut source) = ws_stream.split();
 
-    if frames::run_handshake(&mut sink, &mut source, &ctx.auth)
+    if frames::run_handshake(&mut sink, &mut source, &ctx.auth, ctx.hello_padding_bytes)
         .await
         .is_none()
     {

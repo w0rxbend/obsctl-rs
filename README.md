@@ -212,6 +212,8 @@ keymap:
 ```
 
 > 🔒 **Security:** never set `connection.password` in plain text. Use `password_env` to point to an environment variable name.
+>
+> The daemon dials OBS over `ws://`, or `wss://` when `connection.tls` is true. It accepts at most 1 MiB in one WebSocket frame and 4 MiB in one message. When a password is configured, OBS must send an authentication challenge; a Hello without one is refused instead of used as an unauthenticated session.
 
 Configs can be shared with the Crystal `obsctl` implementation. Rust preserves
 `server.pid_file`, `server.start_embedded_if_missing`, and `audio.inputs[].kind`

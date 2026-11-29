@@ -43,20 +43,20 @@ pub(super) async fn read_hello(stream: &mut WsStream) -> Result<HelloData> {
 
 /// Build the `Identify` reply to a `Hello`.
 ///
-/// When the `Hello` carried an `authentication` block, OBS has a password set
-/// and we must answer its challenge; failing to have one configured is an
-/// authentication failure rather than a connection failure. When it did not,
-/// the `authentication` field is sent as null.
+/// A configured password and an OBS auth block must both be present, or both
+/// be absent. OBS asking for a password we do not have is an authentication
+/// failure. So is the reverse: a password is configured and OBS sends no
+/// challenge. Continuing in that case would talk, unauthenticated, to whatever
+/// is listening on the OBS port.
 pub(super) fn build_identify(hello: &HelloData, password: Option<&str>) -> Result<ObsMessage> {
-    let authentication = if let Some(auth_cfg) = &hello.authentication {
-        let pw = password.ok_or(ObsctlError::AuthenticationFailed)?;
-        Some(crate::obs::auth::compute_authentication(
-            pw,
-            &auth_cfg.salt,
-            &auth_cfg.challenge,
-        ))
-    } else {
-        None
+    let authentication = match (&hello.authentication, password) {
+        (Some(auth), Some(configured)) => Some(crate::obs::auth::compute_authentication(
+            configured,
+            &auth.salt,
+            &auth.challenge,
+        )),
+        (None, None) => None,
+        (Some(_), None) | (None, Some(_)) => return Err(ObsctlError::AuthenticationFailed),
     };
 
     Ok(ObsMessage {
@@ -124,6 +124,14 @@ mod tests {
         };
         assert!(matches!(
             build_identify(&hello(Some(challenge)), None),
+            Err(ObsctlError::AuthenticationFailed)
+        ));
+    }
+
+    #[test]
+    fn identify_fails_when_a_password_is_configured_but_obs_sends_no_challenge() {
+        assert!(matches!(
+            build_identify(&hello(None), Some("hunter2")),
             Err(ObsctlError::AuthenticationFailed)
         ));
     }

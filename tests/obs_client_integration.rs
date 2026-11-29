@@ -18,7 +18,10 @@ use obsctl_rs::obs::connection::{ObsConnectionParams, connect};
 use obsctl_rs::obs::events::ObsEvent;
 use obsctl_rs::obs::protocol::RequestData;
 use obsctl_rs::obs::requests;
-use support::fake_obs_server::{FakeObsAuth, PreparedResponse, spawn_fake_obs, spawn_silent_obs};
+use support::fake_obs_server::{
+    FakeObsAuth, PreparedResponse, spawn_fake_obs, spawn_fake_obs_with_hello_padding,
+    spawn_silent_obs,
+};
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -98,6 +101,45 @@ async fn authenticated_handshake_fails_with_wrong_password() {
 
     let result = try_handshake(server.addr, Some("wrong"), 2500).await;
     assert!(result.is_err(), "expected error for wrong password");
+    server.shutdown();
+}
+
+#[tokio::test]
+async fn configured_password_refuses_an_obs_that_sends_no_auth_challenge() {
+    let server = spawn_fake_obs(FakeObsAuth::None).await;
+    let err = try_handshake(server.addr, Some("configured-password"), 2500)
+        .await
+        .expect_err("a configured password must not continue when OBS sends no challenge");
+    assert!(matches!(err, ObsctlError::AuthenticationFailed));
+    server.shutdown();
+}
+
+#[tokio::test]
+async fn oversized_websocket_frame_is_rejected() {
+    // One byte over the documented 1 MiB frame cap. The Hello stays valid, so
+    // an unbounded client would identify; only the cap turns this into an error.
+    let server = spawn_fake_obs_with_hello_padding(FakeObsAuth::None, (1 << 20) + 1).await;
+    let (event_tx, _events) = mpsc::channel(1);
+    let err = connect(
+        &ObsConnectionParams {
+            url: format!("ws://{}", server.addr),
+            password: None,
+            connect_timeout_ms: 3_000,
+            request_timeout_ms: 2_500,
+        },
+        event_tx,
+    )
+    .await
+    .expect_err("a frame over 1 MiB must fail the connection");
+    match err {
+        ObsctlError::ConnectionFailed(message) => {
+            assert!(
+                message.contains("Message too long"),
+                "expected a frame-size rejection, got {message}"
+            );
+        }
+        other => panic!("expected ConnectionFailed, got {other:?}"),
+    }
     server.shutdown();
 }
 
