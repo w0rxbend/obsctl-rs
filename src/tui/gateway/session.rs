@@ -3,7 +3,7 @@ use std::path::Path;
 use tokio::sync::mpsc;
 
 use crate::{
-    domain::result::Result,
+    error::Result,
     ipc::{
         protocol::{CommandPayload, ServerMessage, TOPIC_EVENTS, TOPIC_LOGS, TOPIC_STATE},
         unix_client::{IpcClient, send_command_within_timeout},
