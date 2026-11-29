@@ -345,3 +345,28 @@ fn scenes_renders_alias_and_shortcut() {
     assert!(out.contains("(m)"), "should render alias; got:\n{out}");
     assert!(out.contains("[1]"), "should render shortcut; got:\n{out}");
 }
+
+/// In ASCII mode every border is `+-|`, so the focused panel needs a
+/// border of its own: colour alone does not show focus on a monochrome
+/// terminal.
+#[test]
+fn ascii_mode_marks_the_focused_panel_by_its_border_not_only_its_colour() {
+    use obsctl_rs::tui::model::FocusPanel;
+    let render = |focus: FocusPanel| {
+        let mut model = model_connected();
+        model.appearance.advanced_ui = false;
+        model.appearance.show_icons = false;
+        model.focus = focus;
+        render_to_string(40, 8, |f| {
+            let _ = widgets::scenes::render(f, Rect::new(0, 0, 40, 8), &model);
+        })
+    };
+    let focused = render(FocusPanel::Scenes);
+    let unfocused = render(FocusPanel::Audio);
+    assert_ne!(
+        focused.chars().next(),
+        unfocused.chars().next(),
+        "focused:\n{focused}\nunfocused:\n{unfocused}"
+    );
+    assert!(focused.is_ascii() && unfocused.is_ascii());
+}

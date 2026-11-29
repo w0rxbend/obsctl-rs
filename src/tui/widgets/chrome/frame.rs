@@ -32,6 +32,19 @@ pub const ASCII_BORDER: border::Set = border::Set {
 /// that last step is invisible in a normal terminal and only shows up as
 /// mojibake for the users who asked for ASCII output, so it happens here
 /// instead of at seven call sites.
+/// The ASCII frame of the focused panel or strip: `#` corners and `=` edges,
+/// so focus shows on a terminal that cannot show the colour difference.
+pub const ASCII_BORDER_FOCUSED: border::Set = border::Set {
+    top_left: "#",
+    top_right: "#",
+    bottom_left: "#",
+    bottom_right: "#",
+    vertical_left: "|",
+    vertical_right: "|",
+    horizontal_top: "=",
+    horizontal_bottom: "=",
+};
+
 pub fn bordered<'a>(
     look: impl Into<Appearance>,
     border_type: BorderType,
@@ -67,6 +80,21 @@ pub fn ascii_aware<'a>(block: Block<'a>, look: impl Into<Appearance>) -> Block<'
 
 /// How far a focused border is tinted toward the theme's secondary accent, so
 /// the focused panel reads as warmer rather than merely brighter.
+/// [`ascii_aware`] for a block that can hold focus: in ASCII mode a focused
+/// block gets [`ASCII_BORDER_FOCUSED`] instead of the plain set.
+pub fn ascii_aware_focus<'a>(
+    block: Block<'a>,
+    look: impl Into<Appearance>,
+    focused: bool,
+) -> Block<'a> {
+    let look: Appearance = look.into();
+    match (look.prefs.advanced_ui, focused) {
+        (true, _) => block,
+        (false, true) => block.border_set(ASCII_BORDER_FOCUSED),
+        (false, false) => block.border_set(ASCII_BORDER),
+    }
+}
+
 const FOCUS_ACCENT_MIX: f32 = 0.25;
 
 /// The border weight and colour that say "this is the panel the keyboard is
@@ -204,7 +232,7 @@ pub fn panel_badged<'a>(
         // the backdrop rather than being cut out of it.
         .style(Style::default().bg(theme.surface()))
         .title(Line::from(title_spans));
-    ascii_aware(block, look)
+    ascii_aware_focus(block, look, focused)
 }
 
 /// Draw `block` into `area` and hand back the interior left to fill, or

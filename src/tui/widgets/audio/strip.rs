@@ -74,7 +74,7 @@ pub(super) fn render_strip(
         .style(Style::default().bg(theme.surface()))
         .title_top(Line::from(Span::styled(format!(" {name} "), name_style)).centered())
         .title_bottom(footer_line(input, model).centered());
-    let block = chrome::ascii_aware(block, model);
+    let block = chrome::ascii_aware_focus(block, model, selected);
 
     let Some(inner) = chrome::frame(f, rect, block) else {
         return;
