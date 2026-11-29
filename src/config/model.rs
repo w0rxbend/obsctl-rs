@@ -2,6 +2,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::scene_profiles::{ActiveSceneProfile, SceneVisibility, same_profile_name};
 
+/// The config file format version obsctl reads and writes. Shared with the
+/// Crystal obsctl, which writes the same `version:` key.
+pub const CONFIG_VERSION: u32 = 1;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(from = "ConfigDocument")]
 pub struct Config {
@@ -84,7 +88,7 @@ fn default_version() -> u32 {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            version: 1,
+            version: CONFIG_VERSION,
             server: ServerConfig::default(),
             connection: ConnectionConfig::default(),
             reconnect: ReconnectConfig::default(),

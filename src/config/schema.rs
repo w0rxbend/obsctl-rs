@@ -45,7 +45,7 @@ fn config_invalid(message: impl Into<String>) -> ObsctlError {
 }
 
 fn validate_version(version: u32) -> Result<()> {
-    if version != 1 {
+    if version != super::model::CONFIG_VERSION {
         return Err(config_invalid(format!(
             "unsupported config version: {version}"
         )));
