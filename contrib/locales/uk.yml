@@ -57,6 +57,9 @@ cli:
 
   proxy:
     unsupported_command: "команда %{command} не підтримується для проксіювання через сервер"
+    percent_out_of_range: "відсоток має бути в межах 0-100"
+    invalid_command_name: "неприпустима назва команди: %{error}"
+    unknown_error: "невідома помилка"
 
   client:
     server_unavailable_intro: "сервер obsctl не запущено."
@@ -88,6 +91,7 @@ tui:
 
   header:
     title: " ◈ OBSCTL // ЦЕНТР КЕРУВАННЯ ТРАНСЛЯЦІЄЮ "
+    frame_counter: "кадр %{frame}"
     title_ascii: " OBSCTL // ЦЕНТР КЕРУВАННЯ ТРАНСЛЯЦІЄЮ "
     subtitle: "  консоль автоматизації студії"
     daemon_connected: "демон: з'єднано"
@@ -131,8 +135,31 @@ tui:
     gain_silent: "-inf dB"
     muted: "тиша"
 
+  # Підписи й значення метрик живої панелі (`tui::widgets::live_bar`).
+  metrics:
+    fps: "FPS %{fps}"
+    net: "МЕРЕЖА %{bitrate} "
+    cpu: "ЦП"
+    mem: "ПАМ"
+    kbps: "%{value}кбіт/с"
+    kbps_unknown: "--кбіт/с"
+    compact: "ЦП %{cpu}%  FPS %{fps}  ПАМ %{mem}МБ  %{bitrate}"
+
+  # Позначки рівнів журналу (`tui::widgets::logs`).
+  log_level:
+    trace: "TRACE"
+    debug: "DEBUG"
+    info: "INFO"
+    warn: "WARN"
+    error: "ERROR"
+
   stats:
     title: "Статистика // Стан трансляції"
+    label_fps: "FPS"
+    label_frame: "КАДР"
+    target: "  ціль %{target}"
+    budget: "  %{percent}% бюджету"
+    budget_unknown: "  -- бюджету"
     hint: "кадри"
     waiting_for_metrics: "очікування метрик OBS…"
     scope_this_stream: "ця трансляція"

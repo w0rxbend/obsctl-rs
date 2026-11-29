@@ -116,14 +116,15 @@ fn style_for_level(level: LogLevel, theme: Theme) -> Style {
     }
 }
 
-fn level_label(level: LogLevel) -> &'static str {
-    match level {
-        LogLevel::Trace => "TRACE",
-        LogLevel::Debug => "DEBUG",
-        LogLevel::Info => "INFO",
-        LogLevel::Warn => "WARN",
-        LogLevel::Error => "ERROR",
-    }
+fn level_label(level: LogLevel) -> String {
+    let key = match level {
+        LogLevel::Trace => "tui.log_level.trace",
+        LogLevel::Debug => "tui.log_level.debug",
+        LogLevel::Info => "tui.log_level.info",
+        LogLevel::Warn => "tui.log_level.warn",
+        LogLevel::Error => "tui.log_level.error",
+    };
+    t!(key).into_owned()
 }
 
 #[cfg(test)]

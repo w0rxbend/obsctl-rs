@@ -129,11 +129,11 @@ fn fps_line(model: &TuiModel, fps: f64, target: f64, health: Health) -> Line<'st
         anim::sparkline_ascii(model.metrics.fps.samples(), GRAPH_WIDTH)
     };
     Line::from(vec![
-        label(model, "FPS"),
+        label(model, &t!("tui.stats.label_fps")),
         value(format!("{fps:>7.1}"), health_color(health, theme)),
         Span::styled(format!("  {graph}"), Style::default().fg(theme.info)),
         Span::styled(
-            format!("  target {target:.0}"),
+            t!("tui.stats.target", target = format!("{target:.0}")).into_owned(),
             Style::default().fg(theme.muted),
         ),
     ])
@@ -147,14 +147,18 @@ fn frame_time_line(
 ) -> Line<'static> {
     let theme = model.appearance.theme;
     let trailing = match usage {
-        Some(usage) => format!("  {:.0}% budget", usage * 100.0),
-        None => "  -- budget".to_string(),
+        Some(usage) => t!(
+            "tui.stats.budget",
+            percent = format!("{:.0}", usage * 100.0)
+        )
+        .into_owned(),
+        None => t!("tui.stats.budget_unknown").into_owned(),
     };
     // The budget bar heats up along its length: cool at the left edge, danger
     // at the right, so a filling bar reads as approaching the deadline even
     // before the percentage is read.
     let mut spans = vec![
-        label(model, "FRAME"),
+        label(model, &t!("tui.stats.label_frame")),
         value(format!("{render_ms:>5.2}ms"), health_color(health, theme)),
         Span::raw("  "),
     ];

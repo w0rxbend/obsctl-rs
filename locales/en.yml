@@ -53,6 +53,9 @@ cli:
 
   proxy:
     unsupported_command: "command %{command} is not supported for server proxying"
+    percent_out_of_range: "percent must be 0-100"
+    invalid_command_name: "invalid command name: %{error}"
+    unknown_error: "unknown error"
 
   client:
     server_unavailable_intro: "obsctl server is not running."
@@ -84,6 +87,7 @@ tui:
 
   header:
     title: " ◈ OBSCTL // BROADCAST COMMAND CENTER "
+    frame_counter: "frame %{frame}"
     title_ascii: " OBSCTL // BROADCAST COMMAND CENTER "
     subtitle: "  studio automation console"
     daemon_connected: "daemon: connected"
@@ -133,8 +137,31 @@ tui:
     gain_silent: "-inf dB"
     muted: "mute"
 
+  # The live bar's metric labels and values (`tui::widgets::live_bar`).
+  metrics:
+    fps: "FPS %{fps}"
+    net: "NET %{bitrate} "
+    cpu: "CPU"
+    mem: "MEM"
+    kbps: "%{value}kbps"
+    kbps_unknown: "--kbps"
+    compact: "CPU %{cpu}%  FPS %{fps}  MEM %{mem}MB  %{bitrate}"
+
+  # Log-level tags in the log pane (`tui::widgets::logs`).
+  log_level:
+    trace: "TRACE"
+    debug: "DEBUG"
+    info: "INFO"
+    warn: "WARN"
+    error: "ERROR"
+
   stats:
     title: "Stats // Stream Health"
+    label_fps: "FPS"
+    label_frame: "FRAME"
+    target: "  target %{target}"
+    budget: "  %{percent}% budget"
+    budget_unknown: "  -- budget"
     hint: "frames"
     waiting_for_metrics: "waiting for OBS metrics…"
     # Which frame counters the drop rows are counting: the current broadcast,

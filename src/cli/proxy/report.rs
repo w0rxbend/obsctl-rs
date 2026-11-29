@@ -48,9 +48,10 @@ impl ProxyCtx {
     }
 
     pub(super) fn emit_response_error(&self, error: Option<&ErrorPayload>) -> i32 {
+        let unknown = t!("cli.proxy.unknown_error");
         let (code, message) = error
             .map(|e| (e.code.as_str(), e.message.as_str()))
-            .unwrap_or((PublicErrorCode::ServerError.as_str(), "unknown error"));
+            .unwrap_or((PublicErrorCode::ServerError.as_str(), &unknown));
         self.report(Outcome {
             exit_code: exit_code_for_public_error_code(code),
             code: code.to_string(),

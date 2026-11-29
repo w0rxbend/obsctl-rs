@@ -133,14 +133,14 @@ fn throughput_spans(model: &TuiModel, theme: Theme) -> Vec<Span<'static>> {
     let mut spans = vec![
         chrome::separator(model),
         Span::styled(
-            format!("FPS {:.1}", stats.active_fps),
+            t!("tui.metrics.fps", fps = format!("{:.1}", stats.active_fps)).into_owned(),
             Style::default()
                 .fg(theme.success)
                 .add_modifier(Modifier::BOLD),
         ),
         chrome::separator(model),
         Span::styled(
-            format!("NET {bitrate} "),
+            t!("tui.metrics.net", bitrate = bitrate).into_owned(),
             Style::default()
                 .fg(theme.accent_alt)
                 .add_modifier(Modifier::BOLD),
@@ -198,7 +198,7 @@ fn meters_line(model: &TuiModel, theme: Theme) -> Line<'static> {
 
     let mut spans = meter(
         model,
-        "CPU",
+        &t!("tui.metrics.cpu"),
         format!("{:>5.1}%", stats.cpu_usage_percent),
         stats.cpu_usage_percent,
         cpu_peak,
@@ -208,7 +208,7 @@ fn meters_line(model: &TuiModel, theme: Theme) -> Line<'static> {
     spans.push(chrome::separator(model));
     spans.extend(meter(
         model,
-        "MEM",
+        &t!("tui.metrics.mem"),
         format!("{:>5.0}MB", stats.memory_usage_mb),
         stats.memory_usage_mb,
         memory_peak,
@@ -278,8 +278,8 @@ fn ascii_meter(model: &TuiModel, current: f64, scale_max: f64) -> String {
 fn bitrate_text(model: &TuiModel) -> String {
     model
         .stream_bitrate_kbps()
-        .map(|value| format!("{value:.0}kbps"))
-        .unwrap_or_else(|| "--kbps".to_string())
+        .map(|value| t!("tui.metrics.kbps", value = format!("{value:.0}")).into_owned())
+        .unwrap_or_else(|| t!("tui.metrics.kbps_unknown").into_owned())
 }
 
 /// Highest value seen this session, never below the live one so the marker
@@ -294,13 +294,14 @@ fn memory_scale(peak_mb: f64) -> f64 {
 fn compact_metrics(model: &TuiModel, theme: Theme) -> Span<'static> {
     match model.stats() {
         Some(stats) => Span::styled(
-            format!(
-                "CPU {:.1}%  FPS {:.1}  MEM {:.0}MB  {}",
-                stats.cpu_usage_percent,
-                stats.active_fps,
-                stats.memory_usage_mb,
-                bitrate_text(model)
-            ),
+            t!(
+                "tui.metrics.compact",
+                cpu = format!("{:.1}", stats.cpu_usage_percent),
+                fps = format!("{:.1}", stats.active_fps),
+                mem = format!("{:.0}", stats.memory_usage_mb),
+                bitrate = bitrate_text(model)
+            )
+            .into_owned(),
             Style::default().fg(theme.info),
         ),
         None => chrome::placeholder_span(

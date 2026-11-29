@@ -67,7 +67,11 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
                 Style::default().fg(theme.border),
             ),
             Span::styled(
-                format!("frame {:06}", model.anim.frame),
+                t!(
+                    "tui.header.frame_counter",
+                    frame = format!("{:06}", model.anim.frame)
+                )
+                .into_owned(),
                 Style::default().fg(theme.info),
             ),
         ]);

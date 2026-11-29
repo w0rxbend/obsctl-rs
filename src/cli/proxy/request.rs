@@ -6,6 +6,7 @@ use crate::cli::args::Commands;
 use crate::domain::volume::VolumePercent;
 use crate::error::ObsctlError;
 use crate::ipc::protocol::CommandPayload;
+use rust_i18n::t;
 
 /// What a CLI subcommand turns into on the IPC wire.
 ///
@@ -120,7 +121,7 @@ pub(in crate::cli) fn proxy_payload(cmd: &Commands) -> ProxyRequest {
             // being trusted to the parser.
             if VolumePercent::new(*percent).is_none() {
                 return ProxyRequest::Invalid(ObsctlError::CommandParseError(
-                    "percent must be 0-100".to_string(),
+                    t!("cli.proxy.percent_out_of_range").into_owned(),
                 ));
             }
             send_with_target(target, |target| {

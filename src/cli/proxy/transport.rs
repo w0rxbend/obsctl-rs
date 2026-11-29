@@ -55,9 +55,9 @@ impl ProxyCtx {
         // struct anyone could fill in with an arbitrary name, and a malformed
         // name must be refused before a connection is opened rather than after.
         if let Err(error) = validate_command_name(&payload.name) {
-            return self.emit_local_error(&ObsctlError::CommandParseError(format!(
-                "invalid command name: {error}"
-            )));
+            return self.emit_local_error(&ObsctlError::CommandParseError(
+                t!("cli.proxy.invalid_command_name", error = error.to_string()).into_owned(),
+            ));
         }
 
         let rt = match Self::rt() {
