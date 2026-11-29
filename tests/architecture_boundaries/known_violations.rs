@@ -38,7 +38,7 @@ pub const KNOWN_VIOLATIONS: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "R13",
-        "src/tui/widgets/audio.rs",
+        "src/tui/widgets/audio/strip.rs",
         "crate::obs::state",
         "T-403",
     ),

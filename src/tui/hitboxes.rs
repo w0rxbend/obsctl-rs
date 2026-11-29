@@ -139,7 +139,7 @@ pub(crate) fn index_at(
     pos: Position,
 ) -> Option<usize> {
     match panel {
-        FocusPanel::Audio => widgets::audio::strip_index_at(
+        FocusPanel::Audio => widgets::audio::geometry::strip_index_at(
             content_rect(area),
             model.panel_len(panel),
             model.panel_cursor(panel),
@@ -187,9 +187,9 @@ impl Hitboxes {
         let rows_in = |area: Rect| usize::from(content_rect(area).height);
         let items = match (&model.view, model.focus) {
             (View::Settings, _) => rows_in(self.settings_list),
-            (View::Main, FocusPanel::Audio) => {
-                widgets::audio::visible_strips(content_rect(self[FocusPanel::Audio]).width)
-            }
+            (View::Main, FocusPanel::Audio) => widgets::audio::geometry::visible_strips(
+                content_rect(self[FocusPanel::Audio]).width,
+            ),
             (View::Main, panel) => rows_in(self[panel]),
         };
         (items / 2).max(1)
