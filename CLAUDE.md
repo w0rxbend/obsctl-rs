@@ -50,7 +50,7 @@ Crate layout — package `obsctl-rs`, lib crate `obsctl_rs`, binary `obsctl`. `m
 
 | Module | Role |
 |---|---|
-| `cli` | `args` (clap derive), `router` (mode dispatch + logger init), `client_commands` (proxy commands → IPC → exit code) |
+| `cli` | `args` (clap derive), `router` (mode dispatch), `startup` (config path + load), `logging`, `exit`, `async_runtime`, `commands/*` (init, validate, server, tui, service), `setup_wizard`, `proxy` (proxy request building), `client_commands` (proxy commands → IPC → exit code) |
 | `ipc` | Public wire contract: `protocol` (message enums, `PublicErrorCode`, `Topic`), `codec` (newline-framed JSON), `unix_server`/`unix_client`, `broadcast` (`BroadcastHub`), `dispatch` (`CommandDispatch`, `CommandLanes`), `client_registry`, `socket_path` |
 | `server` | Daemon internals: `daemon` (startup/socket lifecycle), `wiring` (composition root: builds the object graph for `daemon` and tests), `commands` (IPC command → OBS request: executor, args, lanes), `state` (cached `ObsSnapshot`: store, projection, reducer, broadcasts), `shared` (`ObsLink`, `ConfigStore`, `ReconnectHandle`), `supervisor` (connect/reconnect loop, refresh, event pump and adapter, stats poller, `connection_params`, `reconnect_policy`) |
 | `obs` | obs-websocket client: `connection`, `auth`, `client` (implementation — *restricted*) with `identify`/`transport`/`pending`, `events` (event decoding), `requests` (typed builders), `responses` (reply decoding; obs-websocket keys stay here), `queries` (request + decode, what the server calls), `state` (`ObsSnapshot`, shared with clients), `protocol` |

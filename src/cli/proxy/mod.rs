@@ -1,0 +1,34 @@
+//! Proxy subcommands: send one command to the daemon and report the reply.
+
+pub(super) mod request;
+
+use rust_i18n::t;
+
+use self::request::{ProxyRequest, proxy_payload};
+use crate::cli::args::Commands;
+use crate::cli::client_commands::ProxyCtx;
+use crate::cli::exit::fail;
+use crate::cli::startup::Startup;
+
+pub(in crate::cli) fn run_proxy(startup: &Startup, cmd: Commands, json_output: bool) -> i32 {
+    // The config is checked before the subcommand is examined, which is the
+    // order this function has always used: if the config cannot be loaded, the
+    // user hears about that first, whatever they were trying to run.
+    let socket_path = match startup.runtime() {
+        Ok(runtime) => runtime.socket_path.clone(),
+        Err(error) => return fail(t!("cli.config.load_failed", error = error)),
+    };
+    let ctx = ProxyCtx {
+        socket_path,
+        json_output,
+    };
+
+    match proxy_payload(&cmd) {
+        ProxyRequest::Send(payload, render) => ctx.run_proxy_with(payload, render),
+        ProxyRequest::Invalid(error) => ctx.emit_local_error(&error),
+        ProxyRequest::NotProxied => fail(t!(
+            "cli.proxy.unsupported_command",
+            command = format!("{cmd:?}")
+        )),
+    }
+}
