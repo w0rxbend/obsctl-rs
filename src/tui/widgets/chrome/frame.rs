@@ -9,7 +9,7 @@ use ratatui::widgets::{Block, BorderType, Borders};
 
 use super::label::{heading, self_badge};
 use crate::tui::anim;
-use crate::tui::model::TuiModel;
+use crate::tui::appearance::Appearance;
 
 pub const ASCII_BORDER: border::Set = border::Set {
     top_left: "+",
@@ -32,11 +32,12 @@ pub const ASCII_BORDER: border::Set = border::Set {
 /// mojibake for the users who asked for ASCII output, so it happens here
 /// instead of at seven call sites.
 pub fn bordered<'a>(
-    model: &TuiModel,
+    look: impl Into<Appearance>,
     border_type: BorderType,
     border_color: Color,
     title: impl Into<Line<'a>>,
 ) -> Block<'a> {
+    let look: Appearance = look.into();
     ascii_aware(
         Block::default()
             .borders(Borders::ALL)
@@ -45,17 +46,18 @@ pub fn bordered<'a>(
             // Chrome rows are cards too: the same lifted surface the
             // selectable panels get, so the whole screen sits on one
             // backdrop.
-            .style(Style::default().bg(model.appearance.theme.surface()))
+            .style(Style::default().bg(look.prefs.theme.surface()))
             .title(title),
-        model,
+        look,
     )
 }
 
 /// Swap a block's box-drawing border for the ASCII one when the model is in
 /// no-icon mode. Both [`bordered`] and [`panel`] apply this already; call it
 /// directly only for a block built some other way.
-pub fn ascii_aware<'a>(block: Block<'a>, model: &TuiModel) -> Block<'a> {
-    if model.appearance.advanced_ui {
+pub fn ascii_aware<'a>(block: Block<'a>, look: impl Into<Appearance>) -> Block<'a> {
+    let look: Appearance = look.into();
+    if look.prefs.advanced_ui {
         block
     } else {
         block.border_set(ASCII_BORDER)
@@ -73,22 +75,23 @@ const FOCUS_ACCENT_MIX: f32 = 0.25;
 /// The panel chrome and the audio strips each decided this themselves, which
 /// is how the two ended up one edit away from disagreeing about what focus
 /// looks like.
-pub fn focus_frame(model: &TuiModel, focused: bool) -> (BorderType, Color) {
+pub fn focus_frame(look: impl Into<Appearance>, focused: bool) -> (BorderType, Color) {
+    let look: Appearance = look.into();
     let border_type = if focused {
         BorderType::Thick
     } else {
         BorderType::Rounded
     };
-    let color = if focused && model.appearance.advanced_ui {
+    let color = if focused && look.prefs.advanced_ui {
         anim::blend(
-            model.appearance.theme.border_focus,
-            model.appearance.theme.accent_alt,
+            look.prefs.theme.border_focus,
+            look.prefs.theme.accent_alt,
             FOCUS_ACCENT_MIX,
         )
     } else if focused {
-        model.appearance.theme.border_focus
+        look.prefs.theme.border_focus
     } else {
-        model.appearance.theme.border
+        look.prefs.theme.border
     };
     (border_type, color)
 }
@@ -99,12 +102,18 @@ pub fn focus_frame(model: &TuiModel, focused: bool) -> (BorderType, Color) {
 ///
 /// The live bar, the status pane and the connection notice all animate their
 /// frame this way; only the two colours and how far the tint travels differ.
-pub fn breathing_border(model: &TuiModel, base: Color, toward: Color, amount: f32) -> Color {
-    if model.appearance.advanced_ui {
+pub fn breathing_border(
+    look: impl Into<Appearance>,
+    base: Color,
+    toward: Color,
+    amount: f32,
+) -> Color {
+    let look: Appearance = look.into();
+    if look.prefs.advanced_ui {
         anim::blend(
             base,
             toward,
-            model.anim.pulse(anim::PULSE_PERIOD_TICKS) * amount,
+            look.anim.pulse(anim::PULSE_PERIOD_TICKS) * amount,
         )
     } else {
         base
@@ -119,9 +128,10 @@ pub fn panel<'a>(
     hint: &'a str,
     count: usize,
     focused: bool,
-    model: &TuiModel,
+    look: impl Into<Appearance>,
 ) -> Block<'a> {
-    panel_badged(icon, label, None, hint, count, focused, model)
+    let look: Appearance = look.into();
+    panel_badged(icon, label, None, hint, count, focused, look)
 }
 
 /// [`panel`] with one extra phrase in the title, between the count and the
@@ -145,22 +155,23 @@ pub fn panel_badged<'a>(
     hint: &'a str,
     count: usize,
     focused: bool,
-    model: &TuiModel,
+    look: impl Into<Appearance>,
 ) -> Block<'a> {
-    let theme = model.appearance.theme;
+    let look: Appearance = look.into();
+    let theme = look.prefs.theme;
     // Keep a full visual gutter after wide emoji glyphs. Some terminals render
     // emoji in two cells, making a single following space appear collapsed.
     let title_text = format!(" {icon}  {label} ");
-    let mut title_spans = heading(model, title_text, theme.accent, theme.accent_alt).spans;
+    let mut title_spans = heading(look, title_text, theme.accent, theme.accent_alt).spans;
     // The count rides the focus state: a focused panel's badge lights up in
     // the accent, an unfocused one's sits on the meter track — so the chrome
     // itself says where the keyboard is, even before the border registers.
-    let count_bg = if focused && model.appearance.advanced_ui {
+    let count_bg = if focused && look.prefs.advanced_ui {
         theme.gradient(0.25)
     } else {
         theme.track()
     };
-    let count_fg = if focused && model.appearance.advanced_ui {
+    let count_fg = if focused && look.prefs.advanced_ui {
         theme.on_color(count_bg)
     } else {
         theme.muted
@@ -174,7 +185,7 @@ pub fn panel_badged<'a>(
     ));
     if let Some(badge) = badge {
         title_spans.push(Span::raw(" "));
-        title_spans.push(self_badge(model, badge));
+        title_spans.push(self_badge(look, badge));
     }
     if !hint.is_empty() {
         title_spans.push(Span::styled(
@@ -183,7 +194,7 @@ pub fn panel_badged<'a>(
         ));
     }
 
-    let (border_type, border_color) = focus_frame(model, focused);
+    let (border_type, border_color) = focus_frame(look, focused);
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(border_type)
@@ -192,7 +203,7 @@ pub fn panel_badged<'a>(
         // the backdrop rather than being cut out of it.
         .style(Style::default().bg(theme.surface()))
         .title(Line::from(title_spans));
-    ascii_aware(block, model)
+    ascii_aware(block, look)
 }
 
 /// Draw `block` into `area` and hand back the interior left to fill, or

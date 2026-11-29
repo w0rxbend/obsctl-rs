@@ -5,7 +5,7 @@ use ratatui::style::Style;
 use ratatui::text::Span;
 use rust_i18n::t;
 
-use crate::tui::model::TuiModel;
+use crate::tui::appearance::Appearance;
 
 /// Pick between a box-drawing / chart / typography glyph and its plain-ASCII
 /// stand-in, on `advanced_ui` alone.
@@ -22,8 +22,13 @@ use crate::tui::model::TuiModel;
 /// Unicode on, the status pane drew its big letters out of `#` while the
 /// settings swatches and the stats bars beside it stayed `█`. Naming the
 /// decision is what stops the two from being answered differently.
-pub fn glyph(model: &TuiModel, advanced: &'static str, plain: &'static str) -> &'static str {
-    if model.appearance.advanced_ui {
+pub fn glyph(
+    look: impl Into<Appearance>,
+    advanced: &'static str,
+    plain: &'static str,
+) -> &'static str {
+    let look: Appearance = look.into();
+    if look.prefs.advanced_ui {
         advanced
     } else {
         plain
@@ -38,21 +43,27 @@ pub fn glyph(model: &TuiModel, advanced: &'static str, plain: &'static str) -> &
 /// and which of the two a widget wants is a question about what the terminal
 /// can draw — arrows, box drawing, typographic punctuation — so it is decided
 /// on `advanced_ui`, not on whether the user asked for emoji. Only an inline
-/// pictogram literal (`model.symbol("🎬", "S")`) is a `show_icons` question.
+/// pictogram literal (`look.symbol("🎬", "S")`) is a `show_icons` question.
 ///
-/// Writing `t!(glyph(model, a, b))` by hand worked, but it left the choice
-/// looking interchangeable with `t!(model.symbol(a, b))`, which reads the
+/// Writing `t!(glyph(look, a, b))` by hand worked, but it left the choice
+/// looking interchangeable with `t!(look.symbol(a, b))`, which reads the
 /// other switch — and the two spellings had already drifted apart across the
 /// panels. Naming the lookup is what keeps every hint answering the same
 /// question.
-pub fn phrase(model: &TuiModel, advanced_key: &'static str, plain_key: &'static str) -> String {
-    t!(glyph(model, advanced_key, plain_key)).to_string()
+pub fn phrase(
+    look: impl Into<Appearance>,
+    advanced_key: &'static str,
+    plain_key: &'static str,
+) -> String {
+    let look: Appearance = look.into();
+    t!(glyph(look, advanced_key, plain_key)).to_string()
 }
 
 /// [`glyph`] for the call sites that build a string a character at a time,
 /// such as the fill and empty cells of a bar.
-pub fn glyph_char(model: &TuiModel, advanced: char, plain: char) -> char {
-    if model.appearance.advanced_ui {
+pub fn glyph_char(look: impl Into<Appearance>, advanced: char, plain: char) -> char {
+    let look: Appearance = look.into();
+    if look.prefs.advanced_ui {
         advanced
     } else {
         plain
@@ -65,10 +76,11 @@ pub fn glyph_char(model: &TuiModel, advanced: char, plain: char) -> char {
 /// to the two spaces either side; one file changing its gutter would have
 /// silently unaligned the two rows the user sees stacked on top of each
 /// other.
-pub fn separator(model: &TuiModel) -> Span<'static> {
+pub fn separator(look: impl Into<Appearance>) -> Span<'static> {
+    let look: Appearance = look.into();
     Span::styled(
-        glyph(model, "  │  ", "  |  "),
-        Style::default().fg(model.appearance.theme.border),
+        glyph(look, "  │  ", "  |  "),
+        Style::default().fg(look.prefs.theme.border),
     )
 }
 
@@ -83,8 +95,9 @@ pub fn separator(model: &TuiModel) -> Span<'static> {
 /// idea. Writing the sentence once in its typographic form and passing it
 /// through here keeps the pair in step — which is what `connection` was
 /// already doing by hand for its em dash.
-pub fn typographic(model: &TuiModel, text: &str) -> String {
-    if model.appearance.advanced_ui {
+pub fn typographic(look: impl Into<Appearance>, text: &str) -> String {
+    let look: Appearance = look.into();
+    if look.prefs.advanced_ui {
         text.to_string()
     } else {
         text.replace('…', "...").replace('—', "-")

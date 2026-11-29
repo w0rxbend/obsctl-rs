@@ -5,7 +5,7 @@ use ratatui::text::Span;
 
 use super::glyph::glyph_char;
 use crate::tui::anim;
-use crate::tui::model::TuiModel;
+use crate::tui::appearance::Appearance;
 
 /// A fixed-width filled/empty bar. `None` (nothing measured yet) draws as all
 /// empty, so the row keeps its width instead of collapsing.
@@ -13,9 +13,10 @@ use crate::tui::model::TuiModel;
 /// The live bar's ASCII meter and the stats pane's frame-budget bar built the
 /// same string with the same two glyph pairs; the ratio and the width are the
 /// only things that legitimately differ.
-pub fn ratio_bar(model: &TuiModel, ratio: Option<f64>, width: usize) -> String {
-    let full = glyph_char(model, '█', '#');
-    let empty = glyph_char(model, '░', '-');
+pub fn ratio_bar(look: impl Into<Appearance>, ratio: Option<f64>, width: usize) -> String {
+    let look: Appearance = look.into();
+    let full = glyph_char(look, '█', '#');
+    let empty = glyph_char(look, '░', '-');
     let Some(ratio) = ratio else {
         return std::iter::repeat_n(empty, width).collect();
     };
@@ -34,16 +35,17 @@ const EIGHTHS: [char; 9] = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇'
 /// row keeps its width. Falls back to [`ratio_bar`] in a single span when the
 /// advanced UI is off.
 pub fn meter(
-    model: &TuiModel,
+    look: impl Into<Appearance>,
     ratio: Option<f64>,
     width: usize,
     from: Color,
     to: Color,
 ) -> Vec<Span<'static>> {
-    let theme = model.appearance.theme;
-    if !model.appearance.advanced_ui {
+    let look: Appearance = look.into();
+    let theme = look.prefs.theme;
+    if !look.prefs.advanced_ui {
         return vec![Span::styled(
-            ratio_bar(model, ratio, width),
+            ratio_bar(look, ratio, width),
             Style::default().fg(to),
         )];
     }

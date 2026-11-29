@@ -55,30 +55,6 @@ pub const KNOWN_VIOLATIONS: &[(&str, &str, &str, &str)] = &[
         "T-403",
     ),
     (
-        "R17",
-        "src/tui/widgets/chrome/frame.rs",
-        "crate::tui::model",
-        "T-341",
-    ),
-    (
-        "R17",
-        "src/tui/widgets/chrome/glyph.rs",
-        "crate::tui::model",
-        "T-341",
-    ),
-    (
-        "R17",
-        "src/tui/widgets/chrome/label.rs",
-        "crate::tui::model",
-        "T-341",
-    ),
-    (
-        "R17",
-        "src/tui/widgets/chrome/meter.rs",
-        "crate::tui::model",
-        "T-341",
-    ),
-    (
         "R22b",
         "src/runtime/logger.rs",
         "std::fs::OpenOptions",

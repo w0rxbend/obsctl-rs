@@ -40,7 +40,7 @@ use crate::obs::state::{
     AudioState, ObsSnapshot, ObsStats, SceneProfileState, SceneState, ServerStatus,
 };
 use crate::tui::anim::AnimClock;
-use crate::tui::appearance::AppearancePrefs;
+use crate::tui::appearance::{Appearance, AppearancePrefs};
 use crate::tui::completion::{self, CompletionSource};
 use crate::tui::theme;
 use crate::tui::theme::Theme;
@@ -185,7 +185,15 @@ impl TuiModel {
     }
 
     pub fn symbol(&self, rich: &'static str, ascii: &'static str) -> &'static str {
-        if self.rich_ui() { rich } else { ascii }
+        self.appearance_view().symbol(rich, ascii)
+    }
+
+    /// The appearance widgets draw with this frame.
+    pub fn appearance_view(&self) -> Appearance {
+        Appearance {
+            prefs: self.appearance,
+            anim: self.anim,
+        }
     }
 
     pub fn rich_ui(&self) -> bool {
@@ -762,6 +770,12 @@ impl TuiModel {
 
     pub fn scene_profile_back(&mut self) {
         self.with_editor(|editor, catalog| editor.back(catalog));
+    }
+}
+
+impl From<&TuiModel> for Appearance {
+    fn from(model: &TuiModel) -> Self {
+        model.appearance_view()
     }
 }
 
