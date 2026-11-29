@@ -119,7 +119,7 @@ mod tests {
     use crate::ipc::client_registry::ClientRegistry;
     use crate::ipc::protocol::{CommandPayload, ServerMessage};
     use crate::server::command_executor::CommandExecutorConfig;
-    use crate::server::state_store::StateStore;
+    use crate::server::state::StateStore;
 
     use super::*;
 

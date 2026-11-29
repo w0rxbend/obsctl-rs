@@ -18,7 +18,7 @@ use crate::server::{
     command_executor::{CommandExecutor, CommandExecutorConfig},
     command_lanes::ExecutorLanes,
     obs_supervisor::{ObsSupervisor, ObsSupervisorConfig},
-    state_store::{ConfigProjection, StateStore},
+    state::{ConfigProjection, StateStore},
 };
 
 /// What the daemon is built from.

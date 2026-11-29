@@ -1,6 +1,6 @@
 use crate::obs::{client::ObsClient, requests, state::ObsStats};
 use crate::server::connection_scope::ConnectionScope;
-use crate::server::state_store::{PolledMetrics, StateStore};
+use crate::server::state::{PolledMetrics, StateStore};
 
 const STATS_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
 

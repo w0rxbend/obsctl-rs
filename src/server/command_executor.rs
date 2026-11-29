@@ -47,7 +47,7 @@ use crate::server::{
         required_u8_percentage, validate_payload,
     },
     log_relay::ServerLog,
-    state_store::{ConfigProjection, StateStore},
+    state::{ConfigProjection, StateStore},
 };
 
 /// What happened when a freshly dumped config was read back in.

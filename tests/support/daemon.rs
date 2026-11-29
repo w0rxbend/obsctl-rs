@@ -15,7 +15,7 @@ use obsctl_rs::{
     obs::{client::ObsClient, state::ObsSnapshot},
     server::{
         command_lanes::ExecutorLanes,
-        state_store::StateStore,
+        state::StateStore,
         wiring::{DaemonInputs, DaemonServices},
     },
 };

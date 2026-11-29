@@ -90,7 +90,7 @@ pub const KNOWN_VIOLATIONS: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "R20b",
-        "src/server/state_store.rs",
+        "src/server/state/mod.rs",
         "crate::obs::client",
         "T-312",
     ),

@@ -16,7 +16,7 @@ use crate::obs::{
 use crate::server::connection_scope::ConnectionScope;
 use crate::server::log_relay::ServerLog;
 use crate::server::snapshot_refresh::{SnapshotRefresher, spawn_event_pump, spawn_refresh_worker};
-use crate::server::state_store::{ObsVersions, StateStore};
+use crate::server::state::{ObsVersions, StateStore};
 use crate::server::stats_poller::spawn_stats_poller;
 use crate::server::supervisor::connection_params::connection_params;
 use crate::server::supervisor::reconnect_policy::ReconnectPolicy;

@@ -15,7 +15,7 @@ use crate::obs::{
 use crate::server::connection_scope::ConnectionScope;
 use crate::server::log_relay::ServerLog;
 use crate::server::obs_event_adapter::{log_obs_event, needs_full_refresh, normalize_obs_event};
-use crate::server::state_store::{
+use crate::server::state::{
     ConfigProjection, Listing, ObsVersions, OutputFlags, RawInputState, RefreshedObsState,
     StateStore,
 };

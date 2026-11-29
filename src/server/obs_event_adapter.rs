@@ -68,7 +68,7 @@ pub fn normalize_obs_event(event: &ObsEvent) -> Option<ObsEventPayload> {
 /// OBS reports "the set of scenes changed" without saying what it changed to,
 /// so there is nothing to apply: the only way to learn the new list is to ask
 /// for it. Every other event carries its own new value and is folded into the
-/// snapshot directly by `state_store::mutate_snapshot`.
+/// snapshot directly by `state::reducer::mutate_snapshot`.
 ///
 /// Written as an exhaustive match with no `_ =>` arm on purpose. This used to
 /// be a `matches!` against three variants inside the supervisor's event loop,
