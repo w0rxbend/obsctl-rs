@@ -4,8 +4,8 @@ use std::path::Path;
 
 use tokio::sync::mpsc;
 
+use crate::tui::gateway::session::SessionForwarder;
 use crate::tui::hitboxes::Hitboxes;
-use crate::tui::session::SessionForwarder;
 
 /// Everything an action might need that isn't the model itself.
 pub(in crate::tui) struct ActionCtx<'a> {

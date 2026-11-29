@@ -41,13 +41,15 @@ pub async fn send_command(path: &Path, payload: CommandPayload) -> Result<Server
 /// and aborts it. `R` reconnects even while connected, and the old forwarder
 /// used to keep running beside the new one, so every log line and event
 /// arrived once per press and a socket leaked each time.
-pub(super) struct SessionForwarder {
+pub(in crate::tui) struct SessionForwarder {
     tx: mpsc::Sender<std::result::Result<ServerMessage, String>>,
     current: std::sync::Mutex<Option<tokio::task::AbortHandle>>,
 }
 
 impl SessionForwarder {
-    pub(super) fn new(tx: mpsc::Sender<std::result::Result<ServerMessage, String>>) -> Self {
+    pub(in crate::tui) fn new(
+        tx: mpsc::Sender<std::result::Result<ServerMessage, String>>,
+    ) -> Self {
         Self {
             tx,
             current: std::sync::Mutex::new(None),
@@ -55,7 +57,7 @@ impl SessionForwarder {
     }
 
     /// Forward `session` from now on, stopping whatever was forwarded before.
-    pub(super) fn forward(&self, mut session: TuiEventSession) {
+    pub(in crate::tui) fn forward(&self, mut session: TuiEventSession) {
         let tx = self.tx.clone();
         let task = tokio::spawn(async move {
             loop {

@@ -122,8 +122,6 @@ const TUI_CONTROL: &[&str] = &[
     "crate::tui::input",
     "crate::tui::mouse",
     "crate::tui::gateway",
-    "crate::tui::daemon",
-    "crate::tui::session",
     "crate::tui::hitboxes",
 ];
 
@@ -304,8 +302,6 @@ pub const RULES: &[Rule] = &[
             "crate::tui::actions",
             "crate::tui::app",
             "crate::tui::gateway",
-            "crate::tui::daemon",
-            "crate::tui::session",
             "crate::tui::hitboxes",
             "crate::ipc::unix_client",
             "tokio",

@@ -6,7 +6,7 @@ use std::time::Duration;
 use tempfile::TempDir;
 
 use obsctl_rs::tui::{
-    event_applier::apply_server_message, model::TuiModel, session::TuiEventSession,
+    event_applier::apply_server_message, gateway::session::TuiEventSession, model::TuiModel,
 };
 
 use crate::support::daemon::TestDaemon;

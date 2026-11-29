@@ -1,10 +1,11 @@
 //! Dispatch tests: every action classified with no daemon running.
 
-use super::effects::{DaemonWork, Dispatched, persist_theme_choice};
+use super::effects::{DaemonWork, Dispatched};
 use super::{ActionCtx, ActionOutcome, dispatch};
 use crate::ipc::protocol::ServerCommand;
 use crate::obs::state::{AudioState, ObsSnapshot, SceneProfileState, SceneState};
 use crate::tui::action::{SceneProfileAction, TuiAction};
+use crate::tui::gateway::persist_theme_choice;
 use crate::tui::hitboxes::Hitboxes;
 use crate::tui::keymap::Pending;
 use crate::tui::model::{FocusPanel, SceneProfileRowKind, SceneProfileStage, TuiModel};
@@ -14,7 +15,7 @@ use tokio::sync::mpsc;
 /// Local actions never touch the socket, so the paths and channels here
 /// exist only to satisfy the struct — nothing in this test reads them.
 struct LocalCtx {
-    session: crate::tui::session::SessionForwarder,
+    session: crate::tui::gateway::session::SessionForwarder,
     vol_tx: mpsc::UnboundedSender<(String, u8)>,
     hits: Hitboxes,
 }
@@ -22,7 +23,7 @@ struct LocalCtx {
 impl LocalCtx {
     fn new() -> Self {
         Self {
-            session: crate::tui::session::SessionForwarder::new(mpsc::channel(1).0),
+            session: crate::tui::gateway::session::SessionForwarder::new(mpsc::channel(1).0),
             vol_tx: mpsc::unbounded_channel().0,
             hits: Hitboxes::default(),
         }
@@ -386,7 +387,7 @@ fn moving_the_picker_cursor_disarms_a_pending_delete() {
 /// A save says which entry it is replacing, and a profile being made for
 /// the first time replaces nothing.
 ///
-/// That difference is what `tui::daemon` turns into "switch to it" or
+/// That difference is what `tui::gateway` turns into "switch to it" or
 /// "leave the active profile alone" once the daemon has confirmed which
 /// case it really was, so the editor has to carry it accurately: an edit
 /// that lost its `editing` name would be saved as a second profile, and a

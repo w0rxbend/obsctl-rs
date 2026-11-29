@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use tokio::sync::mpsc;
 
-use crate::tui::daemon::send_set_volume;
+use crate::tui::gateway::send_set_volume;
 
 /// Trailing-edge debounce for volume changes. Receives the latest desired
 /// percentage per input, coalesces a burst of keypresses, and issues a single

@@ -18,12 +18,12 @@ use crate::ipc::protocol::{LogLevel, ServerMessage};
 use crate::tui::actions::{ActionCtx, ActionOutcome, handle_action};
 use crate::tui::appearance::AppearancePrefs;
 use crate::tui::event_applier::apply_server_message;
+use crate::tui::gateway::session::{SessionForwarder, TuiEventSession};
 use crate::tui::input::handle_key;
 use crate::tui::model::{TuiLogEntry, TuiModel};
 use crate::tui::mouse;
 use crate::tui::mouse::Hitboxes;
 use crate::tui::render::render;
-use crate::tui::session::{SessionForwarder, TuiEventSession};
 
 /// The channels the event loop selects over, opened together by
 /// [`start_session`] because they are only meaningful as a set.

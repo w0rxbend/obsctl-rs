@@ -4,8 +4,8 @@ pub mod anim;
 pub mod app;
 pub mod appearance;
 pub mod completion;
-pub mod daemon;
 pub mod event_applier;
+pub mod gateway;
 pub mod hitboxes;
 pub mod input;
 pub mod keymap;
@@ -14,7 +14,6 @@ pub mod model;
 pub mod mouse;
 pub mod render;
 pub mod series;
-pub mod session;
 pub mod spinner;
 #[cfg(test)]
 pub(crate) mod test_support;

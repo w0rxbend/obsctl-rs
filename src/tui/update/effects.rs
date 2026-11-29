@@ -1,18 +1,16 @@
 //! Daemon round-trips described as data, and running them.
 
-use std::path::Path;
-
 use rust_i18n::t;
 
 use super::outcome::{ActionCtx, ActionOutcome};
-use crate::config::{loader, writer};
 use crate::ipc::protocol::ServerCommand;
-use crate::tui::daemon::{
+use crate::tui::gateway::session::TuiEventSession;
+use crate::tui::gateway::{
     PaletteOutcome, ReplyStyle, activate_scene_profile, clear_scene_profile,
-    dispatch_palette_command, save_and_maybe_activate_scene_profile, send_simple_with_target,
+    dispatch_palette_command, persist_theme_choice, save_and_maybe_activate_scene_profile,
+    send_simple_with_target,
 };
 use crate::tui::model::TuiModel;
-use crate::tui::session::TuiEventSession;
 use crate::tui::theme::Theme;
 
 /// A daemon round-trip described as data rather than performed on the spot, so
@@ -88,7 +86,7 @@ impl DaemonWork {
             // A profile that did not exist before the keypress is switched on
             // by the same keypress: building one and then finding the scene
             // list unchanged is what made this feature look broken. Which
-            // saves qualify is decided from the reply, in `tui::daemon`.
+            // saves qualify is decided from the reply, in `tui::gateway`.
             DaemonWork::SceneProfileSave {
                 name,
                 hidden,
@@ -109,24 +107,6 @@ impl DaemonWork {
                 ActionOutcome::Status(clear_scene_profile(socket_path).await)
             }
         }
-    }
-}
-
-/// Best-effort write of the chosen theme id into `ui.theme` in the config
-/// file, preserving every other setting. Failures are reported to the
-/// palette result line but never block applying the theme in-memory.
-pub(super) async fn persist_theme_choice(config_path: Option<&Path>, theme_id: &str) -> String {
-    let Some(path) = config_path else {
-        return t!("tui.actions.theme_applied_no_config").into_owned();
-    };
-    let mut config = match loader::load_or_default(path) {
-        Ok(config) => config,
-        Err(e) => return t!("tui.actions.theme_applied_read_failed", error = e).into_owned(),
-    };
-    config.ui.theme = theme_id.to_string();
-    match writer::write_atomic(&config, path) {
-        Ok(()) => t!("tui.actions.theme_set", theme = theme_id).into_owned(),
-        Err(e) => t!("tui.actions.theme_applied_save_failed", error = e).into_owned(),
     }
 }
 

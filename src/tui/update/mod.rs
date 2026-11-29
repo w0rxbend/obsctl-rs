@@ -22,7 +22,7 @@ use crate::{
     ipc::protocol::ServerCommand,
     tui::{
         action::TuiAction,
-        daemon::ReplyStyle,
+        gateway::ReplyStyle,
         model::{CommandPaletteState, FocusPanel, SceneProfileCycle, TuiModel},
     },
 };
