@@ -58,7 +58,6 @@ pub fn normalize_obs_event(event: &ObsEvent) -> Option<ObsEventPayload> {
             scene_collection_name: scene_collection_name.clone(),
         }),
         ObsEvent::SceneCollectionListChanged => Some(ObsEventPayload::SceneCollectionListChanged),
-        ObsEvent::Other { .. } => None,
     }
 }
 
@@ -91,8 +90,7 @@ pub fn needs_full_refresh(event: &ObsEvent) -> bool {
         | ObsEvent::StreamStateChanged { .. }
         | ObsEvent::RecordStateChanged { .. }
         | ObsEvent::CurrentProfileChanged { .. }
-        | ObsEvent::CurrentSceneCollectionChanged { .. }
-        | ObsEvent::Other { .. } => false,
+        | ObsEvent::CurrentSceneCollectionChanged { .. } => false,
     }
 }
 
@@ -154,7 +152,7 @@ pub fn describe_obs_event(event: &ObsEvent) -> Option<String> {
             Some("OBS: scene collection list changed".to_string())
         }
         // High-frequency or uninteresting — don't flood the log.
-        ObsEvent::InputVolumeMeters { .. } | ObsEvent::Other { .. } => None,
+        ObsEvent::InputVolumeMeters { .. } => None,
     }
 }
 
@@ -173,7 +171,6 @@ pub fn log_obs_event(hub: &BroadcastHub, event: &ObsEvent) {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
 
     use super::*;
 
@@ -193,16 +190,6 @@ mod tests {
                 volume_db: -2.5,
             })
         );
-    }
-
-    #[test]
-    fn unknown_obs_events_do_not_create_public_payloads() {
-        let payload = normalize_obs_event(&ObsEvent::Other {
-            event_type: "VendorSpecificEvent".to_string(),
-            data: json!({ "raw": true }),
-        });
-
-        assert_eq!(payload, None);
     }
 
     #[test]
@@ -307,19 +294,11 @@ mod tests {
         );
     }
 
-    /// Volume meters arrive many times a second and vendor events mean nothing
-    /// to a reader, so neither gets a line.
+    /// Volume meters arrive many times a second, so they get no line.
     #[test]
-    fn high_frequency_and_unknown_events_are_not_described() {
+    fn high_frequency_events_are_not_described() {
         assert_eq!(
             describe_obs_event(&ObsEvent::InputVolumeMeters { inputs: Vec::new() }),
-            None
-        );
-        assert_eq!(
-            describe_obs_event(&ObsEvent::Other {
-                event_type: "VendorSpecificEvent".to_string(),
-                data: json!({ "raw": true }),
-            }),
             None
         );
     }
@@ -370,10 +349,6 @@ mod tests {
             },
             ObsEvent::CurrentSceneCollectionChanged {
                 scene_collection_name: "Podcast".to_string(),
-            },
-            ObsEvent::Other {
-                event_type: "VendorSpecificEvent".to_string(),
-                data: json!({ "raw": true }),
             },
         ] {
             assert!(

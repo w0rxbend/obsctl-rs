@@ -3,8 +3,6 @@
 
 pub(crate) mod decode;
 
-use serde_json::Value;
-
 /// Events emitted by the OBS client to its supervisor.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ObsEvent {
@@ -45,8 +43,4 @@ pub enum ObsEvent {
         scene_collection_name: String,
     },
     SceneCollectionListChanged,
-    Other {
-        event_type: String,
-        data: Value,
-    },
 }

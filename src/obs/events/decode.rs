@@ -183,12 +183,9 @@ pub(crate) fn translate_event(payload: EventPayload) -> Option<ObsEvent> {
             scene_collection_name: payload.required_str("sceneCollectionName")?,
         },
         "SceneCollectionListChanged" => ObsEvent::SceneCollectionListChanged,
-        _ => {
-            // Every unrecognized OBS event lands here, so move the owned
-            // payload into the event instead of cloning it.
-            let EventPayload { event_type, data } = payload;
-            ObsEvent::Other { event_type, data }
-        }
+        // Nothing in the daemon reads an event it does not know, so one is
+        // dropped here rather than carried along as raw JSON.
+        _ => return None,
     };
     Some(event)
 }
@@ -262,4 +259,23 @@ fn parse_volume_meters(payload: &EventPayload) -> Option<Vec<(String, f32)>> {
         return None;
     }
     Some(levels_by_input)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// An event type the daemon has no use for is dropped at decode time; it
+    /// never reaches the state store, the `events` topic or the log.
+    #[test]
+    fn an_unknown_event_type_is_dropped() {
+        let payload = EventPayload::parse(json!({
+            "eventType": "VendorSpecificEvent",
+            "eventData": { "raw": true }
+        }))
+        .expect("a well-formed payload");
+        assert_eq!(translate_event(payload), None);
+    }
 }

@@ -76,7 +76,6 @@ fn mutate_snapshot(snapshot: &mut ObsSnapshot, event: ObsEvent) -> bool {
         ObsEvent::SceneCollectionListChanged => false,
         // High-frequency; don't update the snapshot or broadcast.
         ObsEvent::InputVolumeMeters { .. } => false,
-        ObsEvent::Other { .. } => false,
     }
 }
 
