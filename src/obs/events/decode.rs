@@ -7,6 +7,7 @@
 use serde_json::Value;
 use tracing::warn;
 
+use crate::domain::names::checked_name;
 use crate::domain::volume::is_valid_multiplier;
 use crate::obs::events::ObsEvent;
 use crate::obs::validation::extract_resource_names;
@@ -65,7 +66,7 @@ impl EventPayload {
             );
             None
         })?;
-        trim_and_validate_token_with_max_len(raw, MAX_TARGET_TOKEN_LENGTH)
+        checked_name(raw)
             .map_err(|error| {
                 warn!(
                     event_type = %self.event_type,

@@ -9,9 +9,9 @@ use std::collections::HashSet;
 
 use serde_json::Value;
 
+use crate::domain::names::checked_name;
 use crate::domain::{errors::ObsctlError, result::Result};
 use crate::ipc::protocol::ServerCommand;
-use crate::support::validation::{MAX_TARGET_TOKEN_LENGTH, trim_and_validate_token_with_max_len};
 
 /// Reject a payload whose shape does not match what the command declares in
 /// `ipc::protocol::COMMANDS`, before any OBS request is attempted.
@@ -34,8 +34,7 @@ pub(super) fn required_string(args: &Value, key: &str) -> Result<String> {
         .map(str::to_owned)
         .ok_or_else(|| ObsctlError::CommandParseError(format!("missing {key}")))?;
 
-    trim_and_validate_token_with_max_len(&raw, MAX_TARGET_TOKEN_LENGTH)
-        .map_err(|error| ObsctlError::CommandParseError(format!("{key} {error}")))
+    checked_name(&raw).map_err(|error| ObsctlError::CommandParseError(format!("{key} {error}")))
 }
 
 /// An argument the payload is allowed to leave out.
@@ -85,7 +84,7 @@ pub(super) fn required_string_array(args: &Value, key: &str) -> Result<Vec<Strin
         let raw = item.as_str().ok_or_else(|| {
             ObsctlError::CommandParseError(format!("{key} must be an array of scene names"))
         })?;
-        let name = trim_and_validate_token_with_max_len(raw, MAX_TARGET_TOKEN_LENGTH)
+        let name = checked_name(raw)
             .map_err(|error| ObsctlError::CommandParseError(format!("{key} entry {error}")))?;
 
         if seen.insert(name.to_ascii_lowercase()) {
@@ -159,11 +158,12 @@ pub(super) fn validate_empty_payload(args: &Value, command: &str) -> Result<()> 
 #[cfg(test)]
 mod tests {
     use super::{
-        MAX_HIDDEN_SCENES_PER_PROFILE, MAX_TARGET_TOKEN_LENGTH, parse_server_command,
-        required_string, required_string_array, required_u8_percentage,
+        MAX_HIDDEN_SCENES_PER_PROFILE, parse_server_command, required_string,
+        required_string_array, required_u8_percentage,
     };
     use super::{validate_empty_payload, validate_object_args, validate_payload};
     use crate::domain::result::Result;
+    use crate::support::validation::MAX_TARGET_TOKEN_LENGTH;
     use serde_json::{Value, json};
 
     fn validate_command_payload(command: &str, args: &Value) -> Result<()> {

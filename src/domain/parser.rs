@@ -1,7 +1,7 @@
 use super::{
     command::Command,
     errors::ObsctlError,
-    names::{checked_name, normalized_name},
+    names::{checked_target, normalized_name},
     result::Result,
 };
 
@@ -403,7 +403,7 @@ pub fn argument_kind(name: &str) -> ArgumentKind {
 /// The single target argument of a one-argument command. Safe to index
 /// because [`parse`] has already checked the count.
 fn target_of(args: &[Token]) -> Result<String> {
-    sanitize_target(&args[0].text)
+    checked_target(&args[0].text)
 }
 
 /// `vol <target> <percent>` is the only command with two arguments and the
@@ -417,13 +417,9 @@ fn build_set_volume(args: &[Token]) -> Result<Command> {
     }
     let percent = parse_volume_percent(&args[1].text)?;
     Ok(Command::SetVolume {
-        target: sanitize_target(&args[0].text)?,
+        target: checked_target(&args[0].text)?,
         percent,
     })
-}
-
-fn sanitize_target(value: &str) -> Result<String> {
-    checked_name(value).map_err(|error| ObsctlError::CommandParseError(format!("target {error}")))
 }
 
 fn normalize_command_name(value: &str) -> Result<String> {

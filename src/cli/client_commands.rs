@@ -6,7 +6,7 @@ use rust_i18n::t;
 use tokio::runtime::Runtime;
 
 use crate::{
-    domain::{errors::ObsctlError, names::checked_name},
+    domain::{errors::ObsctlError, names::checked_target},
     ipc::{
         protocol::{
             CommandPayload, ErrorPayload, PublicErrorCode, ServerMessage,
@@ -231,7 +231,7 @@ pub(crate) fn print_result_message(result: &serde_json::Value) {
 /// Applied by `cli::router::proxy_payload` before a payload is built, so a bad
 /// target is rejected without opening a connection to the daemon.
 pub(crate) fn sanitize_target_arg(value: &str) -> Result<String, ObsctlError> {
-    checked_name(value).map_err(|error| ObsctlError::CommandParseError(format!("target {error}")))
+    checked_target(value)
 }
 
 /// What `--json` prints when the envelope itself cannot be serialized.

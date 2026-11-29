@@ -79,6 +79,12 @@ pub fn checked_name(value: &str) -> Result<String, ValidationError> {
     trim_and_validate_token_with_max_len(value, MAX_TARGET_TOKEN_LENGTH)
 }
 
+/// [`checked_name`] for a target typed as a command argument (the palette, the
+/// CLI): a bad one is a command the user mistyped, `CommandParseError`.
+pub fn checked_target(value: &str) -> Result<String, ObsctlError> {
+    checked_name(value).map_err(|error| ObsctlError::CommandParseError(format!("target {error}")))
+}
+
 /// [`checked_name`] plus case folding, for comparisons.
 ///
 /// Two names that differ only in case or in surrounding whitespace are the

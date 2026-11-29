@@ -5,7 +5,9 @@ use tracing::{debug, warn};
 
 use crate::config::model::Config;
 use crate::domain::errors::ObsctlError;
+use crate::domain::names::checked_name;
 use crate::domain::result::Result;
+use crate::domain::volume::is_valid_multiplier;
 use crate::ipc::broadcast::BroadcastHub;
 use crate::obs::{client::ObsClient, requests, validation::extract_resource_names};
 use crate::server::log_relay::ServerLog;
@@ -14,7 +16,6 @@ use crate::server::state::{
     StateStore,
 };
 use crate::server::supervisor::connection_scope::ConnectionScope;
-use crate::support::validation::{MAX_TARGET_TOKEN_LENGTH, trim_and_validate_token_with_max_len};
 
 /// How many times the connect-path snapshot fetch will retry when events keep
 /// landing mid-fetch before settling for the result it has.
@@ -191,10 +192,9 @@ async fn fetch_scene_listing(client: &ObsClient) -> Result<Listing> {
                 "GetCurrentProgramScene response missing `currentProgramSceneName`".to_string(),
             )
         })?;
-    let current_scene =
-        trim_and_validate_token_with_max_len(current_scene, MAX_TARGET_TOKEN_LENGTH).map_err(
-            |error| ObsctlError::ObsRequestFailed(format!("currentProgramSceneName {error}")),
-        )?;
+    let current_scene = checked_name(current_scene).map_err(|error| {
+        ObsctlError::ObsRequestFailed(format!("currentProgramSceneName {error}"))
+    })?;
 
     if !scenes.contains(&current_scene) {
         warn!("Current program scene '{current_scene}' is not present in GetSceneList response");
@@ -358,7 +358,7 @@ async fn fetch_input_state(client: &ObsClient, name: &str) -> Result<RawInputSta
     )
     .await
     .filter(|volume_mul| {
-        let usable = volume_mul.is_finite() && *volume_mul >= 0.0;
+        let usable = is_valid_multiplier(*volume_mul);
         if !usable {
             warn!(
                 "Malformed GetInputVolume response for {name}: non-finite or negative `inputVolumeMul`"

@@ -3,9 +3,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde_json::json;
 
 use crate::domain::errors::ObsctlError;
+use crate::domain::names::checked_name;
 use crate::domain::volume::is_valid_multiplier;
 use crate::obs::protocol::RequestData;
-use crate::support::validation::{MAX_TARGET_TOKEN_LENGTH, trim_and_validate_token_with_max_len};
 
 static OBS_REQ_COUNTER: AtomicU64 = AtomicU64::new(1);
 
@@ -33,7 +33,7 @@ fn req_with(type_: &str, data: serde_json::Value) -> RequestData {
 type RequestResult<T> = Result<T, ObsctlError>;
 
 fn validate_name(name: &str, field: &str) -> RequestResult<String> {
-    trim_and_validate_token_with_max_len(name, MAX_TARGET_TOKEN_LENGTH)
+    checked_name(name)
         .map_err(|error| ObsctlError::ObsRequestFailed(format!("{field} must be valid: {error}")))
 }
 

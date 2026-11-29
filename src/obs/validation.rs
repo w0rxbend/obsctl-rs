@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use crate::domain::errors::ObsctlError;
-use crate::support::validation::{MAX_TARGET_TOKEN_LENGTH, trim_and_validate_token_with_max_len};
+use crate::domain::names::checked_name;
 use serde_json::Value;
 
 /// Extract and validate an array of named OBS resources.
@@ -69,7 +69,7 @@ fn collect_unique_names<'a>(
     for item in list {
         let name = read_name(item)?;
 
-        let trimmed = trim_and_validate_token_with_max_len(name, MAX_TARGET_TOKEN_LENGTH)
+        let trimmed = checked_name(name)
             .map_err(|error| ObsctlError::ObsRequestFailed(format!("invalid {noun}: {error}")))?;
 
         if !seen.insert(trimmed.clone()) {
