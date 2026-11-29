@@ -60,4 +60,10 @@ impl AudioMeters {
     pub fn get(&self, name: &str) -> Option<MeterReading> {
         self.0.get(name).copied()
     }
+
+    /// Forget the readings of inputs that are not in `names` any more.
+    pub fn retain_inputs<'a>(&mut self, names: impl IntoIterator<Item = &'a str>) {
+        let keep: std::collections::HashSet<&str> = names.into_iter().collect();
+        self.0.retain(|name, _| keep.contains(name.as_str()));
+    }
 }

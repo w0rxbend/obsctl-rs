@@ -108,7 +108,7 @@ mod tests {
             model.snapshot().is_none(),
             "a snapshot that failed to parse must not be applied"
         );
-        let entry = model.logs.entries().last().expect("expected a log entry");
+        let entry = model.logs.entries().back().expect("expected a log entry");
         assert_eq!(entry.level, LogLevel::Warn);
         assert!(
             entry.message.contains("state update"),
@@ -143,7 +143,7 @@ mod tests {
         );
 
         assert!(redraw);
-        let entry = model.logs.entries().last().expect("expected a log entry");
+        let entry = model.logs.entries().back().expect("expected a log entry");
         assert_eq!(entry.level, LogLevel::Warn);
     }
 }

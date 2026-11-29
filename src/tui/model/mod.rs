@@ -260,7 +260,7 @@ impl TuiModel {
     /// Replace the snapshot and bring everything derived from it up to date.
     pub fn set_snapshot(&mut self, snapshot: ObsSnapshot) {
         self.obs.set(snapshot);
-        self.clamp_cursors();
+        self.after_snapshot_change();
     }
 
     /// Take a fresh snapshot from the daemon: flash the scenes panel if
@@ -293,14 +293,14 @@ impl TuiModel {
     /// describe — and clear what was derived from it.
     pub fn clear_snapshot(&mut self) {
         self.obs.clear();
-        self.clamp_cursors();
+        self.after_snapshot_change();
     }
 
     /// Change the snapshot in place, re-deriving afterwards. Does nothing if
     /// no snapshot has arrived yet.
     pub fn update_snapshot(&mut self, edit: impl FnOnce(&mut ObsSnapshot)) {
         if self.obs.update(edit) {
-            self.clamp_cursors();
+            self.after_snapshot_change();
         }
     }
 
@@ -539,6 +539,19 @@ impl TuiModel {
     }
 
     /// Keep cursors within valid list bounds. Runs after every snapshot change.
+    /// Bring everything kept beside the snapshot back in line with it:
+    /// the cursors, and the meter readings of inputs that are gone.
+    fn after_snapshot_change(&mut self) {
+        self.clamp_cursors();
+        let inputs = self
+            .obs
+            .snapshot()
+            .map(|snapshot| snapshot.audio_inputs.as_slice())
+            .unwrap_or_default();
+        self.meters
+            .retain_inputs(inputs.iter().map(|input| input.name.as_str()));
+    }
+
     fn clamp_cursors(&mut self) {
         for panel in FocusPanel::ALL {
             let max = self.panel_len(panel).saturating_sub(1);
@@ -1532,4 +1545,22 @@ mod tests {
     //
     // The picker counts *entries* that match a scene; the daemon counts
     // *scenes* (`server::commands::scenes_hidden_by`).
+
+    /// A meter reading belongs to an input; once the input is gone from the
+    /// snapshot (removed or renamed in OBS) its reading must go too, or the
+    /// map grows for as long as the TUI runs.
+    #[test]
+    fn meters_for_inputs_no_longer_in_the_snapshot_are_dropped() {
+        let mut model = model_with_audio(vec![audio_at("Mic", 50), audio_at("Desktop", 50)]);
+        model.record_meter_level("Mic".to_string(), 0.5);
+        model.record_meter_level("Desktop".to_string(), 0.5);
+
+        model.set_snapshot(ObsSnapshot {
+            audio_inputs: vec![audio_at("Desktop", 50)],
+            ..Default::default()
+        });
+
+        assert_eq!(model.meter("Mic"), None);
+        assert!(model.meter("Desktop").is_some());
+    }
 }

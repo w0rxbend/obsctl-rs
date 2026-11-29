@@ -1,5 +1,7 @@
 //! The log pane: the lines the TUI keeps and how far back it is scrolled.
 
+use std::collections::VecDeque;
+
 use time::OffsetDateTime;
 
 use crate::ipc::protocol::LogLevel;
@@ -29,7 +31,7 @@ impl TuiLogEntry {
 /// The log lines kept for the pane, oldest first, and the scroll position.
 #[derive(Debug, Clone, Default)]
 pub struct LogPane {
-    entries: Vec<TuiLogEntry>,
+    entries: VecDeque<TuiLogEntry>,
     /// Lines the pane is scrolled back from the live tail. `0` follows.
     scroll: usize,
 }
@@ -37,7 +39,7 @@ pub struct LogPane {
 impl LogPane {
     pub const MAX_ENTRIES: usize = 200;
 
-    pub fn entries(&self) -> &[TuiLogEntry] {
+    pub fn entries(&self) -> &VecDeque<TuiLogEntry> {
         &self.entries
     }
 
@@ -50,10 +52,9 @@ impl LogPane {
     }
 
     pub fn push(&mut self, entry: TuiLogEntry) {
-        self.entries.push(entry);
-        if self.entries.len() > Self::MAX_ENTRIES {
-            let overflow = self.entries.len() - Self::MAX_ENTRIES;
-            self.entries.drain(0..overflow);
+        self.entries.push_back(entry);
+        while self.entries.len() > Self::MAX_ENTRIES {
+            self.entries.pop_front();
         }
         // While the user is reading scrolled-back history, hold the viewport
         // on the same lines rather than letting new arrivals push them away.
