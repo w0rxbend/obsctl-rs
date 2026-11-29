@@ -18,6 +18,9 @@ use ratatui::{
 
 use rust_i18n::t;
 
+use crate::tui::stream_health::{
+    Health, drop_health, drop_rate, fps_health, frame_budget_usage, frame_health,
+};
 use crate::tui::{
     anim,
     model::{FrameCounters, TuiModel},
@@ -27,51 +30,6 @@ use crate::tui::{
 
 /// Width of the inline sparkline / budget bar on the FPS and frame-time rows.
 const GRAPH_WIDTH: usize = 10;
-
-/// Share of the per-frame time budget that counts as comfortable, then as
-/// strained. Past the second threshold OBS is close to missing its frame
-/// deadline and the compositor starts dropping.
-const FRAME_BUDGET_OK: f64 = 0.5;
-const FRAME_BUDGET_WARN: f64 = 0.8;
-
-/// Fraction of the target FPS that still counts as holding the framerate.
-const FPS_OK: f64 = 0.95;
-const FPS_WARN: f64 = 0.85;
-
-/// Drop rates (skipped / total) that separate a clean stream from a
-/// degrading one. Anything past 1% is visible to viewers as stutter.
-const DROP_OK: f64 = 0.001;
-const DROP_WARN: f64 = 0.01;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Health {
-    Good,
-    Strained,
-    Bad,
-    /// Not enough data yet to judge (no samples, or a zero denominator).
-    Unknown,
-}
-
-impl Health {
-    fn color(self, theme: Theme) -> Color {
-        match self {
-            Self::Good => theme.success,
-            Self::Strained => theme.warning,
-            Self::Bad => theme.danger,
-            Self::Unknown => theme.muted,
-        }
-    }
-
-    /// Worst of the two, treating `Unknown` as "no opinion" so a metric that
-    /// hasn't reported yet never drags the verdict down.
-    fn worse(self, other: Self) -> Self {
-        match (self, other) {
-            (Self::Unknown, other) => other,
-            (this, Self::Unknown) => this,
-            (this, other) => this.max(other),
-        }
-    }
-}
 
 pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
     let stats = model.stats().copied();
@@ -171,7 +129,7 @@ fn fps_line(model: &TuiModel, fps: f64, target: f64, health: Health) -> Line<'st
     };
     Line::from(vec![
         label(model, "FPS"),
-        value(format!("{fps:>7.1}"), health.color(theme)),
+        value(format!("{fps:>7.1}"), health_color(health, theme)),
         Span::styled(format!("  {graph}"), Style::default().fg(theme.info)),
         Span::styled(
             format!("  target {target:.0}"),
@@ -196,7 +154,7 @@ fn frame_time_line(
     // before the percentage is read.
     let mut spans = vec![
         label(model, "FRAME"),
-        value(format!("{render_ms:>5.2}ms"), health.color(theme)),
+        value(format!("{render_ms:>5.2}ms"), health_color(health, theme)),
         Span::raw("  "),
     ];
     if model.appearance.advanced_ui {
@@ -210,7 +168,7 @@ fn frame_time_line(
     } else {
         spans.push(Span::styled(
             chrome::ratio_bar(model, usage, GRAPH_WIDTH),
-            Style::default().fg(health.color(theme)),
+            Style::default().fg(health_color(health, theme)),
         ));
     }
     spans.push(Span::styled(trailing, Style::default().fg(theme.muted)));
@@ -237,7 +195,7 @@ fn drop_line(
     );
     Line::from(vec![
         label(model, name),
-        value(percent, health.color(theme)),
+        value(percent, health_color(health, theme)),
         Span::styled(
             format!("  {counts}"),
             Style::default().fg(if skipped == 0 { theme.muted } else { theme.fg }),
@@ -279,7 +237,7 @@ fn verdict_line(model: &TuiModel, health: Health) -> Line<'static> {
             model.anim.pulse(anim::PULSE_PERIOD_TICKS) * 0.5,
         )
     } else {
-        health.color(theme)
+        health_color(health, theme)
     };
     Line::from(vec![
         Span::styled(
@@ -318,41 +276,12 @@ fn target_fps(model: &TuiModel, current: f64) -> f64 {
     model.metrics.fps.peak(current)
 }
 
-fn fps_health(current: f64, target: f64) -> Health {
-    if target <= 0.0 {
-        return Health::Unknown;
-    }
-    match current / target {
-        ratio if ratio >= FPS_OK => Health::Good,
-        ratio if ratio >= FPS_WARN => Health::Strained,
-        _ => Health::Bad,
-    }
-}
-
-/// Fraction of the frame's time budget (1s / FPS) spent rendering it.
-fn frame_budget_usage(render_ms: f64, fps: f64) -> Option<f64> {
-    (fps > 0.0 && render_ms >= 0.0).then(|| render_ms / (1000.0 / fps))
-}
-
-fn frame_health(usage: Option<f64>) -> Health {
-    match usage {
-        None => Health::Unknown,
-        Some(usage) if usage < FRAME_BUDGET_OK => Health::Good,
-        Some(usage) if usage < FRAME_BUDGET_WARN => Health::Strained,
-        Some(_) => Health::Bad,
-    }
-}
-
-fn drop_rate(skipped: u64, total: u64) -> Option<f64> {
-    (total > 0).then(|| skipped as f64 / total as f64)
-}
-
-fn drop_health(rate: Option<f64>) -> Health {
-    match rate {
-        None => Health::Unknown,
-        Some(rate) if rate <= DROP_OK => Health::Good,
-        Some(rate) if rate <= DROP_WARN => Health::Strained,
-        Some(_) => Health::Bad,
+fn health_color(health: Health, theme: Theme) -> Color {
+    match health {
+        Health::Good => theme.success,
+        Health::Strained => theme.warning,
+        Health::Bad => theme.danger,
+        Health::Unknown => theme.muted,
     }
 }
 

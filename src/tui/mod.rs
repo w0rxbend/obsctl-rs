@@ -16,6 +16,7 @@ pub mod mouse;
 pub mod render;
 pub mod series;
 pub mod spinner;
+pub mod stream_health;
 #[cfg(test)]
 pub(crate) mod test_support;
 pub mod theme;
