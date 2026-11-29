@@ -2,7 +2,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::tui::{
     keymap::{self, LEADER, Pending},
-    model::{FocusPanel, SceneProfileEditor, SceneProfileStage, TuiModel, View},
+    model::{FocusPanel, KeyMode, SceneProfileEditor, SceneProfileStage, TuiModel},
 };
 
 pub use crate::tui::model::MAX_COUNT;
@@ -10,28 +10,18 @@ pub use crate::tui::model::MAX_COUNT;
 pub use crate::tui::action::{SceneProfileAction, TuiAction};
 
 pub fn handle_key(model: &TuiModel, key: KeyEvent) -> Option<TuiAction> {
-    if model.command_palette.active {
-        return palette_key(model, key);
+    // The precedence, and why the editor comes before the key sequence, is
+    // documented on `KeyMode`.
+    match model.key_mode() {
+        KeyMode::Palette => palette_key(model, key),
+        KeyMode::SceneProfile => model
+            .scene_profile
+            .as_ref()
+            .and_then(|editor| scene_profile_key(editor, key)),
+        KeyMode::KeySequence => pending_key(model, key),
+        KeyMode::Settings => settings_key(model, key),
+        KeyMode::Dashboard => main_key(model, key),
     }
-    // The scene-profile editor comes before the pending check, not after it:
-    // its naming stage has to swallow `Space`, and `Space` is the leader key,
-    // so leaving the pending machine in front would turn typing a name with a
-    // space in it into a half-typed leader sequence. The price is that leader
-    // sequences are inert while the editor is open, which is what a modal is.
-    if let Some(editor) = model.scene_profile.as_ref() {
-        return scene_profile_key(editor, key);
-    }
-    // A half-typed sequence is resolved before the per-screen bindings, so
-    // every screen shares the one pending state machine in `keymap::resolve`.
-    // The settings view used to carry its own inline copy of the `g` prefix,
-    // which is how `gg` came to be spelled out twice.
-    if model.pending.is_active() {
-        return pending_key(model, key);
-    }
-    if model.view == View::Settings {
-        return settings_key(model, key);
-    }
-    main_key(model, key)
 }
 
 fn palette_key(model: &TuiModel, key: KeyEvent) -> Option<TuiAction> {
@@ -305,6 +295,7 @@ fn count_digit(model: &TuiModel, digit: char) -> Option<TuiAction> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tui::model::View;
     use crossterm::event::KeyEventKind;
 
     fn key(code: KeyCode) -> KeyEvent {

@@ -8,6 +8,7 @@ mod keys;
 mod logs;
 mod meters;
 mod metrics;
+mod mode;
 mod obs_mirror;
 mod palette;
 mod resource_index;
@@ -22,6 +23,7 @@ pub use keys::*;
 pub use logs::*;
 pub use meters::*;
 pub use metrics::*;
+pub use mode::{KeyMode, ModeInputs, Screen};
 use obs_mirror::ObsMirror;
 pub use palette::*;
 pub(crate) use resource_index::{LogResourceKind, ResourceIndex};
@@ -450,6 +452,26 @@ impl TuiModel {
         match self.view {
             View::Settings => self.preview_theme(usize::MAX),
             View::Main => self.move_to_bottom(),
+        }
+    }
+
+    /// Who answers the next key; see [`KeyMode`].
+    pub fn key_mode(&self) -> KeyMode {
+        KeyMode::of(self.mode_inputs())
+    }
+
+    /// Which page is drawn; see [`Screen`].
+    pub fn screen(&self) -> Screen {
+        Screen::of(self.mode_inputs())
+    }
+
+    fn mode_inputs(&self) -> ModeInputs {
+        ModeInputs {
+            palette_open: self.command_palette.active,
+            editor_open: self.scene_profile.is_some(),
+            sequence_pending: self.pending.is_active(),
+            settings_open: self.view == View::Settings,
+            daemon_connected: self.connected_to_daemon(),
         }
     }
 

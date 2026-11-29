@@ -9,7 +9,7 @@ use ratatui::layout::Rect;
 
 use crate::tui::{
     layout,
-    model::{FocusPanel, TuiModel, View},
+    model::{FocusPanel, Screen, TuiModel, View},
     mouse::{HitView, Hitboxes, ListOffsets},
     widgets,
 };
@@ -19,7 +19,8 @@ use crate::tui::{
 pub(super) fn render(f: &mut ratatui::Frame, model: &TuiModel) -> Hitboxes {
     widgets::fill_background(f, model.appearance.theme);
 
-    if model.view == View::Settings {
+    // Precedence documented on `Screen`; the keyboard's differs (`KeyMode`).
+    if model.screen() == Screen::Settings {
         let (settings_list, settings_offset) = widgets::settings::render(f, f.area(), model);
         return Hitboxes {
             view: HitView::Settings,
@@ -34,7 +35,7 @@ pub(super) fn render(f: &mut ratatui::Frame, model: &TuiModel) -> Hitboxes {
 
     let areas = layout::compute(f, model.streaming());
 
-    if !model.connected_to_daemon() {
+    if model.screen() == Screen::Disconnected {
         widgets::connection::render_unavailable(f, f.area(), model);
         // The editor can be opened before the daemon goes away, and its keys
         // are swallowed for as long as it is open — so it has to stay on
