@@ -1,13 +1,10 @@
 //! Which part of the TUI owns the keyboard, and which screen is drawn.
 //!
-//! The two answers come from the same five fields (`view`, the scene-profile
-//! editor, the palette, the pending key sequence, the daemon link) but in a
-//! different order, and today they disagree: the keyboard never looks at the
-//! daemon link, while the screen shows the disconnected page over everything
-//! but the settings view. So an open palette or a half-typed leader sequence
-//! keeps taking keys on the disconnected page, where neither is drawn
-//! (L01-17). Both orders live here, side by side, so the disagreement is in
-//! one place; the tests in this module pin it. TODO(T-504): settle it.
+//! Both answers come from the same five fields (`view`, the scene-profile
+//! editor, the palette, the pending key sequence, the daemon link) and agree
+//! on what is visible: keys go only to something that is on screen. In
+//! particular the disconnected page draws neither the palette nor the
+//! which-key popup, so neither takes keys there (L01-17).
 
 /// Who answers the next key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +18,8 @@ pub enum KeyMode {
     /// per-screen bindings so every screen shares one pending machine.
     KeySequence,
     Settings,
+    /// The "daemon not reachable" page: retry and quit only.
+    Disconnected,
     Dashboard,
 }
 
@@ -45,13 +44,18 @@ pub struct ModeInputs {
 }
 
 impl KeyMode {
-    /// Keyboard precedence: palette > editor > key sequence > settings >
-    /// dashboard. The daemon link is not consulted (see the module docs).
+    /// Keyboard precedence: palette > editor > disconnected page > key
+    /// sequence > settings > dashboard, where the palette and the key
+    /// sequence count only on a page that draws them.
     pub fn of(inputs: ModeInputs) -> Self {
-        if inputs.palette_open {
+        let disconnected_page = Screen::of(inputs) == Screen::Disconnected;
+        if inputs.palette_open && !disconnected_page {
             Self::Palette
         } else if inputs.editor_open {
+            // Drawn over every page, the disconnected one included.
             Self::SceneProfile
+        } else if disconnected_page {
+            Self::Disconnected
         } else if inputs.sequence_pending {
             Self::KeySequence
         } else if inputs.settings_open {
@@ -110,19 +114,19 @@ mod tests {
         assert_eq!(model.screen(), Screen::Settings);
     }
 
-    /// Pins today's divergence (L01-17): with the daemon gone, an open
-    /// palette or leader sequence still owns the keyboard while the page
-    /// drawn is the disconnected one, which shows neither. TODO(T-504).
+    /// With the daemon gone, the disconnected page owns the keyboard even
+    /// when a palette or leader sequence was left open (L01-17).
     #[test]
-    fn disconnected_keys_still_reach_the_palette_and_the_key_sequence() {
+    fn the_disconnected_page_takes_keys_over_a_hidden_palette_or_sequence() {
         let mut model = TuiModel::default();
         assert_eq!(model.screen(), Screen::Disconnected);
+        assert_eq!(model.key_mode(), KeyMode::Disconnected);
 
         model.command_palette.active = true;
-        assert_eq!(model.key_mode(), KeyMode::Palette);
+        assert_eq!(model.key_mode(), KeyMode::Disconnected);
 
         model.command_palette.active = false;
         model.pending = Pending::Leader;
-        assert_eq!(model.key_mode(), KeyMode::KeySequence);
+        assert_eq!(model.key_mode(), KeyMode::Disconnected);
     }
 }

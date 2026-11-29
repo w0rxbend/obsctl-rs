@@ -2,6 +2,7 @@
 //! the per-mode bindings in the submodules.
 
 mod dashboard;
+mod disconnected;
 mod motion;
 mod palette;
 mod scene_profile;
@@ -10,6 +11,7 @@ mod settings;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use self::dashboard::{main_key, pending_key};
+use self::disconnected::disconnected_key;
 use self::palette::palette_key;
 use self::scene_profile::scene_profile_key;
 use self::settings::settings_key;
@@ -33,6 +35,7 @@ pub fn handle_key(model: &TuiModel, key: KeyEvent) -> Option<TuiAction> {
             .and_then(|editor| scene_profile_key(editor, key)),
         KeyMode::KeySequence => pending_key(model, key),
         KeyMode::Settings => settings_key(model, key),
+        KeyMode::Disconnected => disconnected_key(key),
         KeyMode::Dashboard => main_key(model, key),
     }
 }
@@ -62,9 +65,56 @@ mod tests {
         key(KeyCode::Char(c))
     }
 
+    /// A model with the daemon link up, which is where every binding but the
+    /// disconnected screen's applies.
+    fn connected_model() -> TuiModel {
+        let mut model = TuiModel::default();
+        model.daemon_link.mark_connected();
+        model
+    }
+
+    /// The disconnected page offers "R to retry, q to quit" and draws neither
+    /// the palette nor the which-key popup, so those are the only keys that
+    /// do anything there.
+    #[test]
+    fn the_disconnected_screen_answers_only_retry_and_quit() {
+        let model = TuiModel::default();
+        assert_eq!(handle_key(&model, ch('R')), Some(TuiAction::RetryConnect));
+        assert_eq!(handle_key(&model, ch('q')), Some(TuiAction::Quit));
+        assert_eq!(
+            handle_key(&model, ctrl_key(KeyCode::Char('c'))),
+            Some(TuiAction::Quit)
+        );
+        for silent in [
+            ch(':'),
+            ch('/'),
+            ch(' '),
+            ch('r'),
+            ch('D'),
+            ch('P'),
+            ch('j'),
+        ] {
+            assert_eq!(handle_key(&model, silent), None, "{silent:?}");
+        }
+    }
+
+    /// A palette or sequence left open when the daemon went away is not
+    /// drawn on the disconnected page, so it does not take keys there.
+    #[test]
+    fn a_hidden_palette_or_sequence_does_not_take_keys_while_disconnected() {
+        let mut model = TuiModel::default();
+        model.command_palette.active = true;
+        assert_eq!(handle_key(&model, ch('x')), None);
+        assert_eq!(handle_key(&model, ch('R')), Some(TuiAction::RetryConnect));
+
+        model.command_palette.active = false;
+        model.pending = Pending::Leader;
+        assert_eq!(handle_key(&model, ch('R')), Some(TuiAction::RetryConnect));
+    }
+
     #[test]
     fn ctrl_arrows_navigate_between_panes() {
-        let model = TuiModel::default();
+        let model = connected_model();
         assert_eq!(
             handle_key(&model, ctrl_key(KeyCode::Right)),
             Some(TuiAction::FocusPaneRight)
@@ -85,7 +135,7 @@ mod tests {
 
     #[test]
     fn ctrl_vim_keys_navigate_between_panes() {
-        let model = TuiModel::default();
+        let model = connected_model();
         assert_eq!(
             handle_key(&model, ctrl_key(KeyCode::Char('l'))),
             Some(TuiAction::FocusPaneRight)
@@ -106,7 +156,7 @@ mod tests {
 
     #[test]
     fn ctrl_pane_navigation_takes_priority_over_audio_panel_keys() {
-        let mut model = TuiModel::default();
+        let mut model = connected_model();
         model.focus = FocusPanel::Audio;
         assert_eq!(
             handle_key(&model, key(KeyCode::Left)),
@@ -135,14 +185,14 @@ mod tests {
         // `g` opens the which-key menu and `G` jumps to the bottom, but only
         // unmodified: a modifier must never fall through to the plain
         // binding, the way `Ctrl-k` does not mean "move up".
-        let model = TuiModel::default();
+        let model = connected_model();
         assert_eq!(handle_key(&model, ctrl_key(KeyCode::Char('g'))), None);
         assert_eq!(handle_key(&model, ctrl_key(KeyCode::Char('G'))), None);
     }
 
     #[test]
     fn the_audio_matrix_swaps_the_navigation_axes() {
-        let mut model = TuiModel::default();
+        let mut model = connected_model();
         model.focus = FocusPanel::Audio;
         // Sideways moves between channel strips...
         for k in [KeyCode::Left, KeyCode::Char('h')] {
@@ -170,7 +220,7 @@ mod tests {
 
     #[test]
     fn tab_and_shift_tab_cycle_panels() {
-        let model = TuiModel::default();
+        let model = connected_model();
         assert_eq!(
             handle_key(&model, key(KeyCode::Tab)),
             Some(TuiAction::FocusPaneNext)
@@ -183,7 +233,7 @@ mod tests {
 
     #[test]
     fn colon_opens_the_palette_with_a_colon_and_slash_with_a_slash() {
-        let model = TuiModel::default();
+        let model = connected_model();
         assert_eq!(
             handle_key(&model, ch(':')),
             Some(TuiAction::OpenPalette {
@@ -202,7 +252,7 @@ mod tests {
 
     #[test]
     fn space_opens_the_leader_menu_and_a_second_key_resolves_within_it() {
-        let mut model = TuiModel::default();
+        let mut model = connected_model();
         assert_eq!(
             handle_key(&model, ch(LEADER)),
             Some(TuiAction::SetPending(Pending::Leader))
@@ -222,7 +272,7 @@ mod tests {
     fn leader_shadows_the_plain_binding_on_the_same_key() {
         // Bare `s` focuses the scenes panel; `<leader>s` must open the stream
         // group instead of focusing anything.
-        let mut model = TuiModel::default();
+        let mut model = connected_model();
         assert_eq!(handle_key(&model, ch('s')), Some(TuiAction::FocusScenes));
         model.pending = Pending::Leader;
         assert_eq!(
@@ -233,7 +283,7 @@ mod tests {
 
     #[test]
     fn an_unmapped_key_mid_sequence_dismisses_instead_of_firing_a_command() {
-        let mut model = TuiModel::default();
+        let mut model = connected_model();
         model.pending = Pending::Leader;
         // `q` quits from the main view, but here it is `<leader>q`.
         assert_eq!(handle_key(&model, ch('q')), Some(TuiAction::Quit));
@@ -247,7 +297,7 @@ mod tests {
 
     #[test]
     fn gg_and_shift_g_jump_to_the_ends_of_the_list() {
-        let mut model = TuiModel::default();
+        let mut model = connected_model();
         assert_eq!(
             handle_key(&model, ch('g')),
             Some(TuiAction::SetPending(Pending::G))
@@ -261,7 +311,7 @@ mod tests {
 
     #[test]
     fn digits_build_a_count_prefix_that_scales_the_next_motion() {
-        let mut model = TuiModel::default();
+        let mut model = connected_model();
         // A leading zero is not a count.
         assert_eq!(handle_key(&model, ch('0')), None);
         assert_eq!(handle_key(&model, ch('1')), Some(TuiAction::PushCount(1)));
@@ -276,7 +326,7 @@ mod tests {
 
     #[test]
     fn count_scales_volume_nudges_too() {
-        let mut model = TuiModel::default();
+        let mut model = connected_model();
         model.focus = FocusPanel::Audio;
         model.pending_count = Some(3);
         assert_eq!(handle_key(&model, ch('k')), Some(TuiAction::VolumeUp(3)));
@@ -288,7 +338,7 @@ mod tests {
 
     #[test]
     fn ctrl_d_and_ctrl_u_scroll_by_half_a_pane() {
-        let model = TuiModel::default();
+        let model = connected_model();
         assert_eq!(
             handle_key(&model, ctrl_key(KeyCode::Char('d'))),
             Some(TuiAction::NavHalfPageDown)
@@ -301,7 +351,7 @@ mod tests {
 
     #[test]
     fn ctrl_t_opens_settings_from_main_view() {
-        let model = TuiModel::default();
+        let model = connected_model();
         assert_eq!(
             handle_key(&model, ctrl_key(KeyCode::Char('t'))),
             Some(TuiAction::OpenSettings)
@@ -310,7 +360,7 @@ mod tests {
 
     #[test]
     fn f2_opens_settings_from_main_view() {
-        let model = TuiModel::default();
+        let model = connected_model();
         assert_eq!(
             handle_key(&model, key(KeyCode::F(2))),
             Some(TuiAction::OpenSettings)
@@ -319,7 +369,7 @@ mod tests {
 
     #[test]
     fn settings_view_intercepts_navigation_and_close_keys() {
-        let mut model = TuiModel::default();
+        let mut model = connected_model();
         model.view = View::Settings;
 
         assert_eq!(
@@ -347,7 +397,7 @@ mod tests {
 
     #[test]
     fn settings_view_supports_vim_motions_and_counts() {
-        let mut model = TuiModel::default();
+        let mut model = connected_model();
         model.view = View::Settings;
 
         assert_eq!(
@@ -369,7 +419,7 @@ mod tests {
     /// program once the theme picker was open.
     #[test]
     fn settings_view_answers_the_same_page_and_quit_keys_as_the_dashboard() {
-        let mut model = TuiModel::default();
+        let mut model = connected_model();
         model.view = View::Settings;
 
         assert_eq!(
@@ -406,7 +456,7 @@ mod tests {
     /// settings view cannot drift away from what `gg` means elsewhere.
     #[test]
     fn a_pending_sequence_resolves_the_same_way_in_the_settings_view() {
-        let mut model = TuiModel::default();
+        let mut model = connected_model();
         model.view = View::Settings;
         model.pending = Pending::G;
 
@@ -422,7 +472,7 @@ mod tests {
 
     #[test]
     fn palette_editing_keys_are_vim_flavoured() {
-        let mut model = TuiModel::default();
+        let mut model = connected_model();
         model.command_palette.active = true;
         model.command_palette.input = ":scene Main".to_string();
 
@@ -454,7 +504,7 @@ mod tests {
 
     #[test]
     fn backspacing_over_the_prompt_prefix_closes_the_palette() {
-        let mut model = TuiModel::default();
+        let mut model = connected_model();
         model.command_palette.active = true;
         model.command_palette.input = ":".to_string();
         assert_eq!(
@@ -470,14 +520,14 @@ mod tests {
     /// change panels.
     #[test]
     fn shift_p_cycles_scene_profiles_while_plain_p_focuses_the_profiles_panel() {
-        let model = TuiModel::default();
+        let model = connected_model();
         assert_eq!(
             handle_key(&model, ch('P')),
             Some(TuiAction::SceneProfileCycleNext)
         );
         assert_eq!(handle_key(&model, ch('p')), Some(TuiAction::FocusProfiles));
         // And the modal still opens on the leader sequence, unchanged.
-        let mut pending = TuiModel::default();
+        let mut pending = connected_model();
         pending.pending = Pending::Leader;
         assert_eq!(
             handle_key(&pending, ch('P')),
@@ -496,7 +546,7 @@ mod tests {
     /// it: `<leader>P`, then Enter on the "new scene profile" row, then a
     /// typed name.
     fn editor_on(stage: SceneProfileStage) -> TuiModel {
-        let mut model = TuiModel::default();
+        let mut model = connected_model();
         model.open_scene_profiles();
         if stage != SceneProfileStage::Picker {
             model.scene_profile_confirm_picker();
@@ -611,7 +661,7 @@ mod tests {
     /// profile on.
     #[test]
     fn a_pending_delete_takes_every_key_until_it_is_answered() {
-        let mut model = TuiModel::default();
+        let mut model = connected_model();
         model.set_snapshot(crate::snapshot::ObsSnapshot {
             scene_profiles: vec![crate::snapshot::SceneProfileState {
                 name: "streaming".to_string(),
@@ -674,7 +724,7 @@ mod tests {
 
     #[test]
     fn leader_is_inert_while_the_palette_is_open() {
-        let mut model = TuiModel::default();
+        let mut model = connected_model();
         model.command_palette.active = true;
         model.command_palette.input = ":scene".to_string();
         assert_eq!(

@@ -434,6 +434,7 @@ mod tests {
     #[test]
     fn right_click_cancels_like_escape() {
         let mut model = model_with_scenes(numbered_scenes(3));
+        model.daemon_link.mark_connected();
         let right = MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Right),
             column: 5,
@@ -563,6 +564,7 @@ mod tests {
     #[test]
     fn right_click_matches_escape_on_the_dashboard_and_in_the_editor() {
         let mut model = model_with_scenes(numbered_scenes(3));
+        model.daemon_link.mark_connected();
         let main = hits_main();
         assert_eq!(
             handle_mouse(&model, &main, right_click()),
@@ -581,6 +583,7 @@ mod tests {
         );
 
         let mut model = model_with_scenes(numbered_scenes(3));
+        model.daemon_link.mark_connected();
         let editor = Hitboxes {
             view: HitView::SceneProfile,
             ..Default::default()
