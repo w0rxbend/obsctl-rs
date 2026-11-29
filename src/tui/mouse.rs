@@ -307,7 +307,7 @@ fn settings_mouse(
             )?;
             // Clicking the already-previewed theme confirms it, so a
             // double-click reads as "preview, then apply".
-            if index == model.settings_cursor {
+            if index == model.settings_cursor() {
                 Some(TuiAction::ApplySettingsTheme)
             } else {
                 Some(TuiAction::SettingsSelect(index))
@@ -665,7 +665,7 @@ mod tests {
     #[test]
     fn settings_rows_preview_on_click_and_apply_on_a_second_click() {
         let mut model = TuiModel::default();
-        model.settings_cursor = 0;
+        model.preview_theme(0);
         let hits = Hitboxes {
             view: HitView::Settings,
             settings_list: Rect::new(0, 0, 30, 20),
@@ -676,7 +676,7 @@ mod tests {
             handle_mouse(&model, &hits, click(5, 4)),
             Some(TuiAction::SettingsSelect(3))
         );
-        model.settings_cursor = 3;
+        model.preview_theme(3);
         assert_eq!(
             handle_mouse(&model, &hits, click(5, 4)),
             Some(TuiAction::ApplySettingsTheme)

@@ -113,8 +113,8 @@ fn stats_pane_waits_for_metrics_before_reporting() {
 #[test]
 fn stats_pane_uses_ascii_fallbacks_in_simple_mode() {
     let mut model = model_streaming(healthy_stats());
-    model.advanced_ui = false;
-    model.show_icons = false;
+    model.appearance.advanced_ui = false;
+    model.appearance.show_icons = false;
 
     let out = draw_stats(&model);
     assert!(

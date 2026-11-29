@@ -17,7 +17,7 @@ use crate::tui::{
 /// Draw a frame, returning where the interactive regions ended up so mouse
 /// events can be resolved against the pixels the user is actually looking at.
 pub(super) fn render(f: &mut ratatui::Frame, model: &TuiModel) -> Hitboxes {
-    widgets::fill_background(f, model.theme);
+    widgets::fill_background(f, model.appearance.theme);
 
     if model.view == View::Settings {
         let (settings_list, settings_offset) = widgets::settings::render(f, f.area(), model);
@@ -34,7 +34,7 @@ pub(super) fn render(f: &mut ratatui::Frame, model: &TuiModel) -> Hitboxes {
 
     let areas = layout::compute(f, model.streaming());
 
-    if !model.connected_to_daemon {
+    if !model.connected_to_daemon() {
         widgets::connection::render_unavailable(f, f.area(), model);
         // The editor can be opened before the daemon goes away, and its keys
         // are swallowed for as long as it is open — so it has to stay on
@@ -193,7 +193,7 @@ mod tests {
     fn connected_model() -> TuiModel {
         let mut model = TuiModel::default();
         model.set_snapshot(snapshot());
-        model.connected_to_daemon = true;
+        model.daemon_link.mark_connected();
         model
     }
 
@@ -255,10 +255,10 @@ mod tests {
     #[test]
     fn simplified_ui_renders_the_dashboard_as_ascii_only() {
         let mut model = connected_model();
-        model.advanced_ui = false;
+        model.appearance.advanced_ui = false;
         // Icons remain enabled in config by default; simplified mode must still
         // force every widget onto its ASCII fallback.
-        model.show_icons = true;
+        model.appearance.show_icons = true;
         model.record_meter_level("Mic".into(), 0.42);
 
         let out = frame_text(&model, 120, 34);

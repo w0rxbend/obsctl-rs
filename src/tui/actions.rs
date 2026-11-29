@@ -134,7 +134,7 @@ impl DaemonWork {
             }
             DaemonWork::RetryConnect => match TuiEventSession::connect(socket_path).await {
                 Ok(session) => {
-                    model.connected_to_daemon = true;
+                    model.daemon_link.mark_connected();
                     ctx.session.forward(session);
                     ActionOutcome::status(t!("tui.actions.reconnected"))
                 }
@@ -393,8 +393,8 @@ fn dispatch(action: TuiAction, model: &mut TuiModel, ctx: &ActionCtx<'_>) -> Dis
 
         // --- appearance and the settings view ---
         TuiAction::ToggleIcons => {
-            model.show_icons = !model.show_icons;
-            let key = if model.show_icons {
+            model.appearance.show_icons = !model.appearance.show_icons;
+            let key = if model.appearance.show_icons {
                 "tui.actions.icons_on"
             } else {
                 "tui.actions.icons_off"
@@ -402,8 +402,8 @@ fn dispatch(action: TuiAction, model: &mut TuiModel, ctx: &ActionCtx<'_>) -> Dis
             Dispatched::Done(ActionOutcome::status(t!(key)))
         }
         TuiAction::ToggleAdvancedUi => {
-            model.advanced_ui = !model.advanced_ui;
-            let key = if model.advanced_ui {
+            model.appearance.advanced_ui = !model.appearance.advanced_ui;
+            let key = if model.appearance.advanced_ui {
                 "tui.actions.advanced_ui_on"
             } else {
                 "tui.actions.advanced_ui_off"
@@ -789,7 +789,7 @@ mod tests {
             panic!("toggling icons reports the new state");
         };
         assert_eq!(status, "icons off");
-        assert!(!model.show_icons);
+        assert!(!model.appearance.show_icons);
     }
 
     /// Every action is classified, and classifying one never needs a daemon.

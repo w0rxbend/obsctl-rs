@@ -99,7 +99,7 @@ fn live_bar_draws_braille_meters_for_cpu_and_memory() {
 #[test]
 fn live_bar_meters_fall_back_to_ascii_in_simplified_mode() {
     let mut model = model_connected();
-    model.advanced_ui = false;
+    model.appearance.advanced_ui = false;
     model.update_snapshot(|snap| {
         snap.stats = Some(obsctl_rs::obs::state::ObsStats {
             cpu_usage_percent: 50.0,

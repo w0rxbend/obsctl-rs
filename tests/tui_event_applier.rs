@@ -43,7 +43,7 @@ fn make_log(level: LogLevel, message: impl Into<String>) -> LogEvent {
 #[test]
 fn state_event_updates_model_snapshot() {
     let mut model = TuiModel::default();
-    assert!(!model.connected_to_daemon);
+    assert!(!model.connected_to_daemon());
 
     let snapshot = make_snapshot(true);
     let data = serde_json::to_value(&snapshot).unwrap();
@@ -54,7 +54,7 @@ fn state_event_updates_model_snapshot() {
 
     apply_server_message(&mut model, msg);
 
-    assert!(model.connected_to_daemon);
+    assert!(model.connected_to_daemon());
     assert!(model.snapshot().is_some());
     assert!(model.obs_connected());
     assert_eq!(model.current_scene(), Some("Main"));
@@ -182,7 +182,7 @@ fn undecodable_obs_event_touches_nothing_but_is_reported() {
 
     apply_server_message(&mut model, msg);
 
-    assert!(!model.connected_to_daemon);
+    assert!(!model.connected_to_daemon());
     assert!(model.snapshot().is_none());
     assert_eq!(model.logs.entries().len(), 1);
     assert_eq!(model.logs.entries()[0].level, LogLevel::Warn);

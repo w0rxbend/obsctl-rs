@@ -88,13 +88,13 @@ pub fn model_connected() -> TuiModel {
     model.set_snapshot(snap_connected());
     model.push_log(log_entry(LogLevel::Info, "server started"));
     model.push_log(log_entry(LogLevel::Warn, "reconnect attempt"));
-    model.connected_to_daemon = true;
+    model.daemon_link.mark_connected();
     model
 }
 
 pub fn model_daemon_disconnected() -> TuiModel {
     let mut model = TuiModel::default();
-    model.connected_to_daemon = false;
+    model.daemon_link.mark_disconnected();
     model
 }
 

@@ -24,6 +24,7 @@ use crate::{
     ipc::protocol::{LogLevel, ServerMessage},
     tui::{
         actions::{ActionCtx, ActionOutcome, handle_action},
+        appearance::AppearancePrefs,
         daemon::send_set_volume,
         event_applier::apply_server_message,
         input::handle_key,
@@ -229,9 +230,12 @@ struct LoopChannels {
 /// setup shares nothing with the per-event policy below it beyond what it
 /// returns here.
 async fn start_session(options: &TuiOptions, socket_path: &Path) -> (TuiModel, LoopChannels) {
-    let mut model =
-        TuiModel::with_appearance(options.theme, options.show_icons, options.advanced_ui);
-    model.palette_prefix = options.palette_prefix;
+    let mut model = TuiModel::with_appearance(AppearancePrefs {
+        theme: options.theme,
+        show_icons: options.show_icons,
+        advanced_ui: options.advanced_ui,
+    });
+    model.command_palette.prefix = options.palette_prefix;
 
     let (ipc_tx, ipc_rx) = mpsc::channel::<std::result::Result<ServerMessage, String>>(64);
     let forwarder = SessionForwarder::new(ipc_tx);
@@ -247,7 +251,7 @@ async fn start_session(options: &TuiOptions, socket_path: &Path) -> (TuiModel, L
 
     match TuiEventSession::connect(socket_path).await {
         Ok(session) => {
-            model.connected_to_daemon = true;
+            model.daemon_link.mark_connected();
             forwarder.forward(session);
         }
         Err(e) => report_connect_failure(&mut model, e),
@@ -268,7 +272,7 @@ async fn start_session(options: &TuiOptions, socket_path: &Path) -> (TuiModel, L
 /// screen and a click retries — so the failure is reported in both places the
 /// user looks (the status line and the log pane) rather than aborting startup.
 fn report_connect_failure(model: &mut TuiModel, error: impl std::fmt::Display) {
-    model.connected_to_daemon = false;
+    model.daemon_link.mark_disconnected();
     let msg = t!("tui.session.cannot_connect", error = error.to_string()).into_owned();
     model.set_last_result(msg.clone());
     model.push_log(TuiLogEntry {
@@ -333,14 +337,14 @@ async fn run_loop(
                 match maybe_ipc {
                     Some(Ok(msg)) => Flow::redraw_if(apply_server_message(&mut model, msg)),
                     Some(Err(e)) => {
-                        model.connected_to_daemon = false;
+                        model.daemon_link.mark_disconnected();
                         model.set_last_result(
                             t!("tui.session.daemon_disconnected", error = e).into_owned(),
                         );
                         Flow::redraw()
                     }
                     None => {
-                        model.connected_to_daemon = false;
+                        model.daemon_link.mark_disconnected();
                         Flow::redraw()
                     }
                 }

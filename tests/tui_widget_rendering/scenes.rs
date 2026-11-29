@@ -18,8 +18,8 @@ use crate::support::tui_models::{model_connected, model_daemon_disconnected};
 #[test]
 fn scenes_hint_follows_unicode_support_rather_than_the_icon_switch() {
     let mut model = model_connected();
-    model.advanced_ui = true;
-    model.show_icons = false;
+    model.appearance.advanced_ui = true;
+    model.appearance.show_icons = false;
     let out = render_to_string(60, 10, |f| {
         let _ = widgets::scenes::render(f, Rect::new(0, 0, 60, 10), &model);
     });
@@ -51,7 +51,7 @@ fn selected_scene_is_tinted_rather_than_painted_over() {
     let mut model = model_connected();
     model.focus = FocusPanel::Scenes;
     model.set_panel_cursor(FocusPanel::Scenes, 0);
-    let theme = model.theme;
+    let theme = model.appearance.theme;
 
     let mut t = term(60, 10);
     t.draw(|f| {
@@ -122,7 +122,7 @@ fn unfocused_scene_selection_is_fainter_than_focused() {
         focused, unfocused,
         "losing focus should soften the selection"
     );
-    assert_eq!(focused, model.theme.selection_style(true).bg);
+    assert_eq!(focused, model.appearance.theme.selection_style(true).bg);
 }
 
 #[test]
@@ -294,8 +294,8 @@ fn scenes_panel_explains_a_profile_that_hides_everything() {
 #[test]
 fn simplified_scenes_panel_stays_ascii() {
     let mut model = model_with_scene_profiles();
-    model.advanced_ui = false;
-    model.show_icons = false;
+    model.appearance.advanced_ui = false;
+    model.appearance.show_icons = false;
 
     let badged = buf_string(&draw_scenes(&model, 100));
     assert!(

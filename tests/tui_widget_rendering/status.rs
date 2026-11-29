@@ -127,7 +127,7 @@ fn status_pane_renders_without_a_snapshot() {
     // No OBS data at all (daemon up, OBS not connected yet) must still paint
     // a state rather than panicking on a missing snapshot.
     let mut model = TuiModel::default();
-    model.connected_to_daemon = true;
+    model.daemon_link.mark_connected();
     let out = render_to_string(32, 8, |f| {
         widgets::status::render(f, Rect::new(0, 0, 32, 8), &model);
     });
@@ -142,8 +142,8 @@ fn status_pane_renders_without_a_snapshot() {
 #[test]
 fn status_pane_is_ascii_in_simplified_mode() {
     let mut model = model_connected();
-    model.advanced_ui = false;
-    model.show_icons = true;
+    model.appearance.advanced_ui = false;
+    model.appearance.show_icons = true;
     model.update_snapshot(|snap| {
         snap.streaming = true;
         snap.recording = true;
@@ -172,8 +172,8 @@ fn status_pane_is_ascii_in_simplified_mode() {
 #[test]
 fn block_glyphs_follow_unicode_support_rather_than_the_icon_switch() {
     let mut model = model_connected();
-    model.advanced_ui = true;
-    model.show_icons = false;
+    model.appearance.advanced_ui = true;
+    model.appearance.show_icons = false;
     let out = render_to_string(32, 8, |f| {
         widgets::status::render(f, Rect::new(0, 0, 32, 8), &model);
     });

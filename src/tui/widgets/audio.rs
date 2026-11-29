@@ -276,7 +276,7 @@ fn render_strip(
     selected: bool,
     model: &TuiModel,
 ) {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let (border_type, border_color) = chrome::focus_frame(model, selected);
     let mut name_style = Style::default().fg(if selected { theme.accent } else { theme.fg });
     if selected {
@@ -320,7 +320,7 @@ fn strip_lines(
     plan: RowPlan,
     model: &TuiModel,
 ) -> Vec<Line<'static>> {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let muted = input.muted.unwrap_or(false);
     let meter_rows = plan.meter;
     let mut lines: Vec<Line<'static>> = Vec::new();
@@ -390,7 +390,7 @@ fn gain_text(input: &AudioState) -> String {
 /// Mute state and volume, drawn along the strip's bottom border where OBS
 /// puts its own speaker toggle.
 fn footer_line(input: &AudioState, model: &TuiModel) -> Line<'static> {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let (icon, color) = match input.muted {
         Some(true) => (model.symbol("🔇", "M"), theme.danger),
         Some(false) => (model.symbol("🔊", "A"), theme.success),
@@ -507,8 +507,12 @@ fn meter_line(
 ) -> Line<'static> {
     let columns = meter_columns(width);
     // Each cell covers two sub-rows when half-blocks are available.
-    let subs = if model.advanced_ui { rows * 2 } else { rows };
-    let (top_sub, bottom_sub) = if model.advanced_ui {
+    let subs = if model.appearance.advanced_ui {
+        rows * 2
+    } else {
+        rows
+    };
+    let (top_sub, bottom_sub) = if model.appearance.advanced_ui {
         (row * 2, row * 2 + 1)
     } else {
         (row, row)
@@ -527,7 +531,7 @@ fn meter_line(
     ));
     if columns.scale > 0 {
         spans.push(Span::raw(" "));
-        spans.push(scale_span(label, columns.scale, model.theme));
+        spans.push(scale_span(label, columns.scale, model.appearance.theme));
     }
     Line::from(spans)
 }
@@ -541,7 +545,7 @@ fn fader_span(
     column: MeterColumn,
     model: &TuiModel,
 ) -> Span<'static> {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let knob = column.volume_percent.map(|percent| {
         let travel = subs.saturating_sub(1) as f32;
         ((1.0 - f32::from(percent) / 100.0) * travel).round() as usize
@@ -553,7 +557,7 @@ fn fader_span(
             unlit_color(theme.info, theme)
         }
     };
-    if model.advanced_ui {
+    if model.appearance.advanced_ui {
         stacked_cell(color(top_sub), color(bottom_sub))
     } else if knob == Some(top_sub) {
         Span::styled("#", Style::default().fg(theme.fg))
@@ -572,7 +576,7 @@ fn meter_spans(
     column: MeterColumn,
     model: &TuiModel,
 ) -> Vec<Span<'static>> {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let color = |sub| {
         meter_color(
             meter_mark(sub, subs, column),
@@ -582,7 +586,7 @@ fn meter_spans(
             theme,
         )
     };
-    let cell = if model.advanced_ui {
+    let cell = if model.appearance.advanced_ui {
         stacked_cell(color(top_sub), color(bottom_sub))
     } else {
         let mark = meter_mark(top_sub, subs, column);

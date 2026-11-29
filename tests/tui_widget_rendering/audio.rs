@@ -112,7 +112,7 @@ fn audio_meters_line_up_across_strips() {
 #[test]
 fn audio_uses_ascii_symbols_when_icons_are_disabled() {
     let mut model = model_connected();
-    model.show_icons = false;
+    model.appearance.show_icons = false;
     let out = audio_lines(&model, 80, 12).join("\n");
     assert!(!out.contains("🔊"));
     assert!(!out.contains("🔇"));

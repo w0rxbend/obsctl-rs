@@ -59,7 +59,7 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
 }
 
 fn log_line(entry: &TuiLogEntry, model: &TuiModel, resources: &ResourceIndex) -> Line<'static> {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let time = format!(
         "{:02}:{:02}:{:02}",
         entry.timestamp.hour(),
@@ -125,7 +125,7 @@ fn highlight_message(
         {
             spans.push(Span::styled(
                 rest[..name.len()].to_string(),
-                resource_style(*kind, model.theme),
+                resource_style(*kind, model.appearance.theme),
             ));
             cursor += name.len();
             continue;
@@ -146,10 +146,10 @@ fn highlight_message(
                 .and_then(|value| value.strip_suffix(ch));
             let style = inner
                 .and_then(|value| exact_resource_kind(value, resources))
-                .map(|kind| resource_style(kind, model.theme))
+                .map(|kind| resource_style(kind, model.appearance.theme))
                 .unwrap_or_else(|| {
                     Style::default()
-                        .fg(model.theme.accent_alt)
+                        .fg(model.appearance.theme.accent_alt)
                         .add_modifier(Modifier::ITALIC)
                 });
             spans.push(Span::styled(quoted.to_string(), style));
@@ -161,7 +161,7 @@ fn highlight_message(
             spans.push(Span::styled(
                 rest[..2].to_string(),
                 Style::default()
-                    .fg(model.theme.accent)
+                    .fg(model.appearance.theme.accent)
                     .add_modifier(Modifier::BOLD),
             ));
             cursor += 2;
@@ -177,7 +177,7 @@ fn highlight_message(
             let token = &rest[..token_len];
             spans.push(Span::styled(
                 token.to_string(),
-                token_style(token, model.theme),
+                token_style(token, model.appearance.theme),
             ));
             cursor += token_len;
             continue;
@@ -185,7 +185,7 @@ fn highlight_message(
 
         spans.push(Span::styled(
             ch.to_string(),
-            Style::default().fg(model.theme.fg),
+            Style::default().fg(model.appearance.theme.fg),
         ));
         cursor += ch.len_utf8();
     }
@@ -426,24 +426,27 @@ mod tests {
         );
         assert_eq!(
             span_for(&spans, "Main Scene").style.fg,
-            Some(model.theme.accent)
+            Some(model.appearance.theme.accent)
         );
         assert_eq!(
             span_for(&spans, "Streaming").style.fg,
-            Some(model.theme.warning)
+            Some(model.appearance.theme.warning)
         );
         assert_eq!(
             span_for(&spans, "switched").style.fg,
-            Some(model.theme.success)
+            Some(model.appearance.theme.success)
         );
         assert_eq!(
             span_for(&spans, "/scene").style.fg,
-            Some(model.theme.accent)
+            Some(model.appearance.theme.accent)
         );
-        assert_eq!(span_for(&spans, "42ms").style.fg, Some(model.theme.info));
+        assert_eq!(
+            span_for(&spans, "42ms").style.fg,
+            Some(model.appearance.theme.info)
+        );
         assert_eq!(
             span_for(&spans, "OBS").style.fg,
-            Some(model.theme.accent_alt)
+            Some(model.appearance.theme.accent_alt)
         );
     }
 
@@ -458,19 +461,19 @@ mod tests {
         );
         assert_eq!(
             span_for(&spans, "failed").style.fg,
-            Some(model.theme.danger)
+            Some(model.appearance.theme.danger)
         );
         assert_eq!(
             span_for(&spans, "'Main Scene'").style.fg,
-            Some(model.theme.accent)
+            Some(model.appearance.theme.accent)
         );
         assert_eq!(
             span_for(&spans, "timeout").style.fg,
-            Some(model.theme.danger)
+            Some(model.appearance.theme.danger)
         );
         assert_eq!(
             span_for(&spans, "Desktop Audio").style.fg,
-            Some(model.theme.info)
+            Some(model.appearance.theme.info)
         );
     }
 
@@ -510,7 +513,7 @@ mod tests {
         let resources = model.resource_index();
         let spans = highlight_message("Mainframe and Sceneography", &model, resources);
         assert_eq!(spans[0].content, "Mainframe");
-        assert_eq!(spans[0].style.fg, Some(model.theme.fg));
+        assert_eq!(spans[0].style.fg, Some(model.appearance.theme.fg));
         assert!(spans.iter().all(|span| span.content != "Main Scene"));
     }
 }

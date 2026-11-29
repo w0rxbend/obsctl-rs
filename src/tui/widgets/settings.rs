@@ -19,7 +19,7 @@ use crate::tui::{model::TuiModel, theme, theme::Theme, widgets::chrome};
 /// row. See [`crate::tui::mouse`].
 #[must_use]
 pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) -> (Rect, usize) {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
 
     let title_text = chrome::phrase(
         model,
@@ -51,7 +51,7 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) -> (Rect, usize) {
 
 #[must_use]
 fn render_theme_list(f: &mut Frame, area: Rect, model: &TuiModel) -> usize {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let items: Vec<ListItem> = theme::ALL
         .iter()
         .map(|t| {
@@ -84,7 +84,7 @@ fn render_theme_list(f: &mut Frame, area: Rect, model: &TuiModel) -> usize {
     let highlight_style = theme.selection_style(true);
 
     let mut state = ListState::default();
-    state.select(Some(model.settings_cursor));
+    state.select(Some(model.settings_cursor()));
 
     f.render_stateful_widget(
         List::new(items)
@@ -147,7 +147,7 @@ const PREVIEW_ROWS: &[&[PreviewRun]] = &[
 ];
 
 fn render_preview(f: &mut Frame, area: Rect, model: &TuiModel) {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let block = chrome::bordered(
         model,
         BorderType::Rounded,

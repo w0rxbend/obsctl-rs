@@ -1,11 +1,27 @@
 //! The command palette: its input line, history and completions.
 
-#[derive(Debug, Clone, Default)]
+use crate::domain::parser::DEFAULT_PALETTE_PREFIX;
+
+#[derive(Debug, Clone)]
 pub struct CommandPaletteState {
     pub active: bool,
     pub input: String,
     pub completions: Vec<String>,
     pub completion_idx: Option<usize>,
+    /// Character the command line opens with — `ui.command_palette_prefix`.
+    pub prefix: char,
+}
+
+impl Default for CommandPaletteState {
+    fn default() -> Self {
+        Self {
+            active: false,
+            input: String::new(),
+            completions: Vec::new(),
+            completion_idx: None,
+            prefix: DEFAULT_PALETTE_PREFIX,
+        }
+    }
 }
 
 impl CommandPaletteState {

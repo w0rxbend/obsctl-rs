@@ -2,6 +2,7 @@ pub mod action;
 pub mod actions;
 pub mod anim;
 pub mod app;
+pub mod appearance;
 pub mod completion;
 pub mod daemon;
 pub mod event_applier;

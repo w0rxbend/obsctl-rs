@@ -23,8 +23,8 @@ fn settings_renders_theme_list_and_preview() {
 fn settings_scrolls_to_the_last_theme() {
     let mut model = model_connected();
     let last = obsctl_rs::tui::theme::ALL.len() - 1;
-    model.settings_cursor = last;
-    model.theme = obsctl_rs::tui::theme::ALL[last];
+    model.preview_theme(last);
+    model.appearance.theme = obsctl_rs::tui::theme::ALL[last];
 
     let mut t = term(100, 20);
     t.draw(|f| {

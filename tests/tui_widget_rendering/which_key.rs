@@ -87,8 +87,8 @@ fn which_key_shows_a_typed_count_prefix() {
 #[test]
 fn which_key_uses_ascii_only_symbols_in_simplified_mode() {
     let mut model = model_connected();
-    model.advanced_ui = false;
-    model.show_icons = false;
+    model.appearance.advanced_ui = false;
+    model.appearance.show_icons = false;
     model.pending = Pending::Leader;
     let out = render_to_string(90, 26, |f| {
         widgets::which_key::render(f, f.area(), &model);

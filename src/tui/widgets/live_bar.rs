@@ -34,7 +34,7 @@ const MEMORY_SCALE_STEP_MB: f64 = 256.0;
 /// passes `false` when [`crate::tui::widgets::status`] is on screen, so the
 /// broadcast state is stated once rather than twice.
 pub fn render(f: &mut Frame, area: Rect, model: &TuiModel, include_badges: bool) {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let pulse = model.anim.pulse(anim::PULSE_PERIOD_TICKS);
     let active = model.streaming() || model.recording();
     let border = if active {
@@ -87,7 +87,7 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel, include_badges: bool)
 /// Inline state badges for the narrow layout — one per active state, or a
 /// single IDLE badge when neither the stream nor the recording is running.
 fn badges(model: &TuiModel, pulse: f32) -> Vec<Span<'static>> {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let states = spinner::active_states(model.streaming(), model.recording());
     let mut spans = Vec::with_capacity(states.len() * 2);
     for (index, state) in states.iter().enumerate() {
@@ -123,7 +123,7 @@ fn throughput_spans(model: &TuiModel, theme: Theme) -> Vec<Span<'static>> {
             ),
         ];
     };
-    let graph = if model.advanced_ui {
+    let graph = if model.appearance.advanced_ui {
         anim::sparkline
     } else {
         anim::sparkline_ascii
@@ -159,7 +159,7 @@ fn throughput_spans(model: &TuiModel, theme: Theme) -> Vec<Span<'static>> {
 /// `text` as one span per character, tinted along `from` → `to`. Single-span
 /// plain `to` when the advanced UI is off and there are no channels to blend.
 fn gradient_spans(model: &TuiModel, text: &str, from: Color, to: Color) -> Vec<Span<'static>> {
-    if !model.advanced_ui {
+    if !model.appearance.advanced_ui {
         return vec![Span::styled(
             text.to_string(),
             Style::default().fg(to).add_modifier(Modifier::BOLD),
@@ -227,7 +227,7 @@ fn meter(
     scale_max: f64,
     color: Color,
 ) -> Vec<Span<'static>> {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let mut spans = vec![
         Span::styled(
             format!("{label} "),
@@ -238,7 +238,7 @@ fn meter(
             Style::default().fg(theme.fg).add_modifier(Modifier::BOLD),
         ),
     ];
-    if model.advanced_ui {
+    if model.appearance.advanced_ui {
         spans.extend(
             BrailleBar::new(current, scale_max)
                 .peak(peak)
@@ -312,6 +312,7 @@ fn compact_metrics(model: &TuiModel, theme: Theme) -> Span<'static> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tui::appearance::AppearancePrefs;
 
     #[test]
     fn memory_scale_rounds_up_to_a_stable_step() {
@@ -332,7 +333,11 @@ mod tests {
     #[test]
     fn ascii_meter_is_fixed_width_and_clamps() {
         // The ASCII meter is only reached with the advanced UI off.
-        let model = TuiModel::with_appearance(TuiModel::default().theme, false, false);
+        let model = TuiModel::with_appearance(AppearancePrefs {
+            show_icons: false,
+            advanced_ui: false,
+            ..AppearancePrefs::default()
+        });
         assert_eq!(ascii_meter(&model, 0.0, 100.0).chars().count(), METER_WIDTH);
         assert_eq!(ascii_meter(&model, 50.0, 100.0), "#####-----");
         assert_eq!(

@@ -121,8 +121,8 @@ fn matrix_states() -> Vec<(&'static str, TuiModel)> {
 
 fn with_appearance(model: &TuiModel, rich: bool) -> TuiModel {
     let mut model = model.clone();
-    model.advanced_ui = rich;
-    model.show_icons = rich;
+    model.appearance.advanced_ui = rich;
+    model.appearance.show_icons = rich;
     model
 }
 

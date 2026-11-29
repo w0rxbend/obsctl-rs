@@ -10,12 +10,12 @@ use rust_i18n::t;
 use crate::tui::{anim, model::TuiModel, widgets::chrome};
 
 pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     // A slower beat than `anim::PULSE_PERIOD_TICKS`, deliberately: the header
     // is always on screen, so it drifts against the live bar and status pane
     // rather than throbbing in lockstep with them.
     let pulse = model.anim.pulse(30);
-    let border = if model.advanced_ui {
+    let border = if model.appearance.advanced_ui {
         anim::blend(theme.border, theme.accent, pulse * 0.45)
     } else {
         theme.border
@@ -36,7 +36,7 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
     )];
     // The wordmark rides the theme gradient; the plain fallback is one bold
     // accent span, which is the same color story told without truecolor.
-    if model.advanced_ui {
+    if model.appearance.advanced_ui {
         brand.extend(
             anim::gradient_line(
                 "obsctl",
@@ -73,14 +73,14 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
         brand
     });
 
-    let daemon_text = if model.connected_to_daemon {
+    let daemon_text = if model.connected_to_daemon() {
         t!("tui.header.daemon_connected").into_owned()
     } else {
         t!("tui.header.daemon_disconnected").into_owned()
     };
     let daemon = status_chip(
         &daemon_text,
-        model.connected_to_daemon,
+        model.connected_to_daemon(),
         model,
         theme.success,
         theme.danger,

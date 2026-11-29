@@ -22,7 +22,7 @@ pub fn apply_server_message(model: &mut TuiModel, msg: ServerMessage) -> bool {
                     model.apply_snapshot(snapshot);
                     // About the IPC link, not the snapshot: hearing from the
                     // daemon at all is what proves it is there.
-                    model.connected_to_daemon = true;
+                    model.daemon_link.mark_connected();
                 }
                 // Most `ObsSnapshot` fields have no serde default, so a daemon
                 // newer than this TUI lands here. Silently ignoring it left
@@ -124,7 +124,7 @@ mod tests {
 
         assert!(apply_server_message(&mut model, state_event(snapshot)));
         assert!(model.snapshot().is_some());
-        assert!(model.connected_to_daemon);
+        assert!(model.connected_to_daemon());
         assert!(
             model.logs.entries().is_empty(),
             "a good snapshot must not log"

@@ -168,10 +168,10 @@ fn splash_survives_minimum_terminal_size() {
 #[test]
 fn simplified_ui_renders_settings_unavailable_and_splash_as_ascii_only() {
     let mut model = model_connected();
-    model.advanced_ui = false;
+    model.appearance.advanced_ui = false;
     // Icons remain enabled in config by default; simplified mode must still
     // force every widget onto its ASCII fallback.
-    model.show_icons = true;
+    model.appearance.show_icons = true;
 
     let mut settings = term(100, 20);
     settings
@@ -194,7 +194,14 @@ fn simplified_ui_renders_settings_unavailable_and_splash_as_ascii_only() {
     let mut splash = term(100, 20);
     splash
         .draw(|f| {
-            widgets::splash::render_with_appearance(f, model.theme, 12, 40, false, false);
+            widgets::splash::render_with_appearance(
+                f,
+                model.appearance.theme,
+                12,
+                40,
+                false,
+                false,
+            );
         })
         .unwrap();
     let splash_output = buf_string(&splash);

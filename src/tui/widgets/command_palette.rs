@@ -16,7 +16,7 @@ const MAX_VISIBLE_COMPLETIONS: usize = 8;
 const RESULT_REVEAL_CHARS_PER_TICK: usize = 3;
 
 pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let title = t!("tui.panels.palette.title");
     let hint = if model.command_palette.active {
         chrome::phrase(
@@ -102,7 +102,7 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
 }
 
 fn completion_line(model: &TuiModel) -> Line<'static> {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let completions = &model.command_palette.completions;
     if completions.is_empty() {
         // Dimmed on top of the shared muted colour: this line sits under a
@@ -122,7 +122,7 @@ fn completion_line(model: &TuiModel) -> Line<'static> {
         // The completion under the cursor is a pill; the rest stay as dim
         // bracketed tokens it stands out from. The pill keeps the brackets
         // inside it, so the token vocabulary is the same in both states.
-        if Some(i) == model.command_palette.completion_idx && model.advanced_ui {
+        if Some(i) == model.command_palette.completion_idx && model.appearance.advanced_ui {
             spans.push(chrome::badge(
                 model,
                 &format!("[{completion}]"),

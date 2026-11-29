@@ -30,7 +30,7 @@ use crate::tui::{
 const WORD_GAP: usize = 2;
 
 pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let states = spinner::active_states(model.streaming(), model.recording());
     let broadcasting = states[0] != BroadcastState::Idle;
     let pulse = model.anim.pulse(anim::PULSE_PERIOD_TICKS);
@@ -38,7 +38,7 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
     let border = if broadcasting {
         // A live pane starts from a tint that is already visible and breathes
         // on top of it, which the shared 0..amount ramp cannot express.
-        if model.advanced_ui {
+        if model.appearance.advanced_ui {
             anim::blend(theme.border, theme.danger, 0.35 + pulse * 0.55)
         } else {
             theme.border
@@ -147,9 +147,9 @@ fn word_spans(
     model: &TuiModel,
     pulse: f32,
 ) -> Vec<Span<'static>> {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let base = color(state, theme, pulse);
-    if !model.advanced_ui {
+    if !model.appearance.advanced_ui {
         return vec![Span::styled(
             cells.to_string(),
             Style::default().fg(base).add_modifier(Modifier::BOLD),
@@ -199,7 +199,7 @@ fn state_line(
     pulse: f32,
     form: StateLineForm,
 ) -> Line<'static> {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let mut spans = Vec::with_capacity(states.len() * 2);
     for (index, state) in states.iter().enumerate() {
         if index > 0 {

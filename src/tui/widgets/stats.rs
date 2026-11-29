@@ -163,8 +163,8 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
 }
 
 fn fps_line(model: &TuiModel, fps: f64, target: f64, health: Health) -> Line<'static> {
-    let theme = model.theme;
-    let graph = if model.advanced_ui {
+    let theme = model.appearance.theme;
+    let graph = if model.appearance.advanced_ui {
         anim::sparkline(model.metrics.fps.samples(), GRAPH_WIDTH)
     } else {
         anim::sparkline_ascii(model.metrics.fps.samples(), GRAPH_WIDTH)
@@ -186,7 +186,7 @@ fn frame_time_line(
     usage: Option<f64>,
     health: Health,
 ) -> Line<'static> {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let trailing = match usage {
         Some(usage) => format!("  {:.0}% budget", usage * 100.0),
         None => "  -- budget".to_string(),
@@ -199,7 +199,7 @@ fn frame_time_line(
         value(format!("{render_ms:>5.2}ms"), health.color(theme)),
         Span::raw("  "),
     ];
-    if model.advanced_ui {
+    if model.appearance.advanced_ui {
         spans.extend(chrome::meter(
             model,
             usage,
@@ -226,7 +226,7 @@ fn drop_line(
     health: Health,
     scope: &str,
 ) -> Line<'static> {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let percent = match rate {
         Some(rate) => format!("{:>6.2}%", rate * 100.0),
         None => "    --%".to_string(),
@@ -247,7 +247,7 @@ fn drop_line(
 }
 
 fn verdict_line(model: &TuiModel, health: Health) -> Line<'static> {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let (icon, headline, detail) = match health {
         Health::Good => (
             model.symbol("✔", "+"),
@@ -272,7 +272,7 @@ fn verdict_line(model: &TuiModel, health: Health) -> Line<'static> {
     };
     // The verdict is the one row that should catch the eye when it turns
     // bad, so a degraded stream pulses in time with the LIVE badge.
-    let color = if health == Health::Bad && model.advanced_ui {
+    let color = if health == Health::Bad && model.appearance.advanced_ui {
         anim::blend(
             theme.danger,
             theme.warning,
@@ -299,7 +299,7 @@ fn label(model: &TuiModel, text: &str) -> Span<'static> {
     Span::styled(
         format!(" {text:<7}"),
         Style::default()
-            .fg(model.theme.accent_alt)
+            .fg(model.appearance.theme.accent_alt)
             .add_modifier(Modifier::BOLD),
     )
 }
@@ -430,8 +430,8 @@ mod tests {
                 &model,
                 usage,
                 GRAPH_WIDTH,
-                model.theme.success,
-                model.theme.danger,
+                model.appearance.theme.success,
+                model.appearance.theme.danger,
             )
             .iter()
             .map(|span| span.content.chars().count())
@@ -445,13 +445,13 @@ mod tests {
     #[test]
     fn frame_budget_bar_uses_ascii_glyphs_in_simple_mode() {
         let mut model = TuiModel::default();
-        model.advanced_ui = false;
+        model.appearance.advanced_ui = false;
         let spans = chrome::meter(
             &model,
             Some(0.5),
             GRAPH_WIDTH,
-            model.theme.success,
-            model.theme.danger,
+            model.appearance.theme.success,
+            model.appearance.theme.danger,
         );
         assert_eq!(spans.len(), 1);
         assert_eq!(spans[0].content, "#####-----");

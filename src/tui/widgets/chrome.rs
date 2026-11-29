@@ -47,7 +47,7 @@ pub fn bordered<'a>(
             // Chrome rows are cards too: the same lifted surface the
             // selectable panels get, so the whole screen sits on one
             // backdrop.
-            .style(Style::default().bg(model.theme.surface()))
+            .style(Style::default().bg(model.appearance.theme.surface()))
             .title(title),
         model,
     )
@@ -69,7 +69,11 @@ pub fn bordered<'a>(
 /// settings swatches and the stats bars beside it stayed `█`. Naming the
 /// decision is what stops the two from being answered differently.
 pub fn glyph(model: &TuiModel, advanced: &'static str, plain: &'static str) -> &'static str {
-    if model.advanced_ui { advanced } else { plain }
+    if model.appearance.advanced_ui {
+        advanced
+    } else {
+        plain
+    }
 }
 
 /// [`glyph`] for a pair of *translation keys* rather than a pair of literal
@@ -94,7 +98,11 @@ pub fn phrase(model: &TuiModel, advanced_key: &'static str, plain_key: &'static 
 /// [`glyph`] for the call sites that build a string a character at a time,
 /// such as the fill and empty cells of a bar.
 pub fn glyph_char(model: &TuiModel, advanced: char, plain: char) -> char {
-    if model.advanced_ui { advanced } else { plain }
+    if model.appearance.advanced_ui {
+        advanced
+    } else {
+        plain
+    }
 }
 
 /// The vertical rule drawn between two readouts sharing one row.
@@ -106,7 +114,7 @@ pub fn glyph_char(model: &TuiModel, advanced: char, plain: char) -> char {
 pub fn separator(model: &TuiModel) -> Span<'static> {
     Span::styled(
         glyph(model, "  │  ", "  |  "),
-        Style::default().fg(model.theme.border),
+        Style::default().fg(model.appearance.theme.border),
     )
 }
 
@@ -122,7 +130,7 @@ pub fn separator(model: &TuiModel) -> Span<'static> {
 /// through here keeps the pair in step — which is what `connection` was
 /// already doing by hand for its em dash.
 pub fn typographic(model: &TuiModel, text: &str) -> String {
-    if model.advanced_ui {
+    if model.appearance.advanced_ui {
         text.to_string()
     } else {
         text.replace('…', "...").replace('—', "-")
@@ -133,7 +141,7 @@ pub fn typographic(model: &TuiModel, text: &str) -> String {
 /// no-icon mode. Both [`bordered`] and [`panel`] apply this already; call it
 /// directly only for a block built some other way.
 pub fn ascii_aware<'a>(block: Block<'a>, model: &TuiModel) -> Block<'a> {
-    if model.advanced_ui {
+    if model.appearance.advanced_ui {
         block
     } else {
         block.border_set(ASCII_BORDER)
@@ -174,7 +182,7 @@ fn heading_inner(
     to: Color,
     bold: bool,
 ) -> Line<'static> {
-    if model.advanced_ui {
+    if model.appearance.advanced_ui {
         anim::gradient_line(&text, from, to, model.anim.frame, true)
     } else {
         let mut style = Style::default().fg(from);
@@ -205,16 +213,16 @@ pub fn focus_frame(model: &TuiModel, focused: bool) -> (BorderType, Color) {
     } else {
         BorderType::Rounded
     };
-    let color = if focused && model.advanced_ui {
+    let color = if focused && model.appearance.advanced_ui {
         anim::blend(
-            model.theme.border_focus,
-            model.theme.accent_alt,
+            model.appearance.theme.border_focus,
+            model.appearance.theme.accent_alt,
             FOCUS_ACCENT_MIX,
         )
     } else if focused {
-        model.theme.border_focus
+        model.appearance.theme.border_focus
     } else {
-        model.theme.border
+        model.appearance.theme.border
     };
     (border_type, color)
 }
@@ -226,7 +234,7 @@ pub fn focus_frame(model: &TuiModel, focused: bool) -> (BorderType, Color) {
 /// The live bar, the status pane and the connection notice all animate their
 /// frame this way; only the two colours and how far the tint travels differ.
 pub fn breathing_border(model: &TuiModel, base: Color, toward: Color, amount: f32) -> Color {
-    if model.advanced_ui {
+    if model.appearance.advanced_ui {
         anim::blend(
             base,
             toward,
@@ -265,11 +273,11 @@ const EIGHTHS: [char; 9] = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇'
 /// With the advanced UI off there is no guarantee the terminal can paint the
 /// fill readably, so the badge degrades to bracketed colored text.
 pub fn badge(model: &TuiModel, text: &str, color: Color) -> Span<'static> {
-    if model.advanced_ui {
+    if model.appearance.advanced_ui {
         Span::styled(
             format!(" {text} "),
             Style::default()
-                .fg(model.theme.on_color(color))
+                .fg(model.appearance.theme.on_color(color))
                 .bg(color)
                 .add_modifier(Modifier::BOLD),
         )
@@ -293,8 +301,8 @@ pub fn meter(
     from: Color,
     to: Color,
 ) -> Vec<Span<'static>> {
-    let theme = model.theme;
-    if !model.advanced_ui {
+    let theme = model.appearance.theme;
+    if !model.appearance.advanced_ui {
         return vec![Span::styled(
             ratio_bar(model, ratio, width),
             Style::default().fg(to),
@@ -380,7 +388,7 @@ pub fn panel_badged<'a>(
     focused: bool,
     model: &TuiModel,
 ) -> Block<'a> {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     // Keep a full visual gutter after wide emoji glyphs. Some terminals render
     // emoji in two cells, making a single following space appear collapsed.
     let title_text = format!(" {icon}  {label} ");
@@ -388,12 +396,12 @@ pub fn panel_badged<'a>(
     // The count rides the focus state: a focused panel's badge lights up in
     // the accent, an unfocused one's sits on the meter track — so the chrome
     // itself says where the keyboard is, even before the border registers.
-    let count_bg = if focused && model.advanced_ui {
+    let count_bg = if focused && model.appearance.advanced_ui {
         theme.gradient(0.25)
     } else {
         theme.track()
     };
-    let count_fg = if focused && model.advanced_ui {
+    let count_fg = if focused && model.appearance.advanced_ui {
         theme.on_color(count_bg)
     } else {
         theme.muted
@@ -431,7 +439,7 @@ pub fn panel_badged<'a>(
 /// The warning pill a panel's title carries when its list is filtered —
 /// inverted in the advanced UI, bracketed where it is not.
 fn self_badge(model: &TuiModel, text: &str) -> Span<'static> {
-    self::badge(model, text, model.theme.warning)
+    self::badge(model, text, model.appearance.theme.warning)
 }
 
 /// Draw `block` into `area` and hand back the interior left to fill, or
@@ -475,7 +483,10 @@ pub fn placeholder_line(model: &TuiModel, text: impl Into<String>) -> Line<'stat
 /// state is one phrase inside a row that also carries other things — the live
 /// bar's throughput slot and its compact single-line fallback.
 pub fn placeholder_span(model: &TuiModel, text: impl Into<String>) -> Span<'static> {
-    Span::styled(text.into(), Style::default().fg(model.theme.muted))
+    Span::styled(
+        text.into(),
+        Style::default().fg(model.appearance.theme.muted),
+    )
 }
 
 pub fn status_dot(active: bool, fancy: bool) -> &'static str {
@@ -579,6 +590,7 @@ pub(crate) fn pad_center(text: &str, width: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tui::appearance::AppearancePrefs;
 
     #[test]
     fn pad_center_always_returns_exactly_the_requested_width() {
@@ -606,25 +618,29 @@ mod tests {
     }
 
     fn advanced_model() -> TuiModel {
-        TuiModel::with_appearance(TuiModel::default().theme, true, true)
+        TuiModel::default()
     }
 
     #[test]
     fn badge_is_an_inverted_pill_in_the_advanced_ui() {
         let model = advanced_model();
-        let pill = badge(&model, "LIVE", model.theme.danger);
+        let pill = badge(&model, "LIVE", model.appearance.theme.danger);
         assert_eq!(pill.content, " LIVE ");
-        assert_eq!(pill.style.bg, Some(model.theme.danger));
+        assert_eq!(pill.style.bg, Some(model.appearance.theme.danger));
         assert!(pill.style.add_modifier.contains(Modifier::BOLD));
     }
 
     #[test]
     fn badge_degrades_to_brackets_without_the_advanced_ui() {
-        let model = TuiModel::with_appearance(TuiModel::default().theme, false, false);
-        let pill = badge(&model, "LIVE", model.theme.danger);
+        let model = TuiModel::with_appearance(AppearancePrefs {
+            show_icons: false,
+            advanced_ui: false,
+            ..AppearancePrefs::default()
+        });
+        let pill = badge(&model, "LIVE", model.appearance.theme.danger);
         assert_eq!(pill.content, "[LIVE]");
         assert_eq!(pill.style.bg, None);
-        assert_eq!(pill.style.fg, Some(model.theme.danger));
+        assert_eq!(pill.style.fg, Some(model.appearance.theme.danger));
     }
 
     #[test]
@@ -634,22 +650,28 @@ mod tests {
             &model,
             Some(0.5),
             10,
-            model.theme.success,
-            model.theme.danger,
+            model.appearance.theme.success,
+            model.appearance.theme.danger,
         );
         assert_eq!(spans.len(), 10);
         let text: String = spans.iter().map(|s| s.content.as_ref()).collect();
         assert_eq!(text.chars().count(), 10);
         assert!(text.starts_with('█'));
         // The tail sits on the track color, not on the gradient.
-        assert_eq!(spans[9].style.fg, Some(model.theme.track()));
+        assert_eq!(spans[9].style.fg, Some(model.appearance.theme.track()));
     }
 
     #[test]
     fn meter_marks_the_fractional_boundary_cell() {
         let model = advanced_model();
         // 0.55 of 10 cells: five full cells, then a half cell.
-        let spans = meter(&model, Some(0.55), 10, model.theme.info, model.theme.info);
+        let spans = meter(
+            &model,
+            Some(0.55),
+            10,
+            model.appearance.theme.info,
+            model.appearance.theme.info,
+        );
         let text: String = spans.iter().map(|s| s.content.as_ref()).collect();
         assert_eq!(text.chars().take(5).filter(|c| *c == '█').count(), 5);
         assert_eq!(text.chars().nth(5), Some('▄'));
@@ -658,16 +680,32 @@ mod tests {
     #[test]
     fn meter_draws_a_bare_track_when_nothing_is_measured() {
         let model = advanced_model();
-        let spans = meter(&model, None, 6, model.theme.info, model.theme.info);
+        let spans = meter(
+            &model,
+            None,
+            6,
+            model.appearance.theme.info,
+            model.appearance.theme.info,
+        );
         assert_eq!(spans.len(), 1);
         assert_eq!(spans[0].content, "      ");
-        assert_eq!(spans[0].style.fg, Some(model.theme.track()));
+        assert_eq!(spans[0].style.fg, Some(model.appearance.theme.track()));
     }
 
     #[test]
     fn meter_falls_back_to_the_ascii_bar() {
-        let model = TuiModel::with_appearance(TuiModel::default().theme, false, false);
-        let spans = meter(&model, Some(0.5), 10, model.theme.info, model.theme.info);
+        let model = TuiModel::with_appearance(AppearancePrefs {
+            show_icons: false,
+            advanced_ui: false,
+            ..AppearancePrefs::default()
+        });
+        let spans = meter(
+            &model,
+            Some(0.5),
+            10,
+            model.appearance.theme.info,
+            model.appearance.theme.info,
+        );
         assert_eq!(spans.len(), 1);
         assert_eq!(spans[0].content, "#####-----");
     }

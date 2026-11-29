@@ -49,7 +49,7 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) -> (Rect, usize) {
         return (Rect::default(), 0);
     };
 
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let popup = centred(area);
     let block = chrome::ascii_aware(
         Block::default()
@@ -160,7 +160,7 @@ fn title(model: &TuiModel, stage: SceneProfileStage, editing: Option<&str>) -> S
 /// toggle stage shows the same text without inviting a keystroke that would
 /// go somewhere else.
 fn name_line(model: &TuiModel, editor: &SceneProfileEditor) -> Line<'static> {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let name = editor.name.value.clone();
     let mut spans = vec![
         Span::styled(
@@ -197,7 +197,7 @@ fn hint_line(model: &TuiModel, editor: &SceneProfileEditor) -> Line<'static> {
         return Line::from(Span::styled(
             chrome::typographic(model, &t!(key, name = name)),
             Style::default()
-                .fg(model.theme.warning)
+                .fg(model.appearance.theme.warning)
                 .add_modifier(Modifier::BOLD),
         ));
     }
@@ -251,7 +251,7 @@ fn render_rows(f: &mut Frame, area: Rect, model: &TuiModel) -> usize {
     let mut state = ListState::default();
     state.select(selected);
     f.render_stateful_widget(
-        List::new(items).highlight_style(model.theme.selection_style(true)),
+        List::new(items).highlight_style(model.appearance.theme.selection_style(true)),
         area,
         &mut state,
     );
@@ -259,7 +259,7 @@ fn render_rows(f: &mut Frame, area: Rect, model: &TuiModel) -> usize {
 }
 
 fn row_item(model: &TuiModel, row: &SceneProfileRow) -> ListItem<'static> {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     match row.kind {
         SceneProfileRowKind::NewProfile => ListItem::new(Line::from(Span::styled(
             format!(

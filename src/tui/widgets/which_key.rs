@@ -65,7 +65,7 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
         return;
     }
 
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let columns = ((area.width.min(MAX_WIDTH).saturating_sub(2)) / CELL_WIDTH).max(1) as usize;
     let rows = entries.len().div_ceil(columns);
 
@@ -80,7 +80,7 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
                     format!(" {:>3} ", e.key),
                     // The key is the actionable part of the cell, so it sits
                     // on a chip of track color rather than as bare text.
-                    if model.advanced_ui {
+                    if model.appearance.advanced_ui {
                         Style::default()
                             .fg(theme.accent)
                             .bg(theme.track())

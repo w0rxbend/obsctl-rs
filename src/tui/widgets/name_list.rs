@@ -48,7 +48,7 @@ pub struct NameListPanel {
 /// click to a row without re-deriving it. See [`crate::tui::mouse`].
 #[must_use]
 pub fn render(f: &mut Frame, area: Rect, model: &TuiModel, spec: &NameListPanel) -> usize {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let focused = model.focus == spec.panel;
     let names = (spec.names)(model);
     let current = (spec.current)(model);
@@ -97,7 +97,7 @@ pub fn row_prefix(
     active: bool,
     active_color: Color,
 ) -> [Span<'static>; 2] {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let marker = if active {
         model.symbol("▶", ">")
     } else {
@@ -105,7 +105,7 @@ pub fn row_prefix(
     };
     // The row number is a key, not prose, so it reads as a small chip sitting
     // on the meter track rather than as more text.
-    let index_badge = if model.advanced_ui {
+    let index_badge = if model.appearance.advanced_ui {
         Span::styled(
             format!(" {:02} ", index + 1),
             Style::default().fg(theme.muted).bg(theme.track()),
@@ -148,7 +148,7 @@ pub fn render_rows<'a>(
     f.render_stateful_widget(
         List::new(items)
             .block(block)
-            .highlight_style(model.theme.selection_style(focused)),
+            .highlight_style(model.appearance.theme.selection_style(focused)),
         area,
         &mut state,
     );

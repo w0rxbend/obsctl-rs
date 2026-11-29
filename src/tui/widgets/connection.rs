@@ -12,7 +12,7 @@ use crate::service::hints::{INSTALL_SERVICE, START_DAEMON, SYSTEMCTL_ENABLE};
 use crate::tui::{model::TuiModel, widgets::chrome};
 
 pub fn render_unavailable(f: &mut Frame, area: Rect, model: &TuiModel) {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let could_not_connect = t!("tui.connection.could_not_connect");
     let err = model.last_result().unwrap_or(&could_not_connect);
 
@@ -61,8 +61,8 @@ pub fn render_unavailable(f: &mut Frame, area: Rect, model: &TuiModel) {
 }
 
 pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
-    let theme = model.theme;
-    let lines: Vec<Line> = if !model.connected_to_daemon {
+    let theme = model.appearance.theme;
+    let lines: Vec<Line> = if !model.connected_to_daemon() {
         vec![
             Line::styled(
                 t!("tui.connection.not_connected").into_owned(),

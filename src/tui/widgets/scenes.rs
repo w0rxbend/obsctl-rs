@@ -48,7 +48,7 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) -> usize {
 /// One scene row: the name coloured by how live it is (or by the switch
 /// flash), with alias, shortcut and group decorations trailing it.
 fn scene_item<'a>(model: &'a TuiModel, index: usize, scene: &'a SceneState) -> ListItem<'a> {
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let flash_t = flash_intensity(model, &scene.name);
     let active_color = if flash_t > 0.0 {
         anim::blend(theme.success, theme.accent, flash_t)

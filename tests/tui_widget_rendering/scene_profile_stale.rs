@@ -104,8 +104,8 @@ fn a_scene_profile_entry_that_names_no_scene_is_listed_as_one_to_drop() {
 #[test]
 fn the_stale_entry_row_and_partial_count_stay_ascii_in_simplified_mode() {
     let mut model = model_with_a_stale_scene_profile();
-    model.advanced_ui = false;
-    model.show_icons = false;
+    model.appearance.advanced_ui = false;
+    model.appearance.show_icons = false;
     model.open_scene_profiles();
 
     let picker = buf_string(&draw_scene_profile(&model));

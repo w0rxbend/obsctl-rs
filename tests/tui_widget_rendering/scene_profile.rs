@@ -147,7 +147,7 @@ fn scene_profile_toggle_stage_lists_scenes_the_dashboard_leaves_out() {
 #[test]
 fn a_hidden_scene_row_is_muted_while_a_visible_one_keeps_the_body_color() {
     let model = editing_scene_profile("streaming");
-    let theme = model.theme;
+    let theme = model.appearance.theme;
     let t = draw_scene_profile(&model);
 
     let hidden: HashSet<_> = row_foregrounds(&t, row_containing(&t, "Utility BG"))
@@ -256,8 +256,8 @@ fn scene_profile_picker_asks_before_deleting_and_names_the_profile() {
 #[test]
 fn the_delete_confirmation_stays_ascii_in_simplified_mode() {
     let mut model = model_with_scene_profiles();
-    model.advanced_ui = false;
-    model.show_icons = false;
+    model.appearance.advanced_ui = false;
+    model.appearance.show_icons = false;
     model.open_scene_profiles();
     model.scene_profile_request_delete();
 
@@ -275,8 +275,8 @@ fn the_delete_confirmation_stays_ascii_in_simplified_mode() {
 #[test]
 fn scene_profile_editor_is_ascii_in_simplified_mode() {
     let mut model = model_with_scene_profiles();
-    model.advanced_ui = false;
-    model.show_icons = false;
+    model.appearance.advanced_ui = false;
+    model.appearance.show_icons = false;
     model.open_scene_profiles();
 
     let picker = buf_string(&draw_scene_profile(&model));
@@ -345,8 +345,8 @@ fn scene_profile_editor_renders_without_a_snapshot() {
 #[test]
 fn scene_profile_hint_follows_unicode_support_rather_than_the_icon_switch() {
     let mut model = model_with_scene_profiles();
-    model.advanced_ui = true;
-    model.show_icons = false;
+    model.appearance.advanced_ui = true;
+    model.appearance.show_icons = false;
     model.open_scene_profiles();
 
     let out = buf_string(&draw_scene_profile(&model));

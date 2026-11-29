@@ -2,6 +2,7 @@
 //! doing on screen. Leaf value types live in the submodules and are
 //! re-exported here.
 
+mod daemon_link;
 mod focus;
 mod keys;
 mod logs;
@@ -12,7 +13,9 @@ mod palette;
 mod resource_index;
 mod status_line;
 mod text_field;
+mod theme_picker;
 
+pub use daemon_link::DaemonLink;
 pub use focus::*;
 pub use keys::*;
 pub use logs::*;
@@ -23,6 +26,7 @@ pub use palette::*;
 pub(crate) use resource_index::{LogResourceKind, ResourceIndex};
 pub use status_line::*;
 pub use text_field::*;
+use theme_picker::ThemePicker;
 
 use std::collections::BTreeSet;
 
@@ -33,6 +37,7 @@ use crate::obs::state::{
     AudioState, ObsSnapshot, ObsStats, SceneProfileState, SceneState, ServerStatus,
 };
 use crate::tui::anim::AnimClock;
+use crate::tui::appearance::AppearancePrefs;
 use crate::tui::completion::{self, CompletionSource};
 use crate::tui::theme;
 use crate::tui::theme::Theme;
@@ -79,7 +84,7 @@ impl SceneProfileNameError {
 /// modal is closed.
 ///
 /// It carries its own two cursors rather than borrowing one of the dashboard's
-/// [`PanelCursors`], for the same reason `settings_cursor` does: the modal is
+/// [`PanelCursors`], for the same reason the theme picker cursor does: the modal is
 /// not a panel, and a cursor into the all-scenes list has no business sharing
 /// bounds with a cursor into the visible-scenes list underneath it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -205,7 +210,7 @@ pub enum SceneProfileCycle {
     Baseline,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct TuiModel {
     /// The daemon's view of OBS and what is derived from it; see [`ObsMirror`].
     obs: ObsMirror,
@@ -214,7 +219,8 @@ pub struct TuiModel {
     pub command_palette: CommandPaletteState,
     /// The last command result, revealed with a typewriter animation.
     pub status_line: StatusLine,
-    pub connected_to_daemon: bool,
+    /// Whether the event session with the daemon is up.
+    pub daemon_link: DaemonLink,
     pub focus: FocusPanel,
     /// Where the cursor sits in each panel's list. Read and written through
     /// [`panel_cursor`](TuiModel::panel_cursor) and
@@ -223,14 +229,7 @@ pub struct TuiModel {
     /// cursor past the end of a list.
     cursors: PanelCursors,
     meters: AudioMeters,
-    /// Active color theme, chosen via config or the settings view.
-    pub theme: Theme,
-    /// Whether rich Unicode icons/emoji are enabled. When false, widgets use
-    /// compact ASCII fallbacks for restricted terminals.
-    pub show_icons: bool,
-    /// Whether rich borders, Unicode charts, gradients, and terminal art are
-    /// enabled. False selects the simplified ASCII-safe rendering path.
-    pub advanced_ui: bool,
+    pub appearance: AppearancePrefs,
     pub metrics: StreamMetrics,
     /// Advances once per render tick; drives pulsing/spinner animations.
     pub anim: AnimClock,
@@ -241,19 +240,13 @@ pub struct TuiModel {
     pub scene_flash: Option<(String, u64)>,
     /// Current top-level screen (main dashboard or the settings/theme picker).
     pub view: View,
-    /// Cursor into `theme::ALL` while the settings view is open.
-    pub settings_cursor: usize,
-    /// Theme active before opening the settings view, restored on Esc
-    /// without confirming a new choice (live-preview-then-cancel, btop-style).
-    pub theme_preview_origin: Option<Theme>,
+    theme_picker: ThemePicker,
     /// Half-typed vim key sequence (`g…`, `<leader>…`). Anything other than
     /// [`Pending::None`] puts the which-key overlay on screen and routes the
     /// next keypress through [`crate::tui::keymap::resolve`].
     pub pending: Pending,
     /// Numeric count prefix accumulated so far (`12j`), if any.
     pub pending_count: Option<u32>,
-    /// Character the command line opens with — `ui.command_palette_prefix`.
-    pub palette_prefix: char,
     /// The scene-profile editor while it is open, `None` while it is not.
     ///
     /// A modal overlay rather than a [`View`]: the dashboard stays on screen
@@ -264,43 +257,12 @@ pub struct TuiModel {
     pub scene_profile: Option<SceneProfileEditor>,
 }
 
-impl Default for TuiModel {
-    fn default() -> Self {
-        Self {
-            obs: ObsMirror::default(),
-            server_status: None,
-            logs: LogPane::default(),
-            command_palette: CommandPaletteState::default(),
-            status_line: StatusLine::default(),
-            connected_to_daemon: false,
-            focus: FocusPanel::default(),
-            cursors: PanelCursors::default(),
-            meters: AudioMeters::default(),
-            theme: Theme::default_theme(),
-            show_icons: true,
-            advanced_ui: true,
-            metrics: StreamMetrics::default(),
-            anim: AnimClock::default(),
-            scene_flash: None,
-            view: View::default(),
-            settings_cursor: 0,
-            theme_preview_origin: None,
-            pending: Pending::default(),
-            pending_count: None,
-            palette_prefix: DEFAULT_PALETTE_PREFIX,
-            scene_profile: None,
-        }
-    }
-}
-
 impl TuiModel {
     pub const MAX_LOG_ENTRIES: usize = LogPane::MAX_ENTRIES;
 
-    pub fn with_appearance(theme: Theme, show_icons: bool, advanced_ui: bool) -> Self {
+    pub fn with_appearance(appearance: AppearancePrefs) -> Self {
         Self {
-            theme,
-            show_icons,
-            advanced_ui,
+            appearance,
             ..Self::default()
         }
     }
@@ -383,7 +345,7 @@ impl TuiModel {
     /// Open the command line, resolving `prefix` against the configured
     /// `ui.command_palette_prefix` when the binding did not name one.
     pub fn open_palette(&mut self, prefix: Option<char>, seed: &str) {
-        let prefix = prefix.unwrap_or(self.palette_prefix);
+        let prefix = prefix.unwrap_or(self.command_palette.prefix);
         self.edit_palette(|palette| palette.open(prefix, seed));
     }
 
@@ -392,7 +354,7 @@ impl TuiModel {
     }
 
     pub fn rich_ui(&self) -> bool {
-        self.show_icons && self.advanced_ui
+        self.appearance.rich_ui()
     }
 
     pub fn record_metric_sample(&mut self) {
@@ -632,14 +594,14 @@ impl TuiModel {
     /// and silently do nothing on the other.
     pub fn nav_up(&mut self, rows: usize) {
         match self.view {
-            View::Settings => self.preview_theme(self.settings_cursor.saturating_sub(rows)),
+            View::Settings => self.preview_theme(self.theme_picker.cursor.saturating_sub(rows)),
             View::Main => self.move_up_by(rows),
         }
     }
 
     pub fn nav_down(&mut self, rows: usize) {
         match self.view {
-            View::Settings => self.preview_theme(self.settings_cursor.saturating_add(rows)),
+            View::Settings => self.preview_theme(self.theme_picker.cursor.saturating_add(rows)),
             View::Main => self.move_down_by(rows),
         }
     }
@@ -658,25 +620,35 @@ impl TuiModel {
         }
     }
 
+    /// The theme picker's cursor into `theme::ALL`.
+    pub fn settings_cursor(&self) -> usize {
+        self.theme_picker.cursor
+    }
+
+    /// Whether the daemon event session is up.
+    pub fn connected_to_daemon(&self) -> bool {
+        self.daemon_link.is_connected()
+    }
+
     /// Enter the settings view, remembering the theme that was active so a
     /// close without confirming can put it back.
     ///
     /// The theme picker is four fields moving together (`view`,
-    /// `settings_cursor`, `theme`, `theme_preview_origin`) and its invariant —
-    /// `theme_preview_origin` is `Some` exactly while the picker is open — was
+    /// picker cursor, `theme`, picker origin) and its invariant — the origin
+    /// is `Some` exactly while the picker is open — was
     /// spread over four blocks in the event loop. Each transition is one named
     /// method here instead, beside the fields it constrains.
     pub fn open_theme_picker(&mut self) {
-        self.theme_preview_origin = Some(self.theme);
-        self.settings_cursor = self.theme.index();
+        self.theme_picker.origin = Some(self.appearance.theme);
+        self.theme_picker.cursor = self.appearance.theme.index();
         self.view = View::Settings;
     }
 
     /// Leave the picker without choosing: restore the theme that was active
     /// when it opened, discarding whatever was being previewed.
     pub fn cancel_theme_picker(&mut self) {
-        if let Some(original) = self.theme_preview_origin.take() {
-            self.theme = original;
+        if let Some(original) = self.theme_picker.origin.take() {
+            self.appearance.theme = original;
         }
         self.view = View::Main;
     }
@@ -685,9 +657,9 @@ impl TuiModel {
     /// theme so the caller can persist it to the config file — that write is
     /// the one part of this transition that is not model state.
     pub fn apply_theme_picker(&mut self) -> Theme {
-        let chosen = theme::at(self.settings_cursor);
-        self.theme = chosen;
-        self.theme_preview_origin = None;
+        let chosen = theme::at(self.theme_picker.cursor);
+        self.appearance.theme = chosen;
+        self.theme_picker.origin = None;
         self.view = View::Main;
         chosen
     }
@@ -698,8 +670,8 @@ impl TuiModel {
     /// confirming puts the previous theme back — see
     /// [`cancel_theme_picker`](TuiModel::cancel_theme_picker).
     pub fn preview_theme(&mut self, index: usize) {
-        self.settings_cursor = index.min(theme::ALL.len().saturating_sub(1));
-        self.theme = theme::at(self.settings_cursor);
+        self.theme_picker.cursor = index.min(theme::ALL.len().saturating_sub(1));
+        self.appearance.theme = theme::at(self.theme_picker.cursor);
     }
 
     /// Keep cursors within valid list bounds. Runs after every snapshot change.
@@ -1715,13 +1687,13 @@ mod tests {
     #[test]
     fn opening_the_theme_picker_remembers_the_current_theme() {
         let mut model = TuiModel::default();
-        let original_theme = model.theme;
+        let original_theme = model.appearance.theme;
 
         model.open_theme_picker();
 
         assert_eq!(model.view, View::Settings);
-        assert_eq!(model.theme_preview_origin, Some(original_theme));
-        assert_eq!(model.settings_cursor, original_theme.index());
+        assert_eq!(model.theme_picker.origin, Some(original_theme));
+        assert_eq!(model.settings_cursor(), original_theme.index());
     }
 
     /// Previewing then cancelling must leave no trace: the theme goes back and
@@ -1730,15 +1702,18 @@ mod tests {
     #[test]
     fn cancelling_the_theme_picker_restores_the_theme_it_opened_with() {
         let mut model = TuiModel::default();
-        let original_theme = model.theme;
+        let original_theme = model.appearance.theme;
 
         model.open_theme_picker();
         model.nav_down(2);
-        assert_ne!(model.theme, original_theme, "previewing changes the theme");
+        assert_ne!(
+            model.appearance.theme, original_theme,
+            "previewing changes the theme"
+        );
 
         model.cancel_theme_picker();
-        assert_eq!(model.theme, original_theme);
-        assert_eq!(model.theme_preview_origin, None);
+        assert_eq!(model.appearance.theme, original_theme);
+        assert_eq!(model.theme_picker.origin, None);
         assert_eq!(model.view, View::Main);
     }
 
@@ -1747,13 +1722,13 @@ mod tests {
         let mut model = TuiModel::default();
         model.open_theme_picker();
         model.nav_bottom();
-        let previewed = model.theme;
+        let previewed = model.appearance.theme;
 
         let chosen = model.apply_theme_picker();
 
         assert_eq!(chosen, previewed);
-        assert_eq!(model.theme, previewed);
-        assert_eq!(model.theme_preview_origin, None);
+        assert_eq!(model.appearance.theme, previewed);
+        assert_eq!(model.theme_picker.origin, None);
         assert_eq!(model.view, View::Main);
     }
 
@@ -1766,11 +1741,11 @@ mod tests {
 
         model.nav_down(3);
         assert_eq!(model.panel_cursor(FocusPanel::Scenes), 3);
-        assert_eq!(model.settings_cursor, 0, "the picker is not open");
+        assert_eq!(model.settings_cursor(), 0, "the picker is not open");
 
         model.view = View::Settings;
         model.nav_down(2);
-        assert_eq!(model.settings_cursor, 2);
+        assert_eq!(model.settings_cursor(), 2);
         assert_eq!(
             model.panel_cursor(FocusPanel::Scenes),
             3,
@@ -1778,9 +1753,9 @@ mod tests {
         );
 
         model.nav_top();
-        assert_eq!(model.settings_cursor, 0);
+        assert_eq!(model.settings_cursor(), 0);
         model.nav_bottom();
-        assert_eq!(model.settings_cursor, theme::ALL.len() - 1);
+        assert_eq!(model.settings_cursor(), theme::ALL.len() - 1);
     }
 
     /// Editing the command line re-derives its completions, so no editing key
@@ -1815,9 +1790,9 @@ mod tests {
     #[test]
     fn opening_the_palette_falls_back_to_the_configured_prefix() {
         let mut model = TuiModel {
-            palette_prefix: '/',
             ..Default::default()
         };
+        model.command_palette.prefix = '/';
         model.open_palette(None, "");
         assert_eq!(model.command_palette.input, "/");
         assert!(model.command_palette.active);
@@ -2515,22 +2490,22 @@ mod tests {
 
         model.nav_up(1);
 
-        assert_eq!(model.settings_cursor, 1);
-        assert_eq!(model.theme, theme::at(1));
+        assert_eq!(model.settings_cursor(), 1);
+        assert_eq!(model.appearance.theme, theme::at(1));
     }
 
     #[test]
     fn preview_theme_clamps_and_keeps_the_origin_for_cancel() {
         let mut model = TuiModel::default();
-        let original = model.theme;
+        let original = model.appearance.theme;
         model.open_theme_picker();
 
         model.preview_theme(usize::MAX);
-        assert_eq!(model.settings_cursor, theme::ALL.len() - 1);
-        assert_eq!(model.theme, theme::at(theme::ALL.len() - 1));
+        assert_eq!(model.settings_cursor(), theme::ALL.len() - 1);
+        assert_eq!(model.appearance.theme, theme::at(theme::ALL.len() - 1));
 
         model.cancel_theme_picker();
-        assert_eq!(model.theme, original);
+        assert_eq!(model.appearance.theme, original);
     }
 
     fn palette_with_completions() -> CommandPaletteState {
@@ -2539,6 +2514,7 @@ mod tests {
             input: ":sc".to_string(),
             completions: vec![":scene".to_string(), ":scenes".to_string()],
             completion_idx: None,
+            ..CommandPaletteState::default()
         }
     }
 
@@ -2647,8 +2623,8 @@ mod tests {
             (false, true, false),
             (false, false, false),
         ] {
-            model.show_icons = show_icons;
-            model.advanced_ui = advanced_ui;
+            model.appearance.show_icons = show_icons;
+            model.appearance.advanced_ui = advanced_ui;
             assert_eq!(
                 model.rich_ui(),
                 rich,
