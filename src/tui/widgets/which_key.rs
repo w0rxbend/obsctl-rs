@@ -117,14 +117,14 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
 
     let width = (columns as u16 * CELL_WIDTH + 2).min(area.width);
     let height = (rows as u16 + 2).min(area.height);
+    // Centred across, but parked just above the command bar rather than
+    // centred down.
     let popup = Rect {
-        x: area.x + (area.width.saturating_sub(width)) / 2,
         y: area.y
             + area
                 .height
                 .saturating_sub(height + crate::tui::layout::PALETTE_ROW_HEIGHT),
-        width,
-        height,
+        ..crate::tui::layout::centered_rect(area, width, height)
     };
 
     let heading_text = match title.title_key {

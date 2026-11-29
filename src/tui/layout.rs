@@ -172,6 +172,26 @@ pub fn compute(frame: &Frame, show_stats: bool) -> LayoutAreas {
     }
 }
 
+/// A `width` x `height` rect centred in `area`, each side clamped to fit; an
+/// odd leftover cell goes after the rect. The splash screen centres with
+/// ratatui's `Layout` instead, which puts that cell before it, and keeps its
+/// own helper so its output does not move by a cell.
+pub fn centered_rect(area: Rect, width: u16, height: u16) -> Rect {
+    let width = width.min(area.width);
+    let height = height.min(area.height);
+    Rect {
+        x: area.x + area.width.saturating_sub(width) / 2,
+        y: area.y + area.height.saturating_sub(height) / 2,
+        width,
+        height,
+    }
+}
+
+/// `percent` of `total`, rounded down.
+pub fn centered_share(total: u16, percent: u16) -> u16 {
+    u16::try_from(u32::from(total) * u32::from(percent) / 100).unwrap_or(total)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

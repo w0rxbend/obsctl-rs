@@ -117,32 +117,12 @@ fn wrapped_rows(width: usize, available: u16) -> u16 {
         .clamp(1, 3)
 }
 
-/// `percent` per cent of `total`, computed in `u32`.
-///
-/// A `Rect` dimension is a `u16`, and `937 * 70` already passes 65535 — so
-/// doing this multiplication in `u16` panics on a terminal 937 columns or
-/// rows wide in a debug build, and silently wraps to a nonsense size in a
-/// release one. Widening first is the whole fix; the result always fits back
-/// into a `u16` because it is a fraction of one.
-fn share(total: u16, percent: u16) -> u16 {
-    u16::try_from(u32::from(total) * u32::from(percent) / 100).unwrap_or(total)
-}
-
 /// The popup's rect: a fixed share of the frame, never below the minimum the
 /// content needs, and never larger than the frame it sits in.
 fn centred(area: Rect) -> Rect {
-    let width = share(area.width, WIDTH_PERCENT)
-        .max(MIN_WIDTH)
-        .min(area.width);
-    let height = share(area.height, HEIGHT_PERCENT)
-        .max(MIN_HEIGHT)
-        .min(area.height);
-    Rect {
-        x: area.x + area.width.saturating_sub(width) / 2,
-        y: area.y + area.height.saturating_sub(height) / 2,
-        width,
-        height,
-    }
+    let width = crate::tui::layout::centered_share(area.width, WIDTH_PERCENT).max(MIN_WIDTH);
+    let height = crate::tui::layout::centered_share(area.height, HEIGHT_PERCENT).max(MIN_HEIGHT);
+    crate::tui::layout::centered_rect(area, width, height)
 }
 
 /// What the border says the user is doing: choosing a profile, or editing a
