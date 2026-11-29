@@ -1102,26 +1102,40 @@ mod tests {
     }
 
     #[test]
-    fn frame_and_fps_history_track_each_stats_sample() {
+    fn fps_history_tracks_each_stats_sample() {
         let mut model = model_with_stats(true, stats(60.0, 0, 100));
         set_stats(&mut model, stats(48.5, 0, 200));
 
         assert_eq!(model.metrics.fps.samples(), [60.0, 48.5]);
-        assert_eq!(model.metrics.frame_time.samples(), [4.0, 4.0]);
+    }
+
+    /// State pushes arrive for every mute, volume and scene change, and each
+    /// carries the stats of the last poll. Sampling on every push would fill
+    /// the sparklines with repeats of one poll.
+    #[test]
+    fn state_pushes_with_unchanged_stats_add_no_samples() {
+        let mut model = model_with_stats(true, stats(60.0, 0, 100));
+        for percent in 0..10u8 {
+            let mut next = model.snapshot().cloned().unwrap();
+            next.audio_inputs = vec![AudioState {
+                name: "Mic".into(),
+                volume_percent: Some(percent),
+                ..AudioState::default()
+            }];
+            model.apply_snapshot(next);
+        }
+
+        assert_eq!(model.metrics.fps.samples(), [60.0]);
+        assert_eq!(model.metrics.cpu.samples().len(), 1);
     }
 
     /// `RollingSeries` owns the trimming, but the model still has to keep
     /// feeding it — this guards the wiring, not the window arithmetic.
     #[test]
     fn metric_history_is_bounded() {
-        let mut model = TuiModel {
-            metrics: StreamMetrics {
-                cpu: (0..40).map(f64::from).collect(),
-                bitrate: (0..40).map(f64::from).collect(),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let mut model = TuiModel::default();
+        model.metrics.cpu = (0..40).map(f64::from).collect();
+        model.metrics.bitrate = (0..40).map(f64::from).collect();
         model.record_metric_sample();
         assert_eq!(model.metrics.cpu.samples().len(), RollingSeries::CAPACITY);
         assert_eq!(

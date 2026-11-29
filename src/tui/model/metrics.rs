@@ -50,24 +50,29 @@ pub struct StreamMetrics {
     pub memory: RollingSeries,
     pub bitrate: RollingSeries,
     pub fps: RollingSeries,
-    pub frame_time: RollingSeries,
     /// Lifetime frame counters as of the moment the current stream started,
     /// used to report per-stream drops in the stats pane. `None` while not
     /// streaming; set on the first stats sample after streaming begins.
     pub frame_baseline: Option<FrameCounters>,
+    /// The stats and bitrate last folded into the histories. Every state
+    /// push re-sends the last poll's numbers, so only a change is a sample.
+    last_sample: Option<(ObsStats, Option<f64>)>,
 }
 
 impl StreamMetrics {
-    /// Fold one stats sample into the histories.
+    /// Fold a new stats poll into the histories; the same poll seen again
+    /// (another state push carrying it) adds nothing.
     pub fn record(&mut self, stats: Option<ObsStats>, bitrate_kbps: Option<f64>, streaming: bool) {
-        if let Some(stats) = stats {
+        if let Some(stats) = stats
+            && self.last_sample != Some((stats, bitrate_kbps))
+        {
+            self.last_sample = Some((stats, bitrate_kbps));
             self.cpu.push(stats.cpu_usage_percent);
             self.memory.push(stats.memory_usage_mb);
             self.fps.push(stats.active_fps);
-            self.frame_time.push(stats.average_frame_render_time_ms);
-        }
-        if let Some(bitrate) = bitrate_kbps {
-            self.bitrate.push(bitrate);
+            if let Some(bitrate) = bitrate_kbps {
+                self.bitrate.push(bitrate);
+            }
         }
         // Latch the per-stream frame baseline on the first sample of a
         // stream and drop it when the stream ends, so drops are always
