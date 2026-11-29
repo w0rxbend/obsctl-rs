@@ -1,7 +1,6 @@
 //! The timestamped copy taken before a config rewrite.
 
 use std::ffi::OsStr;
-use std::io::Write;
 use std::path::Path;
 
 use crate::error::ObsctlError;
@@ -44,11 +43,9 @@ pub fn write_backup(config_path: &Path) -> Result<std::path::PathBuf> {
     })?;
 
     let source = fs::read_file_no_follow(config_path).map_err(ObsctlError::Io)?;
-    fs::write_atomic_with_temp_file(&backup_path, "obsctl-backup", 0o600, true, |tmp| {
-        tmp.write_all(source.as_bytes())?;
-        Ok(())
-    })
-    .map_err(ObsctlError::Io)?;
+    fs::AtomicWrite::private("obsctl-backup")
+        .write_bytes(&backup_path, source.as_bytes())
+        .map_err(ObsctlError::Io)?;
     Ok(backup_path)
 }
 

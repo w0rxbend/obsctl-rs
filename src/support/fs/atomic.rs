@@ -192,53 +192,81 @@ pub(super) fn create_secure_temp_file_in(
     ))
 }
 
-pub fn write_atomic_with_temp_file<F>(
-    path: &Path,
-    tmp_prefix: &str,
-    mode: u32,
-    allow_overwrite: bool,
-    mut write: F,
-) -> io::Result<()>
-where
-    F: FnMut(&mut File) -> io::Result<()>,
-{
-    let parent = path.parent().ok_or_else(no_parent)?;
+/// What to do when the destination already exists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Overwrite {
+    Replace,
+    Refuse,
+}
 
-    ensure_private_parent(path)?;
+/// An atomic file write: the content goes to a private temp file in the
+/// destination's directory, is synced, and is renamed over the destination.
+#[derive(Debug, Clone, Copy)]
+pub struct AtomicWrite<'a> {
+    /// Name prefix of the temp file, so a leftover is recognisable.
+    pub tmp_prefix: &'a str,
+    /// Permission bits of the written file.
+    pub mode: u32,
+    pub overwrite: Overwrite,
+}
 
-    // `tmp_guard` removes the temporary file on every path out of this function
-    // except the successful rename below, which disarms it explicitly.
-    let (mut tmp, tmp_guard) = create_secure_temp_file_in(parent, tmp_prefix, mode)?;
-
-    if let Err(err) = write(&mut tmp) {
-        drop(tmp);
-        return Err(err);
-    }
-    tmp.flush()?;
-    tmp.sync_all()?;
-    drop(tmp);
-
-    // Re-check destination safety immediately before the rename.
-    ensure_atomic_target_safe(path, parent)?;
-
-    match stdfs::symlink_metadata(path) {
-        Ok(metadata) if !metadata.is_file() => return Err(not_regular_file()),
-        Ok(_) if !allow_overwrite => {
-            return Err(io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                "destination already exists",
-            ));
+impl<'a> AtomicWrite<'a> {
+    /// An owner-only (0600) file that replaces whatever is there.
+    pub fn private(tmp_prefix: &'a str) -> Self {
+        Self {
+            tmp_prefix,
+            mode: 0o600,
+            overwrite: Overwrite::Replace,
         }
-        Ok(_) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
     }
 
-    stdfs::rename(tmp_guard.path(), path)?;
-    // The temporary file is now the destination file; stop guarding the name it
-    // used to occupy.
-    let _ = tmp_guard.keep();
-    Ok(())
+    /// Write `contents` to `path`.
+    pub fn write_bytes(&self, path: &Path, contents: &[u8]) -> io::Result<()> {
+        self.write_with(path, |tmp| tmp.write_all(contents))
+    }
+
+    pub fn write_with<F>(&self, path: &Path, mut write: F) -> io::Result<()>
+    where
+        F: FnMut(&mut File) -> io::Result<()>,
+    {
+        let parent = path.parent().ok_or_else(no_parent)?;
+
+        ensure_private_parent(path)?;
+
+        // `tmp_guard` removes the temporary file on every path out of this function
+        // except the successful rename below, which disarms it explicitly.
+        let (mut tmp, tmp_guard) = create_secure_temp_file_in(parent, self.tmp_prefix, self.mode)?;
+
+        if let Err(err) = write(&mut tmp) {
+            drop(tmp);
+            return Err(err);
+        }
+        tmp.flush()?;
+        tmp.sync_all()?;
+        drop(tmp);
+
+        // Re-check destination safety immediately before the rename.
+        ensure_atomic_target_safe(path, parent)?;
+
+        match stdfs::symlink_metadata(path) {
+            Ok(metadata) if !metadata.is_file() => return Err(not_regular_file()),
+            Ok(_) if self.overwrite == Overwrite::Refuse => {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    "destination already exists",
+                ));
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+
+        stdfs::rename(tmp_guard.path(), path)?;
+        // The temporary file is now the destination file; stop guarding the name it
+        // used to occupy.
+        let _ = tmp_guard.keep();
+        Ok(())
+    }
 }
 
 /// Open `path` for appending, creating it owner-only (0600) inside an

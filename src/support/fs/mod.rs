@@ -36,11 +36,12 @@ mod tests {
         let path = dir.path().join("config.yml");
         let prefix = "obsctl-test";
 
-        write_atomic_with_temp_file(&path, prefix, 0o600, true, |tmp| {
-            use std::io::Write as _;
-            tmp.write_all(b"hello")
-        })
-        .unwrap();
+        AtomicWrite::private(prefix)
+            .write_with(&path, |tmp| {
+                use std::io::Write as _;
+                tmp.write_all(b"hello")
+            })
+            .unwrap();
 
         let value = std::fs::read_to_string(&path).unwrap();
         assert_eq!(value, "hello");
@@ -58,7 +59,12 @@ mod tests {
         let path = dir.path().join("config.yml");
         std::fs::write(&path, "existing").unwrap();
 
-        let err = write_atomic_with_temp_file(&path, "obsctl-test", 0o600, false, |tmp| {
+        let err = AtomicWrite {
+            tmp_prefix: "obsctl-test",
+            mode: 0o600,
+            overwrite: Overwrite::Refuse,
+        }
+        .write_with(&path, |tmp| {
             use std::io::Write as _;
             tmp.write_all(b"updated")
         })
@@ -78,11 +84,12 @@ mod tests {
         let _ = std::fs::create_dir(&path);
         let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700));
 
-        let err = write_atomic_with_temp_file(&path, "obsctl-test", 0o600, true, |tmp| {
-            use std::io::Write as _;
-            tmp.write_all(b"updated")
-        })
-        .unwrap_err();
+        let err = AtomicWrite::private("obsctl-test")
+            .write_with(&path, |tmp| {
+                use std::io::Write as _;
+                tmp.write_all(b"updated")
+            })
+            .unwrap_err();
 
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
         assert!(path.is_dir());
@@ -97,11 +104,12 @@ mod tests {
         crate::test_support::fs::set_permissions_for_test(&parent, 0o777);
         let path = parent.join("config.yml");
 
-        let err = write_atomic_with_temp_file(&path, "obsctl-test", 0o600, true, |tmp| {
-            use std::io::Write as _;
-            tmp.write_all(b"updated")
-        })
-        .unwrap_err();
+        let err = AtomicWrite::private("obsctl-test")
+            .write_with(&path, |tmp| {
+                use std::io::Write as _;
+                tmp.write_all(b"updated")
+            })
+            .unwrap_err();
 
         assert_eq!(err.kind(), std::io::ErrorKind::PermissionDenied);
         assert!(!path.exists());
@@ -188,11 +196,12 @@ mod tests {
         std::fs::write(&target, "version: 1\n").unwrap();
         symlink(&target, &link).unwrap();
 
-        let err = write_atomic_with_temp_file(&link, "obsctl-unsafe-link", 0o600, true, |tmp| {
-            use std::io::Write as _;
-            tmp.write_all(b"updated")
-        })
-        .unwrap_err();
+        let err = AtomicWrite::private("obsctl-unsafe-link")
+            .write_with(&link, |tmp| {
+                use std::io::Write as _;
+                tmp.write_all(b"updated")
+            })
+            .unwrap_err();
 
         assert_eq!(err.kind(), std::io::ErrorKind::PermissionDenied);
         assert_eq!(count_temp_files(dir.path(), "obsctl-unsafe-link"), 0);
@@ -202,10 +211,9 @@ mod tests {
     fn write_atomic_with_temp_file_cleans_temp_on_write_failure() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("config.yml");
-        let _ = write_atomic_with_temp_file(&path, "obsctl-temp-cleanup", 0o600, true, |_tmp| {
-            Err(std::io::Error::other("boom"))
-        })
-        .err();
+        let _ = AtomicWrite::private("obsctl-temp-cleanup")
+            .write_with(&path, |_tmp| Err(std::io::Error::other("boom")))
+            .err();
 
         assert_eq!(count_temp_files(dir.path(), "obsctl-temp-cleanup"), 0);
     }
@@ -269,11 +277,12 @@ mod tests {
         symlink(&real, &link).unwrap();
 
         assert!(
-            write_atomic_with_temp_file(&link, "obsctl-test", 0o600, true, |tmp| {
-                use std::io::Write as _;
-                tmp.write_all(b"evil")
-            })
-            .is_err()
+            AtomicWrite::private("obsctl-test")
+                .write_with(&link, |tmp| {
+                    use std::io::Write as _;
+                    tmp.write_all(b"evil")
+                })
+                .is_err()
         );
     }
 

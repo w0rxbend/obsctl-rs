@@ -1,4 +1,3 @@
-use std::io::Write as _;
 use std::path::Path;
 
 use crate::error::ObsctlError;
@@ -8,7 +7,7 @@ use crate::support::fs;
 use super::model::Config;
 
 pub fn write_atomic(config: &Config, path: &Path) -> Result<()> {
-    // `write_atomic_with_temp_file` re-checks the parent directory, but it
+    // `AtomicWrite` re-checks the parent directory, but it
     // reports failures as `Io` (exit code 1); checking here first keeps an
     // unsafe config directory classified as `ConfigInvalid` (exit code 2).
     fs::ensure_private_parent(path).map_err(|e| ObsctlError::ConfigInvalid(e.to_string()))?;
@@ -16,10 +15,9 @@ pub fn write_atomic(config: &Config, path: &Path) -> Result<()> {
     let content =
         serde_yaml::to_string(config).map_err(|e| ObsctlError::ConfigInvalid(e.to_string()))?;
 
-    fs::write_atomic_with_temp_file(path, "obsctl-config", 0o600, true, |tmp| {
-        tmp.write_all(content.as_bytes())
-    })
-    .map_err(ObsctlError::Io)?;
+    fs::AtomicWrite::private("obsctl-config")
+        .write_bytes(path, content.as_bytes())
+        .map_err(ObsctlError::Io)?;
     Ok(())
 }
 

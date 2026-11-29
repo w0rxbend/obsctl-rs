@@ -1,5 +1,4 @@
 // Service install/uninstall/start/stop/restart/status actions using a CommandRunner.
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use super::systemd_user_service::{CommandRunner, SYSTEMCTL_PROGRAM_NAME, unit_file_content};
@@ -36,13 +35,9 @@ impl<'a> ServiceInstaller<'a> {
         })?;
 
         let content = unit_file_content(&exec_path);
-        fs::write_atomic_with_temp_file(&self.unit_path, "obsctl-systemd", 0o600, true, |tmp| {
-            tmp.write_all(content.as_bytes())?;
-            tmp.flush()?;
-            tmp.sync_all()?;
-            Ok(())
-        })
-        .map_err(|e| ObsctlError::ServiceInstallFailed(e.to_string()))?;
+        fs::AtomicWrite::private("obsctl-systemd")
+            .write_bytes(&self.unit_path, content.as_bytes())
+            .map_err(|e| ObsctlError::ServiceInstallFailed(e.to_string()))?;
         self.daemon_reload()?;
         Ok(())
     }
@@ -154,6 +149,7 @@ pub fn validate_service_exec_path(exec_path: &Path) -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
+    use std::io::Write as _;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
 
