@@ -4,10 +4,12 @@
 mod arguments;
 pub mod command;
 pub mod completion;
+mod error;
 mod parse;
 mod tokenizer;
 mod vocabulary;
 
+pub use self::error::PaletteParseError;
 pub use self::parse::parse;
 pub use self::vocabulary::{ArgumentKind, CANONICAL_PALETTE_COMMANDS, argument_kind};
 
@@ -488,5 +490,33 @@ mod tests {
         ] {
             assert!(parse(cmd).is_ok(), "command '{cmd}' should parse ok");
         }
+    }
+
+    /// The errors are typed now, but the English a user reads is the same
+    /// text the parser used to build by hand.
+    #[test]
+    fn parse_errors_keep_their_english_wording() {
+        let message = |input: &str| parse(input).unwrap_err().to_string();
+        assert_eq!(
+            message("nope"),
+            "command parse error: unknown command: nope"
+        );
+        assert_eq!(
+            message("scene"),
+            "command parse error: scene expects 1 argument, got 0"
+        );
+        assert_eq!(
+            message(r#"scene "Main"#),
+            "command parse error: unterminated quote"
+        );
+        assert_eq!(
+            message("vol Mic 150"),
+            "command parse error: volume must be 0-100, got 150"
+        );
+        assert_eq!(
+            message("vol Mic loud"),
+            "command parse error: volume must be an integer 0-100, got \"loud\""
+        );
+        assert_eq!(parse("  "), Err(super::PaletteParseError::Empty));
     }
 }

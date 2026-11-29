@@ -3,9 +3,10 @@
 
 use super::arguments::{build_set_volume, target_of};
 use super::command::Command;
+use super::error::{PaletteParseError, ParseResult};
 use super::tokenizer::Token;
 use crate::domain::names::normalized_name;
-use crate::error::{ObsctlError, Result};
+use crate::error::ObsctlError;
 
 /// What the first argument of a palette command names, so that completion can
 /// offer the right list without keeping its own copy of the command spellings.
@@ -57,7 +58,7 @@ pub(super) struct PaletteCommandSpec {
     /// matching list. See [`ArgumentKind`].
     pub(super) argument: ArgumentKind,
     /// Turns the already-counted arguments into a [`Command`].
-    pub(super) build: fn(&[Token]) -> Result<Command>,
+    pub(super) build: fn(&[Token]) -> ParseResult<Command>,
 }
 
 /// Every command the palette understands, in the order the completion menu
@@ -318,7 +319,8 @@ pub fn argument_kind(name: &str) -> ArgumentKind {
     find_spec(&name.to_ascii_lowercase()).map_or(ArgumentKind::None, |spec| spec.argument)
 }
 
-pub(super) fn normalize_command_name(value: &str) -> Result<String> {
-    normalized_name(value)
-        .map_err(|error| ObsctlError::CommandParseError(format!("command {error}")))
+pub(super) fn normalize_command_name(value: &str) -> ParseResult<String> {
+    normalized_name(value).map_err(|error| {
+        PaletteParseError::from(ObsctlError::CommandParseError(format!("command {error}")))
+    })
 }

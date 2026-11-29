@@ -1,6 +1,6 @@
 //! Splitting a command line into words, honouring quotes and escapes.
 
-use crate::error::{ObsctlError, Result};
+use super::error::{PaletteParseError, ParseResult};
 
 /// One argument as the tokenizer produced it.
 ///
@@ -25,7 +25,7 @@ pub(super) struct Token {
 /// Each token records whether any quote character took part in producing it,
 /// which is the one thing about the original spelling a later rule needs; see
 /// [`Token`].
-pub(super) fn tokenize(input: &str) -> Result<Vec<Token>> {
+pub(super) fn tokenize(input: &str) -> ParseResult<Vec<Token>> {
     let mut tokens = Vec::new();
     let mut current = String::new();
     let mut current_quoted = false;
@@ -65,9 +65,7 @@ pub(super) fn tokenize(input: &str) -> Result<Vec<Token>> {
     }
 
     if open_quote.is_some() {
-        return Err(ObsctlError::CommandParseError(
-            "unterminated quote".to_string(),
-        ));
+        return Err(PaletteParseError::UnterminatedQuote);
     }
 
     if !current.is_empty() {

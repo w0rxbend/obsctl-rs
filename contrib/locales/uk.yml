@@ -135,6 +135,18 @@ tui:
     gain_silent: "-inf dB"
     muted: "тиша"
 
+  # Чому рядок палітри не є командою (`tui::palette::error`).
+  palette_error:
+    prefix: "помилка розбору команди: %{detail}"
+    empty: "порожня команда"
+    unterminated_quote: "незакриті лапки"
+    unknown_command: "невідома команда: %{command}"
+    wrong_arity_one: "%{command} очікує 1 аргумент, отримано %{got}"
+    wrong_arity: "%{command} очікує аргументів: %{expected}, отримано %{got}"
+    quoted_volume: "відсоток гучності не можна брати в лапки"
+    volume_not_integer: "гучність має бути цілим числом 0-100, отримано %{value}"
+    volume_out_of_range: "гучність має бути в межах 0-100, отримано %{value}"
+
   # Підписи й значення метрик живої панелі (`tui::widgets::live_bar`).
   metrics:
     fps: "FPS %{fps}"

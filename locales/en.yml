@@ -137,6 +137,19 @@ tui:
     gain_silent: "-inf dB"
     muted: "mute"
 
+  # Why a palette line is not a command (`tui::palette::error`). `prefix`
+  # wraps every one of them.
+  palette_error:
+    prefix: "command parse error: %{detail}"
+    empty: "empty command"
+    unterminated_quote: "unterminated quote"
+    unknown_command: "unknown command: %{command}"
+    wrong_arity_one: "%{command} expects 1 argument, got %{got}"
+    wrong_arity: "%{command} expects %{expected} arguments, got %{got}"
+    quoted_volume: "volume percentage must not be quoted"
+    volume_not_integer: "volume must be an integer 0-100, got %{value}"
+    volume_out_of_range: "volume must be 0-100, got %{value}"
+
   # The live bar's metric labels and values (`tui::widgets::live_bar`).
   metrics:
     fps: "FPS %{fps}"
