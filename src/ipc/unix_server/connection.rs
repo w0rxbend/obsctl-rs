@@ -4,20 +4,25 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use tokio::io::{AsyncWriteExt, BufReader};
+use tokio::io::BufReader;
 use tokio::net::UnixStream;
 use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{OwnedSemaphorePermit, mpsc, oneshot, watch};
 use tracing::{debug, warn};
 
 use super::handlers::{SessionContext, handle_line};
-use super::writer::SessionWriter;
+use super::writer::{SessionWriter, write_frame};
 use super::{SessionControl, shutdown_requested};
 use crate::ipc::broadcast::BroadcastHub;
 use crate::ipc::client_registry::ClientRegistry;
 use crate::ipc::codec::{FrameError, FrameReader};
 use crate::ipc::dispatch::CommandDispatch;
-use crate::ipc::protocol::{MAX_IPC_LINE_BYTES, ServerMessage, Topic};
+use crate::ipc::protocol::{
+    ErrorPayload, IDLE_SESSION_REQUEST_ID, IPC_IDLE_TIMEOUT, MAX_IPC_LINE_BYTES, PublicErrorCode,
+    ServerMessage, Topic,
+};
+
+const IDLE_SESSION_MESSAGE: &str = "idle session closed";
 
 /// Tracks which topics a single IPC client has subscribed to.
 #[derive(Default)]
@@ -31,23 +36,46 @@ impl SessionSubscriptions {
     pub(super) fn insert(&mut self, topic: Topic) {
         self.0.insert(topic);
     }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
 }
 
-pub(super) async fn run_session(
-    stream: UnixStream,
-    hub: Arc<BroadcastHub>,
-    command_tx: mpsc::Sender<CommandDispatch>,
-    registry: ClientRegistry,
-    mut shutdown: watch::Receiver<bool>,
-) {
+/// One accepted connection, plus the slot it occupies.
+pub(super) struct AcceptedSession {
+    pub(super) stream: UnixStream,
+    pub(super) hub: Arc<BroadcastHub>,
+    pub(super) command_tx: mpsc::Sender<CommandDispatch>,
+    pub(super) registry: ClientRegistry,
+    pub(super) permit: OwnedSemaphorePermit,
+    pub(super) shutdown: watch::Receiver<bool>,
+}
+
+pub(super) async fn run_session(session: AcceptedSession) {
+    let AcceptedSession {
+        stream,
+        hub,
+        command_tx,
+        registry,
+        permit,
+        mut shutdown,
+    } = session;
+    // Dropped with this task, which is what returns the slot to the cap.
+    let _permit = permit;
     let _client_guard = registry.register();
-    let (reader, mut writer) = stream.into_split();
+    let (reader, writer) = stream.into_split();
     let reader = BufReader::new(reader);
     let (write_tx, mut write_rx) = mpsc::channel::<String>(64);
+    let (write_failed_tx, mut write_failed) = oneshot::channel();
 
     let write_task = tokio::spawn(async move {
+        let mut writer = writer;
         while let Some(msg) = write_rx.recv().await {
-            if writer.write_all(msg.as_bytes()).await.is_err() {
+            if let Err(error) = write_frame(&mut writer, msg.as_bytes()).await {
+                warn!("IPC write failed or timed out, dropping the session: {error}");
+                // The session may already be gone; nothing is left to wake.
+                let _ = write_failed_tx.send(());
                 break;
             }
         }
@@ -64,19 +92,29 @@ pub(super) async fn run_session(
     let mut events_rx = hub.subscribe(Topic::Events);
     let mut logs_rx = hub.subscribe(Topic::Logs);
     let mut frames = FrameReader::new(reader);
+    let idle = tokio::time::sleep(IPC_IDLE_TIMEOUT);
+    tokio::pin!(idle);
 
     loop {
         tokio::select! {
+            // Shutdown and a dead writer first, then a client frame, so a
+            // frame that arrives on the same poll as the idle deadline is
+            // read. Idle is last and only while nothing is subscribed.
+            biased;
+
             // Closing here drops this session's command sender, which is what
             // lets its lane finish; without it a connected client would hold
             // the daemon's shutdown until the grace period ran out.
             () = shutdown_requested(&mut shutdown) => break,
+
+            _ = &mut write_failed => break,
 
             // `FrameReader` owns the bytes of a frame that has not arrived in
             // full, which is what makes this branch safe to lose the race:
             // when a broadcast below wins, this future is dropped mid-frame
             // and the next iteration resumes the same frame.
             frame = frames.next_frame() => {
+                idle.as_mut().reset(tokio::time::Instant::now() + IPC_IDLE_TIMEOUT);
                 match frame {
                     // The peer closed the connection between frames.
                     Ok(None) => break,
@@ -114,11 +152,23 @@ pub(super) async fn run_session(
                     break;
                 }
             }
+
+            () = &mut idle, if subs.is_empty() => {
+                writer.send(&idle_refusal()).await;
+                break;
+            }
         }
     }
 
     drop(writer);
     let _ = write_task.await;
+}
+
+fn idle_refusal() -> ServerMessage {
+    ServerMessage::failure(
+        IDLE_SESSION_REQUEST_ID.to_string(),
+        ErrorPayload::new(PublicErrorCode::IpcProtocolError, IDLE_SESSION_MESSAGE),
+    )
 }
 
 /// Forward one broadcast frame to the client.

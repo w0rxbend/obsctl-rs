@@ -9,22 +9,31 @@ mod writer;
 use std::path::Path;
 use std::sync::Arc;
 
-use tokio::net::UnixListener;
-use tokio::sync::watch;
+use tokio::net::{UnixListener, UnixStream};
+use tokio::sync::{Semaphore, watch};
 use tokio::task::JoinSet;
 use tracing::{error, warn};
 
 use crate::ipc::broadcast::BroadcastHub;
 use crate::ipc::client_registry::ClientRegistry;
+use crate::ipc::codec::encode_framed;
 use crate::ipc::dispatch::CommandLanes;
+use crate::ipc::protocol::{
+    ErrorPayload, MAX_IPC_SESSIONS, PublicErrorCode, SESSION_CAP_REQUEST_ID, ServerMessage,
+};
 use crate::ipc::socket_path::bind_private_listener;
+use crate::support::process::current_uid;
 
-use self::connection::run_session;
+use self::connection::{AcceptedSession, run_session};
+use self::writer::write_frame;
+
+const SESSION_CAP_MESSAGE: &str = "too many IPC sessions";
 
 pub struct IpcServer {
     listener: UnixListener,
     hub: Arc<BroadcastHub>,
     registry: ClientRegistry,
+    sessions: Arc<Semaphore>,
 }
 
 const STATE_INIT_REQUEST_ID: &str = "state-init";
@@ -55,6 +64,7 @@ impl IpcServer {
             listener,
             hub,
             registry,
+            sessions: Arc::new(Semaphore::new(MAX_IPC_SESSIONS)),
         })
     }
 
@@ -95,13 +105,28 @@ impl IpcServer {
                     match result {
                         Ok((stream, _)) => {
                             backoff.reset();
-                            let hub = Arc::clone(&self.hub);
-                            let tx = lanes.open_lane();
-                            let registry = self.registry.clone();
-                            // Finished sessions are joined as new ones arrive,
-                            // so the set holds live connections only.
-                            while sessions.try_join_next().is_some() {}
-                            sessions.spawn(run_session(stream, hub, tx, registry, shutdown.clone()));
+                            if !peer_is_daemon_user(&stream) {
+                                continue;
+                            }
+                            match Arc::clone(&self.sessions).try_acquire_owned() {
+                                Ok(permit) => {
+                                    let hub = Arc::clone(&self.hub);
+                                    let command_tx = lanes.open_lane();
+                                    let registry = self.registry.clone();
+                                    // Finished sessions are joined as new ones arrive,
+                                    // so the set holds live connections only.
+                                    while sessions.try_join_next().is_some() {}
+                                    sessions.spawn(run_session(AcceptedSession {
+                                        stream,
+                                        hub,
+                                        command_tx,
+                                        registry,
+                                        permit,
+                                        shutdown: shutdown.clone(),
+                                    }));
+                                }
+                                Err(_exhausted) => refuse_over_cap(stream).await,
+                            }
                         }
                         Err(e) if accept_error_is_transient(&e) => {
                             let pause = backoff.next_pause();
@@ -172,6 +197,51 @@ impl AcceptBackoff {
 
     fn reset(&mut self) {
         self.failures = 0;
+    }
+}
+
+/// Same-uid peers only. Root is not a special case: a different uid is refused.
+pub(super) fn peer_allowed(peer_uid: u32, own_uid: u32) -> bool {
+    peer_uid == own_uid
+}
+
+fn peer_is_daemon_user(stream: &UnixStream) -> bool {
+    match stream.peer_cred() {
+        Ok(cred) if peer_allowed(cred.uid(), current_uid()) => true,
+        Ok(cred) => {
+            warn!(
+                "refusing IPC peer uid {} pid {:?} (daemon uid {})",
+                cred.uid(),
+                cred.pid(),
+                current_uid()
+            );
+            false
+        }
+        Err(error) => {
+            warn!("refusing IPC peer with unreadable credentials: {error}");
+            false
+        }
+    }
+}
+
+/// The cap is full. One framed `SERVER_UNAVAILABLE`, then the stream is
+/// dropped. A peer that is not reading loses the frame once the write budget
+/// is spent; the slot stays free either way.
+async fn refuse_over_cap(mut stream: UnixStream) {
+    warn!("refusing IPC connection: session cap of {MAX_IPC_SESSIONS} reached");
+    let message = ServerMessage::failure(
+        SESSION_CAP_REQUEST_ID.to_string(),
+        ErrorPayload::new(PublicErrorCode::ServerUnavailable, SESSION_CAP_MESSAGE),
+    );
+    let Ok(frame) = encode_framed(&message) else {
+        warn!("session-cap refusal was not encoded");
+        return;
+    };
+    // `try_write` reports the socket as not ready until the driver has polled
+    // it, which drops the frame on a brand-new connection. The timed write
+    // waits for readiness and still cannot sit here past the write budget.
+    if let Err(error) = write_frame(&mut stream, frame.as_bytes()).await {
+        warn!("session-cap refusal was not written: {error}");
     }
 }
 
@@ -686,6 +756,14 @@ mod tests {
             let error = std::io::Error::from_raw_os_error(errno);
             assert!(!accept_error_is_transient(&error), "{error}");
         }
+    }
+
+    #[test]
+    fn peer_allowed_requires_the_daemon_uid() {
+        assert!(peer_allowed(10, 10));
+        assert!(!peer_allowed(0, 10), "root is not exempt");
+        assert!(!peer_allowed(10, 0));
+        assert!(!peer_allowed(10, 11));
     }
 
     #[test]

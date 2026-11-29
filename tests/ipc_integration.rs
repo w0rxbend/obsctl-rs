@@ -262,3 +262,119 @@ async fn a_never_ending_request_line_is_cut_off_near_the_frame_cap() {
         .unwrap_or(0);
     assert_eq!(read, 0, "expected the daemon to drop the client");
 }
+
+fn ping() -> CommandPayload {
+    CommandPayload {
+        name: "ping".to_string(),
+        args: serde_json::Value::Null,
+    }
+}
+
+/// The daemon serves at most `MAX_IPC_SESSIONS` connections. One more is told
+/// `SERVER_UNAVAILABLE` and closed, and does not keep the slot.
+#[tokio::test]
+async fn one_session_past_the_cap_is_refused() {
+    use obsctl_rs::ipc::{codec::decode, protocol::MAX_IPC_SESSIONS};
+
+    let dir = TempDir::new().unwrap();
+    let socket_path = dir.path().join("capped.sock");
+    let _daemon = start_test_server(&socket_path);
+
+    let mut held = Vec::with_capacity(MAX_IPC_SESSIONS);
+    for _ in 0..MAX_IPC_SESSIONS {
+        let mut client = IpcClient::connect(&socket_path).await.unwrap();
+        let response = client.send_command(ping()).await.unwrap();
+        assert!(matches!(response, ServerMessage::Response { ok: true, .. }));
+        held.push(client);
+    }
+
+    let refused = UnixStream::connect(&socket_path).await.unwrap();
+    let mut lines = BufReader::new(refused).lines();
+    let frame = timeout(std::time::Duration::from_secs(2), lines.next_line())
+        .await
+        .expect("a session past the cap was accepted and held")
+        .unwrap()
+        .expect("the daemon closed the extra session without a refusal");
+    let message = decode::<ServerMessage>(&frame).unwrap();
+    match message {
+        ServerMessage::Response { id, ok, error, .. } => {
+            assert_eq!(id, obsctl_rs::ipc::protocol::SESSION_CAP_REQUEST_ID);
+            assert!(!ok);
+            let error = error.unwrap();
+            assert_eq!(error.code, PublicErrorCode::ServerUnavailable.as_str());
+            assert_eq!(error.message, "too many IPC sessions");
+        }
+        other => panic!("expected a session-cap refusal, got {other:?}"),
+    }
+
+    // The slot is free once the session task observes the dropped client.
+    // A refusal does not consume it, so retrying until a ping is answered
+    // is the signal, not a sleep.
+    drop(held.pop());
+    let freed = timeout(std::time::Duration::from_secs(2), async {
+        loop {
+            let mut client = IpcClient::connect(&socket_path).await.unwrap();
+            if matches!(
+                client.send_command(ping()).await,
+                Ok(ServerMessage::Response { ok: true, .. })
+            ) {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    assert!(freed.is_ok(), "closing a session must free its slot");
+}
+
+/// A connection that never subscribes is closed, with `IPC_PROTOCOL_ERROR`,
+/// once it has been idle. Time is paused, so the wait is the timeout itself
+/// and not a sleep in the test.
+#[tokio::test(start_paused = true)]
+async fn an_unsubscribed_session_is_closed_when_idle() {
+    use obsctl_rs::ipc::{codec::decode, protocol::IPC_IDLE_TIMEOUT};
+
+    let dir = TempDir::new().unwrap();
+    let socket_path = dir.path().join("idle.sock");
+    let _daemon = start_test_server(&socket_path);
+
+    let stream = UnixStream::connect(&socket_path).await.unwrap();
+    let mut lines = BufReader::new(stream).lines();
+    let frame = timeout(
+        IPC_IDLE_TIMEOUT + std::time::Duration::from_secs(5),
+        lines.next_line(),
+    )
+    .await
+    .expect("an idle session was kept open")
+    .unwrap()
+    .expect("the idle session closed without a frame");
+    let message = decode::<ServerMessage>(&frame).unwrap();
+    match message {
+        ServerMessage::Response { id, ok, error, .. } => {
+            assert_eq!(id, obsctl_rs::ipc::protocol::IDLE_SESSION_REQUEST_ID);
+            assert!(!ok);
+            let error = error.unwrap();
+            assert_eq!(error.code, PublicErrorCode::IpcProtocolError.as_str());
+            assert_eq!(error.message, "idle session closed");
+        }
+        other => panic!("expected an idle close, got {other:?}"),
+    }
+}
+
+/// Subscribing is what a long-lived client does. That session is not idle,
+/// even after the unsubscribed timeout has passed.
+#[tokio::test(start_paused = true)]
+async fn a_subscribed_session_survives_the_idle_timeout() {
+    use obsctl_rs::ipc::protocol::IPC_IDLE_TIMEOUT;
+
+    let dir = TempDir::new().unwrap();
+    let socket_path = dir.path().join("subscribed.sock");
+    let _daemon = start_test_server(&socket_path);
+
+    let mut client = IpcClient::connect(&socket_path).await.unwrap();
+    client.subscribe(&[Topic::Logs]).await.unwrap();
+    tokio::time::sleep(IPC_IDLE_TIMEOUT + std::time::Duration::from_secs(1)).await;
+
+    let response = client.send_command(ping()).await.unwrap();
+    assert!(matches!(response, ServerMessage::Response { ok: true, .. }));
+}

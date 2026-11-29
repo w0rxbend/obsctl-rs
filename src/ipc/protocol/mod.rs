@@ -1109,6 +1109,36 @@ mod tests {
         );
     }
 
+    /// A subscribe list longer than the cap must not be allocated in full.
+    /// The frame that carried it is already bounded; the topic list is not
+    /// allowed to grow past one past the cap before the check rejects it.
+    #[test]
+    fn normalize_subscribe_topics_stops_at_one_past_the_cap() {
+        struct ExplodesAfterCap {
+            yielded: usize,
+        }
+
+        impl Iterator for ExplodesAfterCap {
+            type Item = &'static str;
+
+            fn next(&mut self) -> Option<Self::Item> {
+                assert!(
+                    self.yielded <= MAX_SUBSCRIBE_TOPICS,
+                    "subscribe normalization read past the cap"
+                );
+                self.yielded += 1;
+                Some(TOPIC_STATE)
+            }
+        }
+
+        let too_many = normalize_subscribe_topics(ExplodesAfterCap { yielded: 0 });
+        assert!(matches!(
+            too_many,
+            Err(SubscribeTopicsError::TooManyTopics { provided, limit })
+                if provided == MAX_SUBSCRIBE_TOPICS + 1 && limit == MAX_SUBSCRIBE_TOPICS
+        ));
+    }
+
     #[test]
     fn subscribe_topics_error_builds_protocol_response() {
         let err = SubscribeTopicsError::UnknownTopics(vec!["bad-topic".to_string()]);

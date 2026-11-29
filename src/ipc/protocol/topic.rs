@@ -50,8 +50,11 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
+    // One past the cap is enough to reject. The rest of a hostile list is
+    // never allocated; the wire error does not include the count.
     let topics = topics
         .into_iter()
+        .take(MAX_SUBSCRIBE_TOPICS + 1)
         .map(|topic| topic.as_ref().to_string())
         .collect::<Vec<_>>();
 

@@ -782,7 +782,7 @@ Public error codes are stable and map to CLI exit codes as follows:
 | Code | Meaning | CLI exit |
 |------|---------|----------|
 | `CONFIG_INVALID` | Config file is missing, invalid, or failed validation | 2 |
-| `SERVER_UNAVAILABLE` | Local daemon/socket connection failed before a valid command response | 3 |
+| `SERVER_UNAVAILABLE` | Local daemon/socket connection failed before a valid command response, or the daemon refused the connection because 64 sessions were already open | 3 |
 | `OBS_UNAVAILABLE` | Daemon is reachable, but OBS is not currently connected or usable | 4 |
 | `REQUEST_TIMEOUT` | An OBS request exceeded `connection.request_timeout_ms` | 4 |
 | `OBS_REQUEST_FAILED` | OBS returned a request failure or the daemon could not process the OBS response | 4 |
@@ -810,6 +810,30 @@ Error messages are intended to be actionable and secret-safe. They must not incl
 ## 🔌 IPC Protocol
 
 Transport is newline-delimited JSON over a Unix domain socket.
+
+Limits, per daemon:
+
+- One frame is at most 64 KiB, including the trailing newline.
+- At most **64** sessions are served at once (`MAX_IPC_SESSIONS`). The next connection is not given a slot. The daemon writes one response and closes:
+
+```json
+{"id":"session-cap","type":"response","ok":false,"error":{"code":"SERVER_UNAVAILABLE","message":"too many IPC sessions"}}
+```
+
+  `session-cap` is not an echoed request id: the client has not spoken yet. A client that correlates replies by id and then sees the socket close should treat that code as the refusal. Closing a session frees the slot.
+
+- A socket write that blocks for more than **5 seconds** ends that session. The client is dropped; no second error frame is promised, because the write itself did not finish.
+- A session that has **not subscribed** and has sent no frame for **60 seconds** is closed after one `IPC_PROTOCOL_ERROR`:
+
+```json
+{"id":"idle","type":"response","ok":false,"error":{"code":"IPC_PROTOCOL_ERROR","message":"idle session closed"}}
+```
+
+  Sixty seconds is longer than the client's 30s command budget, so a command still in flight is not what this cuts off. A subscribed session (the TUI holds one) is not idle.
+
+- `SO_PEERCRED`: the peer uid must be the daemon's uid. Any other uid, including root, is closed with **no** response frame. If the credentials cannot be read, the connection is closed the same way. The socket mode remains `0600`.
+
+A subscribe request accepts at most 16 topic names. Names past that are not allocated; the request is `IPC_PROTOCOL_ERROR` (`too many topics in subscribe request`), the same as a list of exactly 17.
 
 Command request:
 
