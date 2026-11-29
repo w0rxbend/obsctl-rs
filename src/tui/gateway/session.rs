@@ -5,7 +5,7 @@ use tokio::sync::mpsc;
 use crate::{
     error::Result,
     ipc::{
-        protocol::{CommandPayload, ServerMessage, TOPIC_EVENTS, TOPIC_LOGS, TOPIC_STATE},
+        protocol::{CommandPayload, ServerMessage, Topic},
         unix_client::{IpcClient, send_command_within_timeout},
     },
 };
@@ -18,9 +18,7 @@ pub struct TuiEventSession {
 impl TuiEventSession {
     pub async fn connect(path: &Path) -> Result<Self> {
         let mut client = IpcClient::connect(path).await?;
-        client
-            .subscribe(&[TOPIC_STATE, TOPIC_EVENTS, TOPIC_LOGS])
-            .await?;
+        client.subscribe(&Topic::ALL).await?;
         Ok(Self { client })
     }
 

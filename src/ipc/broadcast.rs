@@ -68,18 +68,6 @@ impl BroadcastHub {
             Topic::Logs => self.logs_tx.subscribe(),
         }
     }
-
-    pub fn subscribe_state(&self) -> broadcast::Receiver<ServerMessage> {
-        self.subscribe(Topic::State)
-    }
-
-    pub fn subscribe_events(&self) -> broadcast::Receiver<ServerMessage> {
-        self.subscribe(Topic::Events)
-    }
-
-    pub fn subscribe_logs(&self) -> broadcast::Receiver<ServerMessage> {
-        self.subscribe(Topic::Logs)
-    }
 }
 
 #[cfg(test)]
@@ -93,7 +81,7 @@ mod tests {
     #[tokio::test]
     async fn publish_log_sends_typed_log_event_on_logs_topic() {
         let hub = BroadcastHub::new();
-        let mut logs_rx = hub.subscribe_logs();
+        let mut logs_rx = hub.subscribe(Topic::Logs);
 
         hub.publish_log(LogEvent::new(LogLevel::Warn, "OBS unavailable"));
 
@@ -112,8 +100,8 @@ mod tests {
     #[tokio::test]
     async fn publish_log_does_not_reach_non_log_subscribers() {
         let hub = BroadcastHub::new();
-        let mut state_rx = hub.subscribe_state();
-        let mut events_rx = hub.subscribe_events();
+        let mut state_rx = hub.subscribe(Topic::State);
+        let mut events_rx = hub.subscribe(Topic::Events);
 
         hub.publish_log(LogEvent::new(LogLevel::Info, "daemon listening"));
 
@@ -124,7 +112,7 @@ mod tests {
     #[tokio::test]
     async fn publish_obs_event_sends_typed_event_on_events_topic() {
         let hub = BroadcastHub::new();
-        let mut events_rx = hub.subscribe_events();
+        let mut events_rx = hub.subscribe(Topic::Events);
 
         hub.publish_obs_event(ObsEventPayload::InputMuteStateChanged {
             input_name: "Mic".to_string(),

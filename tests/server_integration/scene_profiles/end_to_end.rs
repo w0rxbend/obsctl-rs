@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use serde_json::Value;
 use tempfile::TempDir;
 
-use obsctl_rs::ipc::protocol::{ServerMessage, TOPIC_STATE, Topic};
+use obsctl_rs::ipc::protocol::{ServerMessage, Topic};
 use obsctl_rs::ipc::unix_client::IpcClient;
 
 use crate::scene_profiles::commands::read_config_from_disk;
@@ -118,7 +118,7 @@ async fn start_end_to_end_world(dir: &TempDir) -> SceneProfileWorld {
 
     let commands = daemon.client().await;
     let mut state = daemon.client().await;
-    state.subscribe(&[TOPIC_STATE]).await.unwrap();
+    state.subscribe(&[Topic::State]).await.unwrap();
 
     SceneProfileWorld {
         commands,
@@ -372,7 +372,7 @@ async fn a_client_that_connects_later_is_pushed_the_filtered_scene_list() {
     await_visible_under(&mut world.state, Some("streaming")).await;
 
     let mut latecomer = world.daemon.client().await;
-    latecomer.subscribe(&[TOPIC_STATE]).await.unwrap();
+    latecomer.subscribe(&[Topic::State]).await.unwrap();
 
     // The *first* event, deliberately: this is the initial push, not a change
     // broadcast, and it is the only state a freshly started TUI has to draw

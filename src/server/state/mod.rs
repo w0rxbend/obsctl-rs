@@ -322,7 +322,7 @@ mod tests {
     #[tokio::test]
     async fn seed_broadcasts_state() {
         let store = make_store();
-        let mut rx = store.hub.subscribe_state();
+        let mut rx = store.hub.subscribe(Topic::State);
 
         let snap = ObsSnapshot {
             connected: true,
@@ -763,7 +763,7 @@ mod tests {
             })
             .await;
 
-        let mut rx = store.hub.subscribe_state();
+        let mut rx = store.hub.subscribe(Topic::State);
         store
             .merge_config(&projection(
                 vec![SceneConfig {
@@ -993,7 +993,7 @@ mod tests {
     #[tokio::test]
     async fn list_changed_events_do_not_broadcast_unchanged_state() {
         let store = make_store();
-        let mut rx = store.hub.subscribe_state();
+        let mut rx = store.hub.subscribe(Topic::State);
 
         for event in [
             ObsEvent::SceneListChanged,
@@ -1033,7 +1033,7 @@ mod tests {
     #[tokio::test]
     async fn update_stats_sets_metrics_and_broadcasts() {
         let store = make_store();
-        let mut rx = store.hub.subscribe_state();
+        let mut rx = store.hub.subscribe(Topic::State);
 
         let stats = ObsStats {
             cpu_usage_percent: 42.0,

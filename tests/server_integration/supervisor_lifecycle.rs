@@ -1,11 +1,10 @@
 //! The OBS supervisor's connect loop and its shutdown.
 
+use obsctl_rs::ipc::protocol::Topic;
 use std::time::Duration;
 
 use serde_json::Value;
 use tempfile::TempDir;
-
-use obsctl_rs::ipc::protocol::{TOPIC_EVENTS, TOPIC_STATE};
 
 use crate::support::daemon::TestDaemon;
 use crate::support::fake_obs_server::{FakeObsAuth, spawn_fake_obs, spawn_silent_obs};
@@ -66,7 +65,7 @@ async fn reconnecting_closes_the_previous_obs_connection() {
 
     daemon.wait_for_obs_connected().await;
     let mut events = daemon.client().await;
-    events.subscribe(&[TOPIC_EVENTS]).await.unwrap();
+    events.subscribe(&[Topic::Events]).await.unwrap();
     fake_obs.emit_event(
         "CurrentProgramSceneChanged",
         serde_json::json!({ "sceneName": "BRB" }),
@@ -98,7 +97,7 @@ async fn shutdown_closes_subscribed_client_sessions() {
     let dir = TempDir::new().unwrap();
     let daemon = TestDaemon::new(&dir).start().await;
     let mut client = daemon.client().await;
-    client.subscribe(&[TOPIC_STATE]).await.unwrap();
+    client.subscribe(&[Topic::State]).await.unwrap();
     // The initial snapshot pushed on subscribe.
     client.next_event().await.unwrap();
 

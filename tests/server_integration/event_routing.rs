@@ -1,11 +1,11 @@
 //! How OBS events reach the snapshot and each IPC topic.
 
+use obsctl_rs::ipc::protocol::Topic;
 use std::time::Duration;
 
 use serde_json::Value;
 use tempfile::TempDir;
 
-use obsctl_rs::ipc::protocol::{TOPIC_EVENTS, TOPIC_LOGS, TOPIC_STATE};
 use obsctl_rs::ipc::unix_client::IpcClient;
 
 use crate::support::daemon::{TestDaemon, TestDaemonHandle};
@@ -154,11 +154,11 @@ impl RoutingWorld {
         daemon.wait_for_obs_connected().await;
 
         let mut events = daemon.client().await;
-        events.subscribe(&[TOPIC_EVENTS]).await.unwrap();
+        events.subscribe(&[Topic::Events]).await.unwrap();
         let mut state = daemon.client().await;
-        state.subscribe(&[TOPIC_STATE]).await.unwrap();
+        state.subscribe(&[Topic::State]).await.unwrap();
         let mut logs = daemon.client().await;
-        logs.subscribe(&[TOPIC_LOGS]).await.unwrap();
+        logs.subscribe(&[Topic::Logs]).await.unwrap();
         Self {
             fake_obs,
             daemon,

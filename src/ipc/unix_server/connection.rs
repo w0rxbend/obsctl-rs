@@ -60,9 +60,9 @@ pub(super) async fn run_session(
         command_tx: &command_tx,
         writer: &writer,
     };
-    let mut state_rx = hub.subscribe_state();
-    let mut events_rx = hub.subscribe_events();
-    let mut logs_rx = hub.subscribe_logs();
+    let mut state_rx = hub.subscribe(Topic::State);
+    let mut events_rx = hub.subscribe(Topic::Events);
+    let mut logs_rx = hub.subscribe(Topic::Logs);
     let mut frames = FrameReader::new(reader);
 
     loop {

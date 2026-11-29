@@ -1,5 +1,6 @@
 //! Scene-profile commands against a seeded daemon; each checks the config file.
 
+use obsctl_rs::ipc::protocol::Topic;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -7,7 +8,6 @@ use tempfile::TempDir;
 
 use obsctl_rs::config::loader;
 use obsctl_rs::config::model::Config;
-use obsctl_rs::ipc::protocol::TOPIC_STATE;
 use obsctl_rs::ipc::unix_client::IpcClient;
 use obsctl_rs::snapshot::{ObsSnapshot, SceneState};
 
@@ -86,7 +86,7 @@ async fn save_scene_profile_writes_the_config_and_appears_in_the_snapshot() {
     // missed. The initial snapshot pushed on subscribe arrives first and does
     // not carry the new profile, which is what the predicate skips past.
     let mut subscriber = daemon.client().await;
-    subscriber.subscribe(&[TOPIC_STATE]).await.unwrap();
+    subscriber.subscribe(&[Topic::State]).await.unwrap();
 
     let result = send_ok(
         &mut client,

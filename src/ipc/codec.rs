@@ -4,6 +4,9 @@ use crate::error::ObsctlError;
 use crate::error::Result;
 use crate::ipc::protocol::MAX_IPC_LINE_BYTES;
 
+/// Serialize `value` as one JSON line, without the frame-size check.
+/// Senders use [`encode_framed`], which enforces `MAX_IPC_LINE_BYTES`; this is
+/// for tests and diagnostics that build frames by hand.
 pub fn encode(value: &impl serde::Serialize) -> Result<String> {
     let mut s =
         serde_json::to_string(value).map_err(|e| ObsctlError::IpcProtocolError(e.to_string()))?;

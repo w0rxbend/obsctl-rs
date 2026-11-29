@@ -4,7 +4,7 @@
 use serde_json::Value;
 use tempfile::TempDir;
 
-use obsctl_rs::ipc::protocol::{LogEvent, LogLevel, ServerMessage, TOPIC_LOGS, Topic};
+use obsctl_rs::ipc::protocol::{LogEvent, LogLevel, ServerMessage, Topic};
 use obsctl_rs::snapshot::{ObsSnapshot, SceneState};
 
 use crate::support::daemon::TestDaemon;
@@ -117,7 +117,7 @@ async fn reload_config_publishes_typed_log_event() {
         .await;
     let mut command_client = daemon.client().await;
     let mut logs_client = daemon.client().await;
-    logs_client.subscribe(&[TOPIC_LOGS]).await.unwrap();
+    logs_client.subscribe(&[Topic::Logs]).await.unwrap();
 
     let resp = command_client
         .send_command(cmd("reload_config", Value::Null))

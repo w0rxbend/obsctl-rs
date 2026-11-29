@@ -1,11 +1,7 @@
 mod support;
 
-use obsctl_rs::error::ObsctlError;
 use obsctl_rs::ipc::{
-    protocol::{
-        CommandPayload, LogEvent, LogLevel, PublicErrorCode, ServerMessage, TOPIC_LOGS,
-        TOPIC_STATE, Topic, public_error_code,
-    },
+    protocol::{CommandPayload, LogEvent, LogLevel, PublicErrorCode, ServerMessage, Topic},
     unix_client::IpcClient,
 };
 use tempfile::TempDir;
@@ -34,7 +30,7 @@ async fn logs_subscriber_receives_typed_log_event_json() {
     let hub = &daemon.hub;
 
     let mut client = IpcClient::connect(&socket_path).await.unwrap();
-    client.subscribe(&[TOPIC_LOGS]).await.unwrap();
+    client.subscribe(&[Topic::Logs]).await.unwrap();
 
     hub.publish_log(LogEvent::new(LogLevel::Error, "OBS unavailable"));
 
@@ -61,7 +57,7 @@ async fn state_subscriber_does_not_receive_log_events() {
     let hub = &daemon.hub;
 
     let mut client = IpcClient::connect(&socket_path).await.unwrap();
-    client.subscribe(&[TOPIC_STATE]).await.unwrap();
+    client.subscribe(&[Topic::State]).await.unwrap();
     // Subscribing to `state` pushes the daemon's snapshot first; this fake
     // answers the snapshot request with its canned reply.
     let initial = timeout(std::time::Duration::from_secs(2), client.next_event())
@@ -138,25 +134,6 @@ async fn multiple_commands_in_sequence() {
             .await
             .unwrap();
         assert!(matches!(resp, ServerMessage::Response { ok: true, .. }));
-    }
-}
-
-#[tokio::test]
-async fn invalid_topic_returns_error() {
-    let dir = TempDir::new().unwrap();
-    let socket_path = dir.path().join("invalid_topic.sock");
-    let _daemon = start_test_server(&socket_path);
-
-    let mut client = IpcClient::connect(&socket_path).await.unwrap();
-    let result = client.subscribe(&["not_a_real_topic"]).await;
-    let err = result.expect_err("invalid topic should be rejected");
-    assert_eq!(public_error_code(&err).as_str(), "IPC_PROTOCOL_ERROR");
-    match err {
-        ObsctlError::IpcProtocolError(message) => {
-            assert!(message.contains("unknown topics"));
-            assert!(message.contains("not_a_real_topic"));
-        }
-        other => panic!("expected IpcProtocolError, got {other:?}"),
     }
 }
 

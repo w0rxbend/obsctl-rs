@@ -15,7 +15,7 @@ use crate::{
     ipc::{
         codec::{FrameEncodeError, FrameError, FrameReader, decode, encode_framed},
         protocol::{
-            ClientMessage, CommandPayload, ServerMessage, normalize_subscribe_topics,
+            ClientMessage, CommandPayload, ServerMessage, Topic, normalize_subscribe_topics,
             validate_command_name, validate_ipc_request_id,
         },
     },
@@ -110,7 +110,7 @@ impl Awaiting {
     }
 }
 
-pub fn next_request_id() -> String {
+fn next_request_id() -> String {
     let n = REQUEST_COUNTER.fetch_add(1, Ordering::Relaxed);
     format!("req-{n:06}")
 }
@@ -302,8 +302,8 @@ impl IpcClient {
     }
 
     /// Subscribe to the given topics, returning once the server acks.
-    pub async fn subscribe(&mut self, topics: &[&str]) -> Result<()> {
-        let topics = match normalize_subscribe_topics(topics) {
+    pub async fn subscribe(&mut self, topics: &[Topic]) -> Result<()> {
+        let topics = match normalize_subscribe_topics(topics.iter().map(|topic| topic.as_str())) {
             Ok(topics) => topics,
             Err(error) => {
                 return Err(ObsctlError::IpcProtocolError(

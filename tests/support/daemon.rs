@@ -1,6 +1,7 @@
 //! A daemon for integration tests, built by the production composition root
 //! (`server::wiring`) so tests talk to the same object graph users run.
 
+use obsctl_rs::ipc::protocol::Topic;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -156,7 +157,7 @@ impl TestDaemonHandle {
         done: impl Fn(&ObsSnapshot) -> bool,
     ) -> ObsSnapshot {
         // Subscribed before the first check, so no change can slip between them.
-        let mut changes = self.hub.subscribe_state();
+        let mut changes = self.hub.subscribe(Topic::State);
         let reached = tokio::time::timeout(Duration::from_secs(10), async {
             loop {
                 let snapshot = self.state.snapshot().await;
