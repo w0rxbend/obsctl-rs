@@ -29,7 +29,7 @@ pub enum KeyOutcome {
 /// One row of a which-key menu, and the mapping it stands for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WhichKeyEntry {
-    pub key: &'static str,
+    pub key: char,
     /// i18n key of the row's description; resolved at render time with
     /// `rust_i18n::t!` rather than stored as an English literal.
     pub label_key: &'static str,
@@ -43,7 +43,7 @@ impl WhichKeyEntry {
     }
 }
 
-const fn entry(key: &'static str, label_key: &'static str, action: TuiAction) -> WhichKeyEntry {
+const fn entry(key: char, label_key: &'static str, action: TuiAction) -> WhichKeyEntry {
     WhichKeyEntry {
         key,
         label_key,
@@ -52,7 +52,7 @@ const fn entry(key: &'static str, label_key: &'static str, action: TuiAction) ->
 }
 
 const fn group(
-    key: &'static str,
+    key: char,
     label_key: &'static str,
     prefix: &'static str,
     entries: &'static [WhichKeyEntry],
@@ -74,69 +74,69 @@ const fn seeded(seed: &'static str) -> TuiAction {
     TuiAction::OpenPalette { prefix: None, seed }
 }
 
-const G_MENU: &[WhichKeyEntry] = &[entry("g", "tui.whichkey.g.top_of_list", TuiAction::NavTop)];
+const G_MENU: &[WhichKeyEntry] = &[entry('g', "tui.whichkey.g.top_of_list", TuiAction::NavTop)];
 
 const LEADER_ROOT: &[WhichKeyEntry] = &[
-    group("f", "tui.whichkey.leader.find", "<leader>f", LEADER_FIND),
-    group("p", "tui.whichkey.leader.panel", "<leader>p", LEADER_PANEL),
+    group('f', "tui.whichkey.leader.find", "<leader>f", LEADER_FIND),
+    group('p', "tui.whichkey.leader.panel", "<leader>p", LEADER_PANEL),
     group(
-        "s",
+        's',
         "tui.whichkey.leader.stream",
         "<leader>s",
         LEADER_STREAM,
     ),
     group(
-        "c",
+        'c',
         "tui.whichkey.leader.config",
         "<leader>c",
         LEADER_CONFIG,
     ),
-    group("o", "tui.whichkey.leader.obs", "<leader>o", LEADER_OBS),
-    group("u", "tui.whichkey.leader.ui", "<leader>u", LEADER_UI),
+    group('o', "tui.whichkey.leader.obs", "<leader>o", LEADER_OBS),
+    group('u', "tui.whichkey.leader.ui", "<leader>u", LEADER_UI),
     // A leaf, not a group: `P` opens the scene-profile editor outright. Note
     // the case — `<leader>p` is the panel group, and a scene profile is not an
     // OBS profile.
     entry(
-        "P",
+        'P',
         "tui.whichkey.leader.scene_profiles",
         TuiAction::OpenSceneProfiles,
     ),
     // The cycle key spelled out. `P` on the dashboard does the same thing in
     // one keystroke, but an unlisted key is one nobody finds.
     entry(
-        "N",
+        'N',
         "tui.whichkey.leader.next_scene_profile",
         TuiAction::SceneProfileCycleNext,
     ),
     entry(
-        ":",
+        ':',
         "tui.whichkey.leader.command_palette",
         TuiAction::OpenPalette {
             prefix: None,
             seed: "",
         },
     ),
-    entry("q", "tui.whichkey.leader.quit", TuiAction::Quit),
+    entry('q', "tui.whichkey.leader.quit", TuiAction::Quit),
 ];
 
 const LEADER_FIND: &[WhichKeyEntry] = &[
-    entry("s", "tui.whichkey.find.scene", seeded("scene ")),
-    entry("p", "tui.whichkey.find.profile", seeded("profile ")),
+    entry('s', "tui.whichkey.find.scene", seeded("scene ")),
+    entry('p', "tui.whichkey.find.profile", seeded("profile ")),
     entry(
-        "P",
+        'P',
         "tui.whichkey.find.scene_profile",
         seeded("scene-profile "),
     ),
-    entry("c", "tui.whichkey.find.collection", seeded("collection ")),
-    entry("a", "tui.whichkey.find.audio_input", seeded("toggle-mute ")),
+    entry('c', "tui.whichkey.find.collection", seeded("collection ")),
+    entry('a', "tui.whichkey.find.audio_input", seeded("toggle-mute ")),
 ];
 
 const LEADER_PANEL: &[WhichKeyEntry] = &[
-    entry("s", "tui.whichkey.panel.scenes", TuiAction::FocusScenes),
-    entry("a", "tui.whichkey.panel.audio", TuiAction::FocusAudio),
-    entry("p", "tui.whichkey.panel.profiles", TuiAction::FocusProfiles),
+    entry('s', "tui.whichkey.panel.scenes", TuiAction::FocusScenes),
+    entry('a', "tui.whichkey.panel.audio", TuiAction::FocusAudio),
+    entry('p', "tui.whichkey.panel.profiles", TuiAction::FocusProfiles),
     entry(
-        "c",
+        'c',
         "tui.whichkey.panel.collections",
         TuiAction::FocusCollections,
     ),
@@ -144,22 +144,22 @@ const LEADER_PANEL: &[WhichKeyEntry] = &[
 
 const LEADER_STREAM: &[WhichKeyEntry] = &[
     entry(
-        "s",
+        's',
         "tui.whichkey.stream.toggle_stream",
         TuiAction::ToggleStream,
     ),
     entry(
-        "r",
+        'r',
         "tui.whichkey.stream.toggle_record",
         TuiAction::ToggleRecord,
     ),
 ];
 
 const LEADER_CONFIG: &[WhichKeyEntry] = &[
-    entry("r", "tui.whichkey.config.reload", TuiAction::ReloadConfig),
-    entry("d", "tui.whichkey.config.dump", TuiAction::DumpConfig),
+    entry('r', "tui.whichkey.config.reload", TuiAction::ReloadConfig),
+    entry('d', "tui.whichkey.config.dump", TuiAction::DumpConfig),
     entry(
-        "v",
+        'v',
         "tui.whichkey.config.validate",
         TuiAction::ValidateConfig,
     ),
@@ -167,28 +167,28 @@ const LEADER_CONFIG: &[WhichKeyEntry] = &[
 
 const LEADER_OBS: &[WhichKeyEntry] = &[
     entry(
-        "r",
+        'r',
         "tui.whichkey.obs.reconnect_obs",
         TuiAction::ReconnectObs,
     ),
-    entry("s", "tui.whichkey.obs.obs_status", TuiAction::ObsStatus),
+    entry('s', "tui.whichkey.obs.obs_status", TuiAction::ObsStatus),
     entry(
-        "d",
+        'd',
         "tui.whichkey.obs.daemon_status",
         TuiAction::ServerStatus,
     ),
     entry(
-        "c",
+        'c',
         "tui.whichkey.obs.reconnect_daemon",
         TuiAction::RetryConnect,
     ),
 ];
 
 const LEADER_UI: &[WhichKeyEntry] = &[
-    entry("t", "tui.whichkey.ui.theme_picker", TuiAction::OpenSettings),
-    entry("i", "tui.whichkey.ui.toggle_icons", TuiAction::ToggleIcons),
+    entry('t', "tui.whichkey.ui.theme_picker", TuiAction::OpenSettings),
+    entry('i', "tui.whichkey.ui.toggle_icons", TuiAction::ToggleIcons),
     entry(
-        "a",
+        'a',
         "tui.whichkey.ui.toggle_advanced",
         TuiAction::ToggleAdvancedUi,
     ),
@@ -221,25 +221,23 @@ pub fn menu(pending: Pending) -> Option<(MenuTitle, &'static [WhichKeyEntry])> {
         Pending::Leader => Some((MenuTitle::bare("<leader>"), LEADER_ROOT)),
         // Only a root entry that is actually a group opens a submenu: keys
         // like `<leader>P` start with a letter but are leaves.
-        Pending::LeaderGroup(ch) => {
-            LEADER_ROOT
-                .iter()
-                .find(|e| e.key.starts_with(ch))
-                .and_then(|e| match &e.outcome {
-                    KeyOutcome::Group {
+        Pending::LeaderGroup(ch) => LEADER_ROOT
+            .iter()
+            .find(|e| e.key == ch)
+            .and_then(|e| match &e.outcome {
+                KeyOutcome::Group {
+                    prefix,
+                    title_key,
+                    entries,
+                } => Some((
+                    MenuTitle {
                         prefix,
-                        title_key,
-                        entries,
-                    } => Some((
-                        MenuTitle {
-                            prefix,
-                            title_key: Some(title_key),
-                        },
-                        *entries,
-                    )),
-                    KeyOutcome::Action(_) => None,
-                })
-        }
+                        title_key: Some(title_key),
+                    },
+                    *entries,
+                )),
+                KeyOutcome::Action(_) => None,
+            }),
     }
 }
 
@@ -250,7 +248,7 @@ pub fn resolve(pending: Pending, ch: char) -> Option<TuiAction> {
     let (_, entries) = menu(pending)?;
     entries
         .iter()
-        .find(|e| e.key.starts_with(ch))
+        .find(|e| e.key == ch)
         .map(|e| match &e.outcome {
             KeyOutcome::Group { .. } => TuiAction::SetPending(Pending::LeaderGroup(ch)),
             KeyOutcome::Action(action) => action.clone(),
@@ -280,7 +278,7 @@ mod tests {
     #[test]
     fn no_table_lists_the_same_key_twice() {
         for (name, entries) in all_tables() {
-            let mut seen: Vec<&str> = Vec::new();
+            let mut seen: Vec<char> = Vec::new();
             for e in entries {
                 assert!(
                     !seen.contains(&e.key),
@@ -295,7 +293,7 @@ mod tests {
     #[test]
     fn every_group_entry_has_a_menu_of_its_own() {
         for e in LEADER_ROOT.iter().filter(|e| e.is_group()) {
-            let ch = e.key.chars().next().unwrap();
+            let ch = e.key;
             let (_, entries) = menu(Pending::LeaderGroup(ch))
                 .unwrap_or_else(|| panic!("<leader>{ch} is a group with no which-key menu"));
             assert!(
@@ -352,7 +350,7 @@ mod tests {
         );
         let (_, root) = menu(Pending::Leader).unwrap();
         assert!(
-            root.iter().any(|e| e.key == "N" && !e.is_group()),
+            root.iter().any(|e| e.key == 'N' && !e.is_group()),
             "the cycle key is listed in the which-key root"
         );
     }
