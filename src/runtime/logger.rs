@@ -1,8 +1,9 @@
+use std::io::{self, IsTerminal};
 use std::path::PathBuf;
 
 use crate::support::fs;
 use crate::support::validation::{MAX_TARGET_TOKEN_LENGTH, trim_and_validate_token_with_max_len};
-use tracing_subscriber::{EnvFilter, fmt, prelude::*};
+use tracing_subscriber::{EnvFilter, Layer, Registry, fmt, prelude::*};
 
 /// The five log verbosities `obsctl` accepts on `--log-level` and `RUST_LOG`.
 ///
@@ -56,15 +57,9 @@ pub fn default_log_path() -> Option<PathBuf> {
 
 /// Initialize tracing for server mode.
 ///
-/// Writes to both stderr (human-readable) and optionally a log file.
+/// Writes to stderr (human-readable) and, when `log_file` opens, to that file
+/// too.
 pub fn init_server(level: LogFilterLevel, log_file: Option<PathBuf>) {
-    let filter = EnvFilter::new(level.as_str());
-
-    let stderr_layer = fmt::layer()
-        .with_writer(std::io::stderr)
-        .with_ansi(true)
-        .with_target(false);
-
     // Open the log file first but hold any error until after `try_init`: a
     // `warn!` emitted before a subscriber exists is silently dropped.
     let mut open_error = None;
@@ -75,24 +70,17 @@ pub fn init_server(level: LogFilterLevel, log_file: Option<PathBuf>) {
             None
         }
     });
-
+    let mut layers = vec![stderr_layer().with_target(false).boxed()];
     if let Some(file) = file {
-        let file_layer = fmt::layer()
-            .with_writer(std::sync::Mutex::new(file))
-            .with_ansi(false)
-            .with_target(true);
-
-        let _ = tracing_subscriber::registry()
-            .with(filter)
-            .with(stderr_layer)
-            .with(file_layer)
-            .try_init();
-    } else {
-        let _ = tracing_subscriber::registry()
-            .with(filter)
-            .with(stderr_layer)
-            .try_init();
+        layers.push(
+            fmt::layer()
+                .with_writer(std::sync::Mutex::new(file))
+                .with_ansi(false)
+                .with_target(true)
+                .boxed(),
+        );
     }
+    init_registry(level, layers);
 
     if let Some((path, error)) = open_error {
         tracing::warn!("failed to initialize log file {path:?}: {error}");
@@ -101,10 +89,27 @@ pub fn init_server(level: LogFilterLevel, log_file: Option<PathBuf>) {
 
 /// Minimal tracing init for CLI/TUI mode (stderr only).
 pub fn init_cli(level: LogFilterLevel) {
-    let filter = EnvFilter::new(level.as_str());
+    init_registry(level, vec![stderr_layer().boxed()]);
+}
+
+type BoxedLayer = Box<dyn Layer<Registry> + Send + Sync>;
+
+/// The stderr layer both modes use. Colour codes only when stderr is a
+/// terminal: under systemd, stderr goes to the journal, which would store the
+/// escape codes verbatim.
+fn stderr_layer()
+-> fmt::Layer<Registry, fmt::format::DefaultFields, fmt::format::Format, fn() -> io::Stderr> {
+    fmt::layer()
+        .with_writer(io::stderr as fn() -> io::Stderr)
+        .with_ansi(io::stderr().is_terminal())
+}
+
+/// Build and install the one subscriber: the level filter over `layers`. A
+/// second init is a no-op (`try_init` keeps the first).
+fn init_registry(level: LogFilterLevel, layers: Vec<BoxedLayer>) {
     let _ = tracing_subscriber::registry()
-        .with(filter)
-        .with(fmt::layer().with_writer(std::io::stderr).with_ansi(true))
+        .with(layers)
+        .with(EnvFilter::new(level.as_str()))
         .try_init();
 }
 
