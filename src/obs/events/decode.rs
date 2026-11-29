@@ -264,7 +264,7 @@ fn parse_volume_meters(payload: &EventPayload) -> Option<Vec<(String, f32)>> {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     use super::*;
 
@@ -278,5 +278,279 @@ mod tests {
         }))
         .expect("a well-formed payload");
         assert_eq!(translate_event(payload), None);
+    }
+
+    /// What the client would hand the supervisor for this raw event frame.
+    fn dispatched(data: Value) -> Option<ObsEvent> {
+        translate_event(EventPayload::parse(data)?)
+    }
+
+    #[test]
+    fn obs_event_dispatches_scene_change() {
+        let data = serde_json::json!({
+            "eventType": "CurrentProgramSceneChanged",
+            "eventData": { "sceneName": "Main" }
+        });
+        assert_eq!(
+            dispatched(data),
+            Some(ObsEvent::CurrentProgramSceneChanged {
+                scene_name: "Main".to_string(),
+            })
+        );
+    }
+
+    #[test]
+    fn obs_event_dispatches_profile_change() {
+        let data = serde_json::json!({
+            "eventType": "CurrentProfileChanged",
+            "eventData": { "profileName": "Streaming" }
+        });
+        assert_eq!(
+            dispatched(data),
+            Some(ObsEvent::CurrentProfileChanged {
+                profile_name: "Streaming".to_string(),
+            })
+        );
+    }
+
+    #[test]
+    fn obs_event_dispatches_profile_list_changed() {
+        let data = serde_json::json!({
+            "eventType": "ProfileListChanged",
+            "eventData": {}
+        });
+        assert_eq!(dispatched(data), Some(ObsEvent::ProfileListChanged));
+    }
+
+    #[test]
+    fn obs_event_dispatches_scene_collection_change() {
+        let data = serde_json::json!({
+            "eventType": "CurrentSceneCollectionChanged",
+            "eventData": { "sceneCollectionName": "Podcast" }
+        });
+        assert_eq!(
+            dispatched(data),
+            Some(ObsEvent::CurrentSceneCollectionChanged {
+                scene_collection_name: "Podcast".to_string(),
+            })
+        );
+    }
+
+    #[test]
+    fn obs_event_dispatches_scene_collection_list_changed() {
+        let data = serde_json::json!({
+            "eventType": "SceneCollectionListChanged",
+            "eventData": {}
+        });
+        assert_eq!(dispatched(data), Some(ObsEvent::SceneCollectionListChanged));
+    }
+
+    #[test]
+    fn obs_event_dispatches_mute_change() {
+        let data = serde_json::json!({
+            "eventType": "InputMuteStateChanged",
+            "eventData": { "inputName": "Mic", "inputMuted": true }
+        });
+        assert_eq!(
+            dispatched(data),
+            Some(ObsEvent::InputMuteStateChanged {
+                input_name: "Mic".to_string(),
+                muted: true,
+            })
+        );
+    }
+
+    #[test]
+    fn obs_event_drops_invalid_scene_event() {
+        let data = serde_json::json!({
+            "eventType": "CurrentProgramSceneChanged",
+            "eventData": {}
+        });
+        assert_eq!(dispatched(data), None);
+    }
+
+    #[test]
+    fn obs_event_drops_invalid_stream_state() {
+        let data = serde_json::json!({
+            "eventType": "StreamStateChanged",
+            "eventData": {}
+        });
+        assert_eq!(dispatched(data), None);
+    }
+
+    #[test]
+    fn obs_event_drops_invalid_volume_meters() {
+        let data = serde_json::json!({
+            "eventType": "InputVolumeMeters",
+            "eventData": {
+                "inputs": [ { "inputName": "Mic" } ]
+            }
+        });
+        assert_eq!(dispatched(data), None);
+    }
+
+    #[test]
+    fn obs_event_drops_volume_meters_with_invalid_channel_payload() {
+        let data = serde_json::json!({
+            "eventType": "InputVolumeMeters",
+            "eventData": {
+                "inputs": [
+                    {
+                        "inputName": "Mic",
+                        "inputLevelsMul": [ [1.0], [0.5] ]
+                    },
+                    {
+                        "inputName": "Music",
+                        "inputLevelsMul": [ ["bad"] ]
+                    }
+                ]
+            }
+        });
+        assert_eq!(dispatched(data), None);
+    }
+
+    #[test]
+    fn obs_event_drops_scene_with_control_characters() {
+        let data = serde_json::json!({
+            "eventType": "CurrentProgramSceneChanged",
+            "eventData": { "sceneName": "Main\nScene" }
+        });
+        assert_eq!(dispatched(data), None);
+    }
+
+    #[test]
+    fn obs_event_drops_volume_meters_with_invalid_name() {
+        let data = serde_json::json!({
+            "eventType": "InputVolumeMeters",
+            "eventData": {
+                "inputs": [
+                    {
+                        "inputName": "Mic\tLeft",
+                        "inputLevelsMul": [ [1.0], [0.5] ]
+                    }
+                ]
+            }
+        });
+        assert_eq!(dispatched(data), None);
+    }
+
+    #[test]
+    fn obs_event_forwards_volume_changed_with_negative_decibels() {
+        // Decibel levels below zero are the normal case for anything quieter
+        // than unity gain, so only the linear multiplier rejects negatives.
+        let data = serde_json::json!({
+            "eventType": "InputVolumeChanged",
+            "eventData": {
+                "inputName": "Mic",
+                "inputVolumeMul": 0.25,
+                "inputVolumeDb": -12.3
+            }
+        });
+        assert_eq!(
+            dispatched(data),
+            Some(ObsEvent::InputVolumeChanged {
+                input_name: "Mic".to_string(),
+                volume_mul: 0.25,
+                volume_db: -12.3,
+            })
+        );
+    }
+
+    #[test]
+    fn obs_event_drops_invalid_volume_changed_negative_mul() {
+        let data = serde_json::json!({
+            "eventType": "InputVolumeChanged",
+            "eventData": {
+                "inputName": "Mic",
+                "inputVolumeMul": -0.25,
+                "inputVolumeDb": -12.3
+            }
+        });
+        assert_eq!(dispatched(data), None);
+    }
+
+    #[test]
+    fn obs_event_preserves_linear_meter_level() {
+        let data = serde_json::json!({
+            "eventType": "InputVolumeMeters",
+            "eventData": {
+                "inputs": [
+                    { "inputName": "Mic", "inputLevelsMul": [[0.1, 0.2, 0.3]] }
+                ]
+            }
+        });
+        match dispatched(data).expect("event should not be dropped") {
+            ObsEvent::InputVolumeMeters { inputs } => {
+                assert_eq!(inputs.len(), 1);
+                assert_eq!(inputs[0].0, "Mic");
+                assert!((inputs[0].1 - 0.1).abs() < 1e-4, "got {}", inputs[0].1);
+            }
+            _ => panic!("wrong event type"),
+        }
+    }
+
+    #[test]
+    fn obs_event_treats_empty_meter_channels_as_silence() {
+        let data = serde_json::json!({
+            "eventType": "InputVolumeMeters",
+            "eventData": {
+                "inputs": [
+                    { "inputName": "Mic", "inputLevelsMul": [] }
+                ]
+            }
+        });
+        assert_eq!(
+            dispatched(data),
+            Some(ObsEvent::InputVolumeMeters {
+                inputs: vec![("Mic".to_string(), 0.0)],
+            })
+        );
+    }
+
+    #[test]
+    fn obs_event_drops_volume_meters_with_duplicate_names() {
+        let data = serde_json::json!({
+            "eventType": "InputVolumeMeters",
+            "eventData": {
+                "inputs": [
+                    {
+                        "inputName": "Mic",
+                        "inputLevelsMul": [[1.0]]
+                    },
+                    {
+                        "inputName": "Mic",
+                        "inputLevelsMul": [[0.5]]
+                    }
+                ]
+            }
+        });
+        assert_eq!(dispatched(data), None);
+    }
+
+    #[test]
+    fn obs_event_drops_invalid_event_type() {
+        let data = serde_json::json!({
+            "eventType": "CurrentProgramSceneChanged\n"
+        });
+        assert_eq!(dispatched(data), None);
+    }
+
+    #[test]
+    fn obs_event_drops_oversize_event_type() {
+        let event_type = "a".repeat(300);
+        let data = serde_json::json!({
+            "eventType": event_type,
+            "eventData": { "sceneName": "Main" }
+        });
+        assert_eq!(dispatched(data), None);
+    }
+
+    #[test]
+    fn obs_event_drops_oversize_string_field() {
+        let data = serde_json::json!({
+            "eventType": "CurrentProgramSceneChanged",
+            "eventData": { "sceneName": "a".repeat(300) }
+        });
+        assert_eq!(dispatched(data), None);
     }
 }
