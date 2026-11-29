@@ -34,16 +34,6 @@ impl AnimClock {
         let phase = (self.frame % period_ticks) as f32 / period_ticks as f32;
         (phase * std::f32::consts::TAU).sin() * 0.5 + 0.5
     }
-
-    /// Cycle through `frames` at one step per `ticks_per_frame` clock ticks.
-    pub fn spinner<'a>(&self, frames: &'a [&'a str], ticks_per_frame: u64) -> &'a str {
-        if frames.is_empty() {
-            return "";
-        }
-        let ticks_per_frame = ticks_per_frame.max(1);
-        let idx = ((self.frame / ticks_per_frame) as usize) % frames.len();
-        frames[idx]
-    }
 }
 
 /// A smooth 0..1 pulse expressed as radians advanced per tick, for the
@@ -56,20 +46,7 @@ pub fn pulse_at(frame: u64, radians_per_tick: f32) -> f32 {
     ((frame as f32 * radians_per_tick).sin() * 0.5 + 0.5).clamp(0.0, 1.0)
 }
 
-/// Linearly blend two truecolor `Color`s; falls back to `a` for non-Rgb
-/// variants (e.g. the `mono` theme's named colors) since blending named
-/// terminal colors isn't meaningful.
-pub fn blend(a: Color, b: Color, t: f32) -> Color {
-    let t = t.clamp(0.0, 1.0);
-    match (a, b) {
-        (Color::Rgb(ar, ag, ab), Color::Rgb(br, bg, bb)) => {
-            let lerp =
-                |x: u8, y: u8| -> u8 { (x as f32 + (y as f32 - x as f32) * t).round() as u8 };
-            Color::Rgb(lerp(ar, br), lerp(ag, bg), lerp(ab, bb))
-        }
-        _ => a,
-    }
-}
+pub use crate::tui::color::blend;
 
 /// Build an animated per-character gradient. The wave makes headings feel
 /// alive without changing layout or relying on terminal-specific effects.
@@ -160,25 +137,6 @@ mod tests {
             clock.tick();
         }
         assert!((clock.pulse(8) - start).abs() < 1e-6);
-    }
-
-    #[test]
-    fn spinner_cycles_through_frames() {
-        let frames = ["a", "b", "c"];
-        let mut clock = AnimClock::default();
-        assert_eq!(clock.spinner(&frames, 1), "a");
-        clock.tick();
-        assert_eq!(clock.spinner(&frames, 1), "b");
-        clock.tick();
-        assert_eq!(clock.spinner(&frames, 1), "c");
-        clock.tick();
-        assert_eq!(clock.spinner(&frames, 1), "a");
-    }
-
-    #[test]
-    fn spinner_handles_empty_frames() {
-        let clock = AnimClock::default();
-        assert_eq!(clock.spinner(&[], 1), "");
     }
 
     #[test]

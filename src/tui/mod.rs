@@ -3,6 +3,7 @@ pub mod actions;
 pub mod anim;
 pub mod app;
 pub mod appearance;
+pub mod color;
 pub mod completion;
 pub mod event_applier;
 pub mod gateway;
