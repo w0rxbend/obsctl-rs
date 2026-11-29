@@ -1,14 +1,14 @@
-pub mod cli;
+pub(crate) mod cli;
 pub mod config;
-pub mod domain;
+pub(crate) mod domain;
 pub mod error;
 pub mod ipc;
-pub mod localization;
+pub(crate) mod localization;
 pub mod obs;
-pub mod platform;
-pub mod runtime;
+pub(crate) mod platform;
+pub(crate) mod runtime;
 pub mod server;
-pub mod service;
+pub(crate) mod service;
 pub mod snapshot;
 pub mod support;
 #[cfg(test)]
