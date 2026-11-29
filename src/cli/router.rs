@@ -8,9 +8,9 @@ use crate::{
     cli::{
         args::{Cli, Commands, ServiceAction},
         client_commands::{self, ProxyCtx},
+        setup_wizard,
     },
-    config::secrets::resolve_connection_password,
-    config::{loader, model, schema, writer},
+    config::{loader, model, writer},
     domain::errors::ObsctlError,
     ipc::protocol::CommandPayload,
     platform::paths,
@@ -243,7 +243,8 @@ fn run_server(config_path: Option<PathBuf>, headless: bool) -> i32 {
     if let Some(ref path) = config_path
         && !path.exists()
         && !headless
-        && let Err(error) = first_time_setup(path)
+        && let Err(error) =
+            setup_wizard::run(path, &mut std::io::stdin().lock(), &mut std::io::stderr())
     {
         eprintln!("{}", t!("cli.setup.failed", error = error.to_string()));
         return ObsctlError::Io(error).exit_code();
@@ -257,84 +258,6 @@ fn run_server(config_path: Option<PathBuf>, headless: bool) -> i32 {
     let options = ServerOptions { config_path };
 
     rt.block_on(daemon::run(options))
-}
-
-/// Interactively prompt for OBS connection details and write a minimal config file.
-fn first_time_setup(config_path: &std::path::Path) -> std::io::Result<()> {
-    eprintln!(
-        "{}",
-        t!("cli.setup.no_config_found", path = config_path.display())
-    );
-    eprint!("{}", t!("cli.setup.create_minimal"));
-
-    let stdin = std::io::stdin();
-    let mut buf = String::new();
-
-    let host = prompt_line(&stdin, &mut buf, &t!("cli.setup.prompt_host"), "127.0.0.1")?;
-    let port = prompt_port(&stdin, &mut buf)?;
-    let password = loop {
-        let value = prompt_line(&stdin, &mut buf, &t!("cli.setup.prompt_password"), "")?;
-        if let Err(error) = resolve_connection_password(Some(&value), "") {
-            eprintln!("  {}", error.config_field_message());
-            continue;
-        }
-        break value;
-    };
-    schema::validate_connection_host(&host).map_err(|e| std::io::Error::other(e.to_string()))?;
-
-    let mut config = crate::config::model::Config::default();
-    config.connection.host = host;
-    config.connection.port = port;
-    config.connection.password_env = String::new();
-    if !password.is_empty() {
-        config.connection.password = Some(password);
-    }
-
-    crate::config::writer::write_atomic(&config, config_path)
-        .map_err(|e| std::io::Error::other(e.to_string()))?;
-
-    eprint!("{}", t!("cli.setup.written", path = config_path.display()));
-    Ok(())
-}
-
-fn prompt_port(stdin: &std::io::Stdin, buf: &mut String) -> std::io::Result<u16> {
-    loop {
-        let port_str = prompt_line(stdin, buf, &t!("cli.setup.prompt_port"), "4455")?;
-        match port_str.parse::<u16>() {
-            Ok(0) => {
-                eprintln!("{}", t!("cli.setup.port_out_of_range"));
-            }
-            Ok(port) => return Ok(port),
-            Err(_) => {
-                eprintln!("{}", t!("cli.setup.port_invalid"));
-            }
-        }
-    }
-}
-
-fn prompt_line(
-    stdin: &std::io::Stdin,
-    buf: &mut String,
-    label: &str,
-    default: &str,
-) -> std::io::Result<String> {
-    use std::io::{BufRead as _, Write as _};
-
-    if default.is_empty() {
-        eprint!("  {label}: ");
-    } else {
-        eprint!("  {label} [{default}]: ");
-    }
-    std::io::stderr().flush()?;
-
-    buf.clear();
-    stdin.lock().read_line(buf)?;
-    let trimmed = buf.trim().to_string();
-    Ok(if trimmed.is_empty() {
-        default.to_string()
-    } else {
-        trimmed
-    })
 }
 
 fn run_tui(startup: &Startup) -> i32 {
