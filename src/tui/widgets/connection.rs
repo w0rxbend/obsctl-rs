@@ -14,7 +14,7 @@ use crate::tui::{model::TuiModel, widgets::chrome};
 pub fn render_unavailable(f: &mut Frame, area: Rect, model: &TuiModel) {
     let theme = model.theme;
     let could_not_connect = t!("tui.connection.could_not_connect");
-    let err = model.last_result.as_deref().unwrap_or(&could_not_connect);
+    let err = model.last_result().unwrap_or(&could_not_connect);
 
     let lines = vec![
         Line::from(vec![

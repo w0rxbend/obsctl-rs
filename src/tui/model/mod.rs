@@ -10,6 +10,7 @@ mod metrics;
 mod obs_mirror;
 mod palette;
 mod resource_index;
+mod status_line;
 mod text_field;
 
 pub use focus::*;
@@ -20,9 +21,10 @@ pub use metrics::*;
 use obs_mirror::ObsMirror;
 pub use palette::*;
 pub(crate) use resource_index::{LogResourceKind, ResourceIndex};
+pub use status_line::*;
 pub use text_field::*;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
 use crate::domain::names::checked_name;
 pub use crate::domain::parser::DEFAULT_PALETTE_PREFIX;
@@ -32,7 +34,6 @@ use crate::obs::state::{
 };
 use crate::tui::anim::AnimClock;
 use crate::tui::completion::{self, CompletionSource};
-use crate::tui::series::RollingSeries;
 use crate::tui::theme;
 use crate::tui::theme::Theme;
 
@@ -209,12 +210,10 @@ pub struct TuiModel {
     /// The daemon's view of OBS and what is derived from it; see [`ObsMirror`].
     obs: ObsMirror,
     pub server_status: Option<ServerStatus>,
-    pub logs: Vec<TuiLogEntry>,
+    pub logs: LogPane,
     pub command_palette: CommandPaletteState,
-    pub last_result: Option<String>,
-    /// Tick at which `last_result` was last set; drives the typewriter
-    /// reveal animation in the command palette.
-    pub last_result_tick: u64,
+    /// The last command result, revealed with a typewriter animation.
+    pub status_line: StatusLine,
     pub connected_to_daemon: bool,
     pub focus: FocusPanel,
     /// Where the cursor sits in each panel's list. Read and written through
@@ -223,12 +222,7 @@ pub struct TuiModel {
     /// list length — the raw indices are private so no caller can park a
     /// cursor past the end of a list.
     cursors: PanelCursors,
-    /// Meter state per input name, folded from `InputVolumeMeters` events by
-    /// [`record_meter_level`](TuiModel::record_meter_level) and read back
-    /// through [`meter`](TuiModel::meter). Private because the decay and peak
-    /// rules live on that write path — a caller inserting a reading itself
-    /// would sidestep them.
-    meters: HashMap<String, MeterReading>,
+    meters: AudioMeters,
     /// Active color theme, chosen via config or the settings view.
     pub theme: Theme,
     /// Whether rich Unicode icons/emoji are enabled. When false, widgets use
@@ -237,17 +231,7 @@ pub struct TuiModel {
     /// Whether rich borders, Unicode charts, gradients, and terminal art are
     /// enabled. False selects the simplified ASCII-safe rendering path.
     pub advanced_ui: bool,
-    /// Short rolling histories used by the animated status sparklines and by
-    /// the braille meters, which need a peak to scale and mark against.
-    pub cpu_history: RollingSeries,
-    pub memory_history: RollingSeries,
-    pub bitrate_history: RollingSeries,
-    pub fps_history: RollingSeries,
-    pub frame_time_history: RollingSeries,
-    /// Lifetime frame counters as of the moment the current stream started,
-    /// used to report per-stream drops in the stats pane. `None` while not
-    /// streaming; set on the first stats sample after streaming begins.
-    pub stream_frame_baseline: Option<FrameCounters>,
+    pub metrics: StreamMetrics,
     /// Advances once per render tick; drives pulsing/spinner animations.
     pub anim: AnimClock,
     /// (scene name, tick it became active) — drives the brief flash
@@ -270,8 +254,6 @@ pub struct TuiModel {
     pub pending_count: Option<u32>,
     /// Character the command line opens with — `ui.command_palette_prefix`.
     pub palette_prefix: char,
-    /// Lines the log pane is scrolled back from the live tail. `0` follows.
-    pub log_scroll: usize,
     /// The scene-profile editor while it is open, `None` while it is not.
     ///
     /// A modal overlay rather than a [`View`]: the dashboard stays on screen
@@ -287,23 +269,17 @@ impl Default for TuiModel {
         Self {
             obs: ObsMirror::default(),
             server_status: None,
-            logs: Vec::new(),
+            logs: LogPane::default(),
             command_palette: CommandPaletteState::default(),
-            last_result: None,
-            last_result_tick: 0,
+            status_line: StatusLine::default(),
             connected_to_daemon: false,
             focus: FocusPanel::default(),
             cursors: PanelCursors::default(),
-            meters: HashMap::new(),
+            meters: AudioMeters::default(),
             theme: Theme::default_theme(),
             show_icons: true,
             advanced_ui: true,
-            cpu_history: RollingSeries::default(),
-            memory_history: RollingSeries::default(),
-            bitrate_history: RollingSeries::default(),
-            fps_history: RollingSeries::default(),
-            frame_time_history: RollingSeries::default(),
-            stream_frame_baseline: None,
+            metrics: StreamMetrics::default(),
             anim: AnimClock::default(),
             scene_flash: None,
             view: View::default(),
@@ -312,14 +288,13 @@ impl Default for TuiModel {
             pending: Pending::default(),
             pending_count: None,
             palette_prefix: DEFAULT_PALETTE_PREFIX,
-            log_scroll: 0,
             scene_profile: None,
         }
     }
 }
 
 impl TuiModel {
-    pub const MAX_LOG_ENTRIES: usize = 200;
+    pub const MAX_LOG_ENTRIES: usize = LogPane::MAX_ENTRIES;
 
     pub fn with_appearance(theme: Theme, show_icons: bool, advanced_ui: bool) -> Self {
         Self {
@@ -368,7 +343,7 @@ impl TuiModel {
     /// which would make scrolling the log impossible.
     pub fn cancel(&mut self) {
         self.clear_pending();
-        self.log_scroll = 0;
+        self.logs.follow();
     }
 
     /// Edit the command line and bring its completion list back into step.
@@ -422,78 +397,47 @@ impl TuiModel {
 
     pub fn record_metric_sample(&mut self) {
         let stats = self.stats().copied();
-        if let Some(stats) = stats {
-            self.cpu_history.push(stats.cpu_usage_percent);
-            self.memory_history.push(stats.memory_usage_mb);
-            self.fps_history.push(stats.active_fps);
-            self.frame_time_history
-                .push(stats.average_frame_render_time_ms);
-        }
-        if let Some(bitrate) = self.stream_bitrate_kbps() {
-            self.bitrate_history.push(bitrate);
-        }
-        // Latch the per-stream frame baseline on the first sample of a
-        // stream and drop it when the stream ends, so drops are always
-        // reported relative to the broadcast currently on air.
-        match (self.streaming(), stats) {
-            (true, Some(stats)) => {
-                self.stream_frame_baseline
-                    .get_or_insert_with(|| FrameCounters::from_stats(&stats));
-            }
-            (false, _) => self.stream_frame_baseline = None,
-            (true, None) => {}
-        }
+        let bitrate = self.stream_bitrate_kbps();
+        let streaming = self.streaming();
+        self.metrics.record(stats, bitrate, streaming);
     }
 
     /// Set `last_result` and mark the current tick as its reveal start, so
     /// the command palette can replay it with a typewriter animation.
     pub fn set_last_result(&mut self, message: impl Into<String>) {
-        self.last_result = Some(message.into());
-        self.last_result_tick = self.anim.frame;
+        self.status_line.set(message.into(), self.anim.frame);
+    }
+
+    /// The last command result, if any.
+    pub fn last_result(&self) -> Option<&str> {
+        self.status_line.text()
     }
 
     /// Characters of `last_result` revealed so far, per `chars_per_tick`.
     /// Returns `None` if there is no result to show.
     pub fn revealed_last_result(&self, chars_per_tick: usize) -> Option<&str> {
-        let text = self.last_result.as_deref()?;
-        let elapsed = self.anim.frame.saturating_sub(self.last_result_tick) as usize;
-        let revealed_chars = elapsed.saturating_mul(chars_per_tick.max(1));
-        match text.char_indices().nth(revealed_chars) {
-            Some((byte_idx, _)) => Some(&text[..byte_idx]),
-            None => Some(text),
-        }
+        self.status_line.revealed(self.anim.frame, chars_per_tick)
     }
 
     pub fn push_log(&mut self, entry: TuiLogEntry) {
         self.logs.push(entry);
-        if self.logs.len() > Self::MAX_LOG_ENTRIES {
-            let overflow = self.logs.len() - Self::MAX_LOG_ENTRIES;
-            self.logs.drain(0..overflow);
-        }
-        // While the user is reading scrolled-back history, hold the viewport
-        // on the same lines rather than letting new arrivals push them away.
-        if self.log_scroll > 0 {
-            self.log_scroll = (self.log_scroll + 1).min(Self::MAX_LOG_ENTRIES);
-        }
     }
 
     /// Scroll the log pane back from the live tail by `lines`. `visible` is
     /// the pane's current row count, which bounds how far back there is to go.
     pub fn scroll_logs_up(&mut self, lines: usize, visible: usize) {
-        let max = self.logs.len().saturating_sub(visible);
-        self.log_scroll = self.log_scroll.saturating_add(lines).min(max);
+        self.logs.scroll_up(lines, visible);
     }
 
     /// Scroll back toward the live tail; reaching `0` resumes following.
     pub fn scroll_logs_down(&mut self, lines: usize) {
-        self.log_scroll = self.log_scroll.saturating_sub(lines);
+        self.logs.scroll_down(lines);
     }
 
     /// Index of the first log entry to render given a pane showing `visible`
     /// rows, honouring how far the user has scrolled back.
     pub fn log_view_start(&self, visible: usize) -> usize {
-        let max = self.logs.len().saturating_sub(visible);
-        max - self.log_scroll.min(max)
+        self.logs.view_start(visible)
     }
 
     /// The daemon's latest view of OBS, if one has arrived.
@@ -605,10 +549,7 @@ impl TuiModel {
     /// total. Callers fall back to OBS's lifetime counters until the next
     /// poll gives this something to measure.
     pub fn stream_frame_drops(&self) -> Option<FrameCounters> {
-        let stats = self.stats()?;
-        let baseline = self.stream_frame_baseline?;
-        let drops = FrameCounters::from_stats(stats).since(baseline);
-        (drops.render_total > 0 || drops.output_total > 0).then_some(drops)
+        self.metrics.frame_drops(self.stats())
     }
 
     pub fn stream_bitrate_kbps(&self) -> Option<f64> {
@@ -794,21 +735,13 @@ impl TuiModel {
     /// on the way down they decay, which is what stops the meter from
     /// flickering between full and empty on every sample.
     pub fn record_meter_level(&mut self, name: String, level: f32) {
-        let level = if level.is_finite() {
-            level.clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let reading = self.meters.entry(name).or_default();
-        reading.level = level;
-        reading.peak_program = level.max(reading.peak_program * PEAK_PROGRAM_FALLOFF);
-        reading.peak_hold = level.max(reading.peak_hold * PEAK_HOLD_FALLOFF);
+        self.meters.record(name, level);
     }
 
     /// Meter state for `name`, or `None` when OBS has not reported a level
     /// for that input yet.
     pub fn meter(&self, name: &str) -> Option<MeterReading> {
-        self.meters.get(name).copied()
+        self.meters.get(name)
     }
 
     /// Compute the new volume percentage for the focused audio input after
@@ -1477,17 +1410,22 @@ mod tests {
         assert_eq!(model.log_view_start(6), 0);
 
         // A new entry while scrolled back holds the viewport steady.
-        let before = model.logs[model.log_view_start(6)].message.clone();
+        let before = model.logs.entries()[model.log_view_start(6)]
+            .message
+            .clone();
         model.push_log(TuiLogEntry {
             level: LogLevel::Info,
             message: "line 20".to_string(),
             target: None,
             timestamp: OffsetDateTime::UNIX_EPOCH,
         });
-        assert_eq!(model.logs[model.log_view_start(6)].message, before);
+        assert_eq!(
+            model.logs.entries()[model.log_view_start(6)].message,
+            before
+        );
 
         model.scroll_logs_down(1000);
-        assert_eq!(model.log_scroll, 0);
+        assert_eq!(model.logs.scroll(), 0);
         assert_eq!(model.log_view_start(6), 15);
     }
 
@@ -1668,7 +1606,7 @@ mod tests {
 
         // The sample that sets the baseline has nothing to measure yet.
         assert_eq!(
-            model.stream_frame_baseline,
+            model.metrics.frame_baseline,
             Some(FrameCounters {
                 render_skipped: 100,
                 render_total: 50_000,
@@ -1689,11 +1627,11 @@ mod tests {
     #[test]
     fn stream_frame_baseline_clears_when_the_stream_stops() {
         let mut model = model_with_stats(true, stats(60.0, 0, 1_000));
-        assert!(model.stream_frame_baseline.is_some());
+        assert!(model.metrics.frame_baseline.is_some());
 
         model.update_snapshot(|snapshot| snapshot.streaming = false);
         model.record_metric_sample();
-        assert_eq!(model.stream_frame_baseline, None);
+        assert_eq!(model.metrics.frame_baseline, None);
         assert_eq!(model.stream_frame_drops(), None);
 
         // Starting a second stream re-baselines against the counters as of
@@ -1701,7 +1639,7 @@ mod tests {
         model.update_snapshot(|snapshot| snapshot.streaming = true);
         set_stats(&mut model, stats(60.0, 7, 9_000));
         assert_eq!(
-            model.stream_frame_baseline.map(|b| b.render_total),
+            model.metrics.frame_baseline.map(|b| b.render_total),
             Some(9_000)
         );
     }
@@ -1722,7 +1660,7 @@ mod tests {
     #[test]
     fn not_streaming_never_reports_per_stream_drops() {
         let model = model_with_stats(false, stats(60.0, 5, 1_000));
-        assert_eq!(model.stream_frame_baseline, None);
+        assert_eq!(model.metrics.frame_baseline, None);
         assert_eq!(model.stream_frame_drops(), None);
         assert!(!model.streaming());
     }
@@ -1732,8 +1670,8 @@ mod tests {
         let mut model = model_with_stats(true, stats(60.0, 0, 100));
         set_stats(&mut model, stats(48.5, 0, 200));
 
-        assert_eq!(model.fps_history.samples(), [60.0, 48.5]);
-        assert_eq!(model.frame_time_history.samples(), [4.0, 4.0]);
+        assert_eq!(model.metrics.fps.samples(), [60.0, 48.5]);
+        assert_eq!(model.metrics.frame_time.samples(), [4.0, 4.0]);
     }
 
     /// `RollingSeries` owns the trimming, but the model still has to keep
@@ -1741,14 +1679,17 @@ mod tests {
     #[test]
     fn metric_history_is_bounded() {
         let mut model = TuiModel {
-            cpu_history: (0..40).map(f64::from).collect(),
-            bitrate_history: (0..40).map(f64::from).collect(),
+            metrics: StreamMetrics {
+                cpu: (0..40).map(f64::from).collect(),
+                bitrate: (0..40).map(f64::from).collect(),
+                ..Default::default()
+            },
             ..Default::default()
         };
         model.record_metric_sample();
-        assert_eq!(model.cpu_history.samples().len(), RollingSeries::CAPACITY);
+        assert_eq!(model.metrics.cpu.samples().len(), RollingSeries::CAPACITY);
         assert_eq!(
-            model.bitrate_history.samples().len(),
+            model.metrics.bitrate.samples().len(),
             RollingSeries::CAPACITY
         );
     }
@@ -1901,10 +1842,14 @@ mod tests {
 
         model.clear_pending();
         assert_eq!(model.pending, Pending::None);
-        assert_eq!(model.log_scroll, 5, "still reading scrolled-back history");
+        assert_eq!(
+            model.logs.scroll(),
+            5,
+            "still reading scrolled-back history"
+        );
 
         model.cancel();
-        assert_eq!(model.log_scroll, 0);
+        assert_eq!(model.logs.scroll(), 0);
     }
 
     #[test]

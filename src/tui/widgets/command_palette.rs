@@ -41,7 +41,7 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
 
     let mut lines: Vec<Line> = Vec::new();
 
-    if let Some(full) = &model.last_result {
+    if let Some(full) = model.last_result() {
         let style = if full.starts_with("error") {
             Style::default().fg(theme.danger)
         } else {

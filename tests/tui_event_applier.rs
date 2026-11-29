@@ -117,11 +117,17 @@ fn log_event_appends_to_logs() {
 
     apply_server_message(&mut model, msg);
 
-    assert_eq!(model.logs.len(), 1);
-    assert_eq!(model.logs[0].level, LogLevel::Warn);
-    assert_eq!(model.logs[0].message, "something happened");
-    assert_eq!(model.logs[0].target.as_deref(), Some("obsctl_rs::server"));
-    assert_eq!(model.logs[0].timestamp, OffsetDateTime::UNIX_EPOCH);
+    assert_eq!(model.logs.entries().len(), 1);
+    assert_eq!(model.logs.entries()[0].level, LogLevel::Warn);
+    assert_eq!(model.logs.entries()[0].message, "something happened");
+    assert_eq!(
+        model.logs.entries()[0].target.as_deref(),
+        Some("obsctl_rs::server")
+    );
+    assert_eq!(
+        model.logs.entries()[0].timestamp,
+        OffsetDateTime::UNIX_EPOCH
+    );
 }
 
 #[test]
@@ -133,8 +139,8 @@ fn log_event_caps_at_200_entries() {
         apply_server_message(&mut model, msg);
     }
 
-    assert_eq!(model.logs.len(), 200);
-    assert_eq!(model.logs[0].message, "line 10");
+    assert_eq!(model.logs.entries().len(), 200);
+    assert_eq!(model.logs.entries()[0].message, "line 10");
 }
 
 #[test]
@@ -150,8 +156,12 @@ fn malformed_log_event_is_reported_not_forwarded() {
 
     apply_server_message(&mut model, msg);
 
-    assert_eq!(model.logs.len(), 1, "expected exactly the skipped notice");
-    let entry = &model.logs[0];
+    assert_eq!(
+        model.logs.entries().len(),
+        1,
+        "expected exactly the skipped notice"
+    );
+    let entry = &model.logs.entries()[0];
     assert_eq!(entry.level, LogLevel::Warn);
     assert!(
         !entry.message.contains("missing level and timestamp"),
@@ -174,8 +184,8 @@ fn undecodable_obs_event_touches_nothing_but_is_reported() {
 
     assert!(!model.connected_to_daemon);
     assert!(model.snapshot().is_none());
-    assert_eq!(model.logs.len(), 1);
-    assert_eq!(model.logs[0].level, LogLevel::Warn);
+    assert_eq!(model.logs.entries().len(), 1);
+    assert_eq!(model.logs.entries()[0].level, LogLevel::Warn);
 }
 
 #[test]
@@ -192,8 +202,8 @@ fn malformed_state_payload_does_not_panic() {
     // snapshot stays None because deserialization fails
     assert!(model.snapshot().is_none());
     // ...and the user is told, rather than left looking at a frozen dashboard.
-    assert_eq!(model.logs.len(), 1);
-    assert_eq!(model.logs[0].level, LogLevel::Warn);
+    assert_eq!(model.logs.entries().len(), 1);
+    assert_eq!(model.logs.entries()[0].level, LogLevel::Warn);
 }
 
 #[test]

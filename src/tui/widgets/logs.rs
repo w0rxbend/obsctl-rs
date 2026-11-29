@@ -20,7 +20,7 @@ use crate::{
 pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
     // Scrolling back pauses the tail, so say so rather than leaving the pane
     // looking like a live feed that stopped updating.
-    let hint = if model.log_scroll > 0 {
+    let hint = if model.logs.scroll() > 0 {
         chrome::phrase(
             model,
             "tui.panels.logs.hint_scrolled_back",
@@ -34,7 +34,7 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
         model.symbol("📡", "L"),
         &title,
         &hint,
-        model.logs.len(),
+        model.logs.entries().len(),
         false,
         model,
     );
@@ -48,6 +48,7 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
 
     let items: Vec<ListItem> = model
         .logs
+        .entries()
         .iter()
         .skip(skip)
         .take(height)

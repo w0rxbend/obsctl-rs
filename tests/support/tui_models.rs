@@ -86,10 +86,8 @@ pub fn log_entry(level: LogLevel, message: &str) -> TuiLogEntry {
 pub fn model_connected() -> TuiModel {
     let mut model = TuiModel::default();
     model.set_snapshot(snap_connected());
-    model.logs = vec![
-        log_entry(LogLevel::Info, "server started"),
-        log_entry(LogLevel::Warn, "reconnect attempt"),
-    ];
+    model.push_log(log_entry(LogLevel::Info, "server started"));
+    model.push_log(log_entry(LogLevel::Warn, "reconnect attempt"));
     model.connected_to_daemon = true;
     model
 }

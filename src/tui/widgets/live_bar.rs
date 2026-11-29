@@ -149,7 +149,7 @@ fn throughput_spans(model: &TuiModel, theme: Theme) -> Vec<Span<'static>> {
     // same hue story as the headings, at sparkline scale.
     spans.extend(gradient_spans(
         model,
-        &graph(model.bitrate_history.samples(), 8),
+        &graph(model.metrics.bitrate.samples(), 8),
         theme.accent,
         theme.accent_alt,
     ));
@@ -192,8 +192,8 @@ fn meters_line(model: &TuiModel, theme: Theme) -> Line<'static> {
         );
     };
 
-    let cpu_peak = model.cpu_history.peak(stats.cpu_usage_percent);
-    let memory_peak = model.memory_history.peak(stats.memory_usage_mb);
+    let cpu_peak = model.metrics.cpu.peak(stats.cpu_usage_percent);
+    let memory_peak = model.metrics.memory.peak(stats.memory_usage_mb);
 
     let mut spans = meter(
         model,

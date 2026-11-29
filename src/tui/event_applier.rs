@@ -34,7 +34,7 @@ pub fn apply_server_message(model: &mut TuiModel, msg: ServerMessage) -> bool {
         }
         Topic::Logs => {
             match serde_json::from_value::<LogEvent>(data) {
-                Ok(event) => model.push_log(event.into()),
+                Ok(event) => model.push_log(log_entry(event)),
                 Err(error) => report(model, "tui.events.undecodable_log", &error),
             }
             true
@@ -72,6 +72,16 @@ fn report(model: &mut TuiModel, key: &str, error: &serde_json::Error) {
     model.push_log(TuiLogEntry::warning(t!(key, error = error.to_string())));
 }
 
+/// A daemon log event as the log pane keeps it.
+fn log_entry(event: LogEvent) -> TuiLogEntry {
+    TuiLogEntry {
+        level: event.level,
+        message: event.message,
+        target: event.target,
+        timestamp: event.timestamp,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -98,7 +108,7 @@ mod tests {
             model.snapshot().is_none(),
             "a snapshot that failed to parse must not be applied"
         );
-        let entry = model.logs.last().expect("expected a log entry");
+        let entry = model.logs.entries().last().expect("expected a log entry");
         assert_eq!(entry.level, LogLevel::Warn);
         assert!(
             entry.message.contains("state update"),
@@ -115,7 +125,10 @@ mod tests {
         assert!(apply_server_message(&mut model, state_event(snapshot)));
         assert!(model.snapshot().is_some());
         assert!(model.connected_to_daemon);
-        assert!(model.logs.is_empty(), "a good snapshot must not log");
+        assert!(
+            model.logs.entries().is_empty(),
+            "a good snapshot must not log"
+        );
     }
 
     #[test]
@@ -130,7 +143,7 @@ mod tests {
         );
 
         assert!(redraw);
-        let entry = model.logs.last().expect("expected a log entry");
+        let entry = model.logs.entries().last().expect("expected a log entry");
         assert_eq!(entry.level, LogLevel::Warn);
     }
 }
