@@ -9,6 +9,7 @@ use serde_json::Value;
 use super::replies::{reply_payload, summarize_json};
 use super::session::send_command;
 use crate::domain::names::checked_name;
+use crate::domain::volume::VolumePercent;
 use crate::error::Result;
 use crate::ipc::protocol::{CommandPayload, ServerCommand, ServerMessage};
 
@@ -87,7 +88,7 @@ pub(super) fn checked_target(target: &str) -> std::result::Result<String, String
 /// mistake without spending a round-trip on a payload that cannot be
 /// accepted.
 pub(super) fn checked_volume(percent: u8) -> std::result::Result<u8, String> {
-    if percent > 100 {
+    if VolumePercent::new(percent).is_none() {
         return Err(t!("tui.daemon.volume_out_of_range").into_owned());
     }
     Ok(percent)

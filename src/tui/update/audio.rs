@@ -2,6 +2,7 @@
 
 use tokio::sync::mpsc;
 
+use crate::domain::volume::VolumePercent;
 use crate::tui::model::TuiModel;
 
 /// Percentage points one `h`/`l` (or `←`/`→`) nudge moves the focused input.
@@ -9,7 +10,9 @@ const VOLUME_STEP: i16 = 5;
 
 pub(super) fn volume_delta(steps: usize) -> i16 {
     let steps = i16::try_from(steps).unwrap_or(i16::MAX);
-    steps.saturating_mul(VOLUME_STEP).clamp(0, 100)
+    steps
+        .saturating_mul(VOLUME_STEP)
+        .clamp(0, i16::from(VolumePercent::MAX))
 }
 
 /// Adjust the focused input's volume by `delta` percentage points: update the

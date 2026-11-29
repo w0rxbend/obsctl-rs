@@ -59,6 +59,42 @@ pub fn is_valid_multiplier(value: f64) -> bool {
     value.is_finite() && value >= 0.0
 }
 
+/// A volume percentage that is known to be in range: 0 to 100.
+///
+/// The one place the range is decided. Every caller that accepts a percentage
+/// from a user or a payload goes through [`VolumePercent::new`] and keeps its
+/// own wording for the refusal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct VolumePercent(u8);
+
+impl VolumePercent {
+    /// The loudest setting: OBS's fader at 0 dB.
+    pub const MAX: u8 = 100;
+
+    /// What a stepped change starts from when OBS has not reported a level.
+    pub const DEFAULT: Self = Self(50);
+
+    /// `percent`, if it is in range.
+    pub fn new(percent: u8) -> Option<Self> {
+        (percent <= Self::MAX).then_some(Self(percent))
+    }
+
+    /// `percent`, if it is in range, from a wider integer (a JSON number).
+    pub fn from_u64(percent: u64) -> Option<Self> {
+        u8::try_from(percent).ok().and_then(Self::new)
+    }
+
+    pub fn get(self) -> u8 {
+        self.0
+    }
+
+    /// This level moved by `delta` points, held to the range.
+    pub fn stepped(self, delta: i16) -> Self {
+        let moved = (i16::from(self.0) + delta).clamp(0, i16::from(Self::MAX));
+        Self(moved as u8)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -82,5 +118,25 @@ mod tests {
         assert!(!is_valid_multiplier(-0.1));
         assert!(!is_valid_multiplier(f64::NAN));
         assert!(!is_valid_multiplier(f64::INFINITY));
+    }
+
+    #[test]
+    fn volume_percent_accepts_zero_to_one_hundred_only() {
+        assert_eq!(VolumePercent::new(0).map(VolumePercent::get), Some(0));
+        assert_eq!(VolumePercent::new(100).map(VolumePercent::get), Some(100));
+        assert_eq!(VolumePercent::new(101), None);
+        assert_eq!(VolumePercent::from_u64(300), None);
+        assert_eq!(
+            VolumePercent::from_u64(70).map(VolumePercent::get),
+            Some(70)
+        );
+    }
+
+    #[test]
+    fn a_stepped_volume_stays_in_range() {
+        let level = VolumePercent::new(98).unwrap();
+        assert_eq!(level.stepped(5).get(), 100);
+        assert_eq!(VolumePercent::new(3).unwrap().stepped(-5).get(), 0);
+        assert_eq!(VolumePercent::DEFAULT.stepped(5).get(), 55);
     }
 }

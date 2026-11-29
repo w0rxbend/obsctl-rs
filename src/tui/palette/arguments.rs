@@ -3,6 +3,7 @@
 use super::command::Command;
 use super::tokenizer::Token;
 use crate::domain::names::checked_target;
+use crate::domain::volume::VolumePercent;
 use crate::error::{ObsctlError, Result};
 
 /// The single target argument of a one-argument command. Safe to index
@@ -45,11 +46,10 @@ pub(super) fn parse_volume_percent(value: &str) -> Result<u8> {
         ObsctlError::CommandParseError(format!("volume must be an integer 0-100, got {value:?}"))
     })?;
 
-    if parsed > 100 {
-        return Err(ObsctlError::CommandParseError(format!(
+    match VolumePercent::from_u64(parsed) {
+        Some(percent) => Ok(percent.get()),
+        None => Err(ObsctlError::CommandParseError(format!(
             "volume must be 0-100, got {parsed}"
-        )));
+        ))),
     }
-
-    Ok(parsed as u8)
 }

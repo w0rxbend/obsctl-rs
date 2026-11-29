@@ -3,6 +3,7 @@
 use super::report::{print_result_fields, print_result_message};
 use super::transport::sanitize_target_arg;
 use crate::cli::args::Commands;
+use crate::domain::volume::VolumePercent;
 use crate::error::ObsctlError;
 use crate::ipc::protocol::CommandPayload;
 
@@ -117,7 +118,7 @@ pub(in crate::cli) fn proxy_payload(cmd: &Commands) -> ProxyRequest {
             // `CommandPayload::set_volume` is reachable from tests and from any
             // future caller, so the range is checked here as well rather than
             // being trusted to the parser.
-            if *percent > 100 {
+            if VolumePercent::new(*percent).is_none() {
                 return ProxyRequest::Invalid(ObsctlError::CommandParseError(
                     "percent must be 0-100".to_string(),
                 ));

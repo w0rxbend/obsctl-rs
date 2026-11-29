@@ -36,6 +36,7 @@ pub use text_field::*;
 use theme_picker::ThemePicker;
 
 pub use crate::config::ui::DEFAULT_PALETTE_PREFIX;
+use crate::domain::volume::VolumePercent;
 use crate::snapshot::{
     AudioState, ObsSnapshot, ObsStats, SceneProfileState, SceneState, ServerStatus,
 };
@@ -575,9 +576,11 @@ impl TuiModel {
     /// the new value. Returns `None` when no audio input is focused.
     pub fn adjusted_focused_volume(&self, delta: i16) -> Option<(String, u8)> {
         let a = self.focused_audio()?;
-        let current = a.volume_percent.unwrap_or(50) as i16;
-        let new_percent = (current + delta).clamp(0, 100) as u8;
-        Some((a.name.clone(), new_percent))
+        let current = a
+            .volume_percent
+            .and_then(VolumePercent::new)
+            .unwrap_or(VolumePercent::DEFAULT);
+        Some((a.name.clone(), current.stepped(delta).get()))
     }
 
     /// Optimistically apply a volume change to the local snapshot so the UI

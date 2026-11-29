@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use crate::domain::names::checked_name;
 use crate::domain::scene_profiles::MAX_HIDDEN_SCENES_PER_PROFILE;
+use crate::domain::volume::VolumePercent;
 use crate::error::{ObsctlError, Result};
 use crate::ipc::protocol::ServerCommand;
 
@@ -95,7 +96,7 @@ pub(super) fn required_u8_percentage(args: &Value, key: &str) -> Result<u8> {
     // `as_u64` rejects negatives and non-integers (including 50.5) for us, so
     // the only remaining question is the 0-100 range.
     match value.as_u64() {
-        Some(percent) if percent <= 100 => Ok(percent as u8),
+        Some(percent) if let Some(percent) = VolumePercent::from_u64(percent) => Ok(percent.get()),
         _ => Err(ObsctlError::CommandParseError(format!(
             "{key} must be an integer 0-100"
         ))),
