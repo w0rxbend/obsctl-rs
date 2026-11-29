@@ -7,7 +7,7 @@ mod palette;
 mod scene_profile;
 mod settings;
 
-use crossterm::event::KeyEvent;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use self::dashboard::{main_key, pending_key};
 use self::palette::palette_key;
@@ -16,6 +16,12 @@ use self::settings::settings_key;
 pub use crate::tui::action::{SceneProfileAction, TuiAction};
 pub use crate::tui::model::MAX_COUNT;
 use crate::tui::model::{KeyMode, TuiModel};
+
+/// What Esc does right now. The mouse's right-click reuses it, so the two
+/// cannot drift apart.
+pub(crate) fn escape_action(model: &TuiModel) -> Option<TuiAction> {
+    handle_key(model, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))
+}
 
 pub fn handle_key(model: &TuiModel, key: KeyEvent) -> Option<TuiAction> {
     // The precedence, and why the editor comes before the key sequence, is

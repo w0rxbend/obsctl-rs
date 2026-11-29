@@ -15,6 +15,7 @@ use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use crate::tui::{
     action::{SceneProfileAction, TuiAction},
     hitboxes::{contains, index_at, index_at_content_row, index_at_row},
+    input::escape_action,
     model::{FocusPanel, SceneProfileStage, TuiModel},
 };
 
@@ -76,11 +77,7 @@ fn scene_profile_mouse(
     // Right-click is the mouse's Esc throughout the UI, and Esc means a
     // different thing on each stage of this modal.
     if matches!(event.kind, MouseEventKind::Down(MouseButton::Right)) {
-        return Some(match stage {
-            SceneProfileStage::Picker => TuiAction::CloseSceneProfiles,
-            SceneProfileStage::Scenes => TuiAction::SceneProfile(SceneProfileAction::Back),
-            SceneProfileStage::Naming => TuiAction::SceneProfile(SceneProfileAction::NameCancel),
-        });
+        return escape_action(model);
     }
 
     if !contains(hits.scene_profile_list, pos) {
@@ -125,7 +122,9 @@ fn settings_mouse(
     event: MouseEvent,
     pos: Position,
 ) -> Option<TuiAction> {
-    // Right-click is the mouse's Esc throughout the UI.
+    // Right-click is the mouse's Esc throughout the UI — except here while a
+    // `g` is half-typed, where Esc clears the sequence and right-click still
+    // leaves the view (pinned in the tests).
     if matches!(event.kind, MouseEventKind::Down(MouseButton::Right)) {
         return Some(TuiAction::CloseSettings);
     }
@@ -161,11 +160,7 @@ fn main_mouse(
     pos: Position,
 ) -> Option<TuiAction> {
     if matches!(event.kind, MouseEventKind::Down(MouseButton::Right)) {
-        return Some(if model.command_palette.active {
-            TuiAction::ClosePalette
-        } else {
-            TuiAction::ClearPending
-        });
+        return escape_action(model);
     }
 
     // The which-key popup floats over the panels, so a click while it is up
@@ -552,5 +547,70 @@ mod tests {
             handle_mouse(&model, &hits, click(5, 0)),
             Some(TuiAction::SceneProfile(SceneProfileAction::Select(0)))
         );
+    }
+
+    fn right_click() -> MouseEvent {
+        MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Right),
+            column: 5,
+            row: 3,
+            modifiers: crossterm::event::KeyModifiers::NONE,
+        }
+    }
+
+    /// Right-click is Esc on the dashboard and on every editor stage.
+    #[test]
+    fn right_click_matches_escape_on_the_dashboard_and_in_the_editor() {
+        let mut model = model_with_scenes(numbered_scenes(3));
+        let main = hits_main();
+        assert_eq!(
+            handle_mouse(&model, &main, right_click()),
+            escape_action(&model)
+        );
+        model.pending = crate::tui::model::Pending::Leader;
+        assert_eq!(
+            handle_mouse(&model, &main, right_click()),
+            escape_action(&model)
+        );
+        model.pending = crate::tui::model::Pending::None;
+        model.open_palette(None, "");
+        assert_eq!(
+            handle_mouse(&model, &main, right_click()),
+            escape_action(&model)
+        );
+
+        let mut model = model_with_scenes(numbered_scenes(3));
+        let editor = Hitboxes {
+            view: HitView::SceneProfile,
+            ..Default::default()
+        };
+        model.open_scene_profiles();
+        assert_eq!(
+            handle_mouse(&model, &editor, right_click()),
+            escape_action(&model)
+        );
+        model.scene_profile_set_cursor(0);
+        model.scene_profile_confirm_picker();
+        assert_eq!(
+            handle_mouse(&model, &editor, right_click()),
+            escape_action(&model)
+        );
+    }
+
+    /// Pins the one place they differ: settings with a `g` pending.
+    #[test]
+    fn right_click_in_settings_leaves_even_with_a_sequence_pending() {
+        let mut model = TuiModel::default();
+        model.open_theme_picker();
+        model.pending = crate::tui::model::Pending::G;
+        let settings = Hitboxes {
+            view: HitView::Settings,
+            ..Default::default()
+        };
+        assert_eq!(
+            handle_mouse(&model, &settings, right_click()),
+            Some(TuiAction::CloseSettings)
+        );
+        assert_eq!(escape_action(&model), Some(TuiAction::ClearPending));
     }
 }
