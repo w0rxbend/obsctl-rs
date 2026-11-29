@@ -18,10 +18,11 @@ impl SceneProfileEditor {
 
     /// Accept the typed name and go back to the scene list, or say why it was
     /// not accepted — in which case the editor stays on the naming stage with
-    /// the name still there to be corrected.
+    /// the name still there to be corrected. Off the naming stage there is
+    /// no typed name to judge, so it does nothing.
     pub fn commit_name(&mut self, catalog: &SceneCatalog) -> Result<(), SceneProfileNameError> {
         if self.stage != SceneProfileStage::Naming {
-            return Err(SceneProfileNameError::Unusable);
+            return Ok(());
         }
         let Ok(name) = checked_name(&self.name.value) else {
             return Err(SceneProfileNameError::Unusable);

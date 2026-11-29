@@ -594,10 +594,7 @@ fn editor_transitions_do_nothing_while_the_editor_is_closed() {
     model.scene_profile_confirm_picker();
     model.scene_profile_toggle_hidden();
     model.scene_profile_begin_naming();
-    assert_eq!(
-        model.scene_profile_commit_name(),
-        Err(SceneProfileNameError::Unusable)
-    );
+    assert_eq!(model.scene_profile_commit_name(), Ok(()));
     assert!(model.scene_profile.is_none());
 }
 
@@ -681,4 +678,37 @@ fn picker_falls_back_to_the_list_length_without_a_scene_list() {
             .scenes_matching(&names(&["Main", "main"])),
         2
     );
+}
+
+/// `back` belongs to the scene stage. On the naming stage it used to skip
+/// the stage change but still move "the current cursor" to the picker row,
+/// which on that stage is the scene cursor (L01-20).
+#[test]
+fn back_on_the_naming_stage_leaves_the_scene_cursor_alone() {
+    let mut model = scene_profile_model();
+    model.open_scene_profiles();
+    model.scene_profile_confirm_picker();
+    model.scene_profile_begin_naming();
+    let editor = model.scene_profile.as_ref().unwrap();
+    assert_eq!(editor.stage, SceneProfileStage::Naming);
+    let (scene_cursor, picker_cursor) = (editor.scene_cursor, editor.picker_cursor);
+    assert_ne!(
+        scene_cursor, picker_cursor,
+        "the two cursors must differ to tell"
+    );
+
+    model.scene_profile_back();
+
+    let editor = model.scene_profile.as_ref().unwrap();
+    assert_eq!(editor.stage, SceneProfileStage::Naming);
+    assert_eq!(editor.scene_cursor, scene_cursor);
+}
+
+/// Committing a name off the naming stage is a no-op, not a "name blank"
+/// error: nothing was typed, so there is no name to complain about (L01-20).
+#[test]
+fn committing_a_name_off_the_naming_stage_is_not_a_name_error() {
+    let mut model = scene_profile_model();
+    model.open_scene_profiles();
+    assert_eq!(model.scene_profile_commit_name(), Ok(()));
 }

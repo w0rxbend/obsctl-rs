@@ -719,7 +719,7 @@ impl TuiModel {
 
     pub fn scene_profile_commit_name(&mut self) -> std::result::Result<(), SceneProfileNameError> {
         self.with_editor(|editor, catalog| editor.commit_name(catalog))
-            .unwrap_or(Err(SceneProfileNameError::Unusable))
+            .unwrap_or(Ok(()))
     }
 
     pub fn scene_profile_cancel_name(&mut self) {

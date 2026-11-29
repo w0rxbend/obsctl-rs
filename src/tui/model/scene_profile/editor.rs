@@ -350,9 +350,10 @@ impl SceneProfileEditor {
 
     /// Esc on the scene stage: back to the picker, keeping the editor open.
     pub fn back(&mut self, catalog: &SceneCatalog) {
-        if self.stage == SceneProfileStage::Scenes {
-            self.stage = SceneProfileStage::Picker;
+        if self.stage != SceneProfileStage::Scenes {
+            return;
         }
+        self.stage = SceneProfileStage::Picker;
         self.cursor_to(self.picker_cursor, catalog);
     }
 }
