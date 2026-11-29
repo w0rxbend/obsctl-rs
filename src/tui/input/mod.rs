@@ -1,13 +1,21 @@
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+//! Keyboard input: which part of the TUI answers a key (see `KeyMode`), and
+//! the per-mode bindings in the submodules.
 
-use crate::tui::{
-    keymap::{self, LEADER, Pending},
-    model::{FocusPanel, KeyMode, SceneProfileEditor, SceneProfileStage, TuiModel},
-};
+mod dashboard;
+mod motion;
+mod palette;
+mod scene_profile;
+mod settings;
 
-pub use crate::tui::model::MAX_COUNT;
+use crossterm::event::KeyEvent;
 
+use self::dashboard::{main_key, pending_key};
+use self::palette::palette_key;
+use self::scene_profile::scene_profile_key;
+use self::settings::settings_key;
 pub use crate::tui::action::{SceneProfileAction, TuiAction};
+pub use crate::tui::model::MAX_COUNT;
+use crate::tui::model::{KeyMode, TuiModel};
 
 pub fn handle_key(model: &TuiModel, key: KeyEvent) -> Option<TuiAction> {
     // The precedence, and why the editor comes before the key sequence, is
@@ -24,276 +32,14 @@ pub fn handle_key(model: &TuiModel, key: KeyEvent) -> Option<TuiAction> {
     }
 }
 
-fn palette_key(model: &TuiModel, key: KeyEvent) -> Option<TuiAction> {
-    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-    match key.code {
-        KeyCode::Esc => Some(TuiAction::ClosePalette),
-        KeyCode::Char('c') if ctrl => Some(TuiAction::ClosePalette),
-        KeyCode::Char('u') if ctrl => Some(TuiAction::PaletteClear),
-        KeyCode::Char('w') if ctrl => Some(TuiAction::PaletteDeleteWord),
-        KeyCode::Char('n') if ctrl => Some(TuiAction::CompleteNext),
-        KeyCode::Char('p') if ctrl => Some(TuiAction::CompletePrev),
-        KeyCode::Enter => Some(TuiAction::PaletteSubmit),
-        // Backspacing over the prefix leaves the command line entirely, the
-        // way `<BS>` on an empty vim `:` prompt does.
-        KeyCode::Backspace if model.command_palette.input.chars().count() <= 1 => {
-            Some(TuiAction::ClosePalette)
-        }
-        KeyCode::Backspace => Some(TuiAction::PaletteBackspace),
-        KeyCode::Tab | KeyCode::Down => Some(TuiAction::CompleteNext),
-        KeyCode::BackTab | KeyCode::Up => Some(TuiAction::CompletePrev),
-        KeyCode::Char(c) => Some(TuiAction::PaletteChar(c)),
-        _ => None,
-    }
-}
-
-/// Keys of the scene-profile editor, which are the stage's alone: the modal
-/// answers every key itself, so nothing typed at it can reach the dashboard
-/// behind it.
-///
-/// The motions carry a count of 1 rather than the model's count prefix,
-/// because no digit is bound here — a count typed at the dashboard is cleared
-/// on the way in, and one typed at the modal never starts.
-fn scene_profile_key(editor: &SceneProfileEditor, key: KeyEvent) -> Option<TuiAction> {
-    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-    // Ctrl-C ends the program from here as it does from every other screen;
-    // it is matched first so the plain `c` binding below cannot shadow it.
-    if ctrl && key.code == KeyCode::Char('c') {
-        return Some(TuiAction::Quit);
-    }
-
-    // A delete waiting to be confirmed owns the keyboard until it is answered.
-    // Nothing else on the picker may run while the footer is asking a yes/no
-    // question — an `a` typed at it would activate a profile the user believes
-    // they are being asked about deleting.
-    if editor.pending_delete().is_some() {
-        return match key.code {
-            KeyCode::Char('y') | KeyCode::Enter if !ctrl => {
-                Some(TuiAction::SceneProfile(SceneProfileAction::DeleteConfirm))
-            }
-            KeyCode::Char('n') | KeyCode::Char('q') if !ctrl => {
-                Some(TuiAction::SceneProfile(SceneProfileAction::DeleteCancel))
-            }
-            KeyCode::Esc => Some(TuiAction::SceneProfile(SceneProfileAction::DeleteCancel)),
-            // Every other key is ignored rather than treated as a "no": a
-            // question this consequential is answered on purpose, and a
-            // mistyped key that silently dismissed it would leave the user
-            // unsure whether the profile had gone.
-            _ => None,
-        };
-    }
-
-    match editor.stage() {
-        SceneProfileStage::Picker => match key.code {
-            KeyCode::Down | KeyCode::Char('j') if !ctrl => {
-                Some(TuiAction::SceneProfile(SceneProfileAction::NavDown(1)))
-            }
-            KeyCode::Up | KeyCode::Char('k') if !ctrl => {
-                Some(TuiAction::SceneProfile(SceneProfileAction::NavUp(1)))
-            }
-            KeyCode::Enter => Some(TuiAction::SceneProfile(SceneProfileAction::PickerConfirm)),
-            KeyCode::Char('a') if !ctrl => {
-                Some(TuiAction::SceneProfile(SceneProfileAction::Activate))
-            }
-            KeyCode::Char('c') if !ctrl => {
-                Some(TuiAction::SceneProfile(SceneProfileAction::ClearActive))
-            }
-            KeyCode::Char('d') if !ctrl => {
-                Some(TuiAction::SceneProfile(SceneProfileAction::Delete))
-            }
-            KeyCode::Esc | KeyCode::Char('q') => Some(TuiAction::CloseSceneProfiles),
-            _ => None,
-        },
-        SceneProfileStage::Scenes => match key.code {
-            KeyCode::Down | KeyCode::Char('j') if !ctrl => {
-                Some(TuiAction::SceneProfile(SceneProfileAction::NavDown(1)))
-            }
-            KeyCode::Up | KeyCode::Char('k') if !ctrl => {
-                Some(TuiAction::SceneProfile(SceneProfileAction::NavUp(1)))
-            }
-            KeyCode::Char('t') if !ctrl => {
-                Some(TuiAction::SceneProfile(SceneProfileAction::ToggleHidden))
-            }
-            KeyCode::Char('n') if !ctrl => {
-                Some(TuiAction::SceneProfile(SceneProfileAction::BeginNaming))
-            }
-            KeyCode::Enter => Some(TuiAction::SceneProfile(SceneProfileAction::Save)),
-            KeyCode::Esc => Some(TuiAction::SceneProfile(SceneProfileAction::Back)),
-            // `q` is deliberately unbound here. It closes the picker one stage
-            // up, but on this stage there are unsaved toggles to lose, and
-            // muscle memory should not be able to throw them away.
-            _ => None,
-        },
-        SceneProfileStage::Naming => match key.code {
-            KeyCode::Char('u') if ctrl => {
-                Some(TuiAction::SceneProfile(SceneProfileAction::NameClear))
-            }
-            KeyCode::Char('w') if ctrl => {
-                Some(TuiAction::SceneProfile(SceneProfileAction::NameDeleteWord))
-            }
-            KeyCode::Backspace => Some(TuiAction::SceneProfile(SceneProfileAction::NameBackspace)),
-            KeyCode::Enter => Some(TuiAction::SceneProfile(SceneProfileAction::NameCommit)),
-            KeyCode::Esc => Some(TuiAction::SceneProfile(SceneProfileAction::NameCancel)),
-            // Space included: on this stage it is a character in a name, not
-            // the leader key.
-            KeyCode::Char(c) if !ctrl => {
-                Some(TuiAction::SceneProfile(SceneProfileAction::NameChar(c)))
-            }
-            _ => None,
-        },
-    }
-}
-
-fn settings_key(model: &TuiModel, key: KeyEvent) -> Option<TuiAction> {
-    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-    let count = model.count();
-    match key.code {
-        // Ctrl-C leaves the program from here as it does from the dashboard.
-        // It used to be inert in this view, so a user who opened the theme
-        // picker had no way out but Esc.
-        KeyCode::Char('c') if ctrl => Some(TuiAction::Quit),
-        KeyCode::Esc | KeyCode::F(2) | KeyCode::Char('q') => Some(TuiAction::CloseSettings),
-        KeyCode::Char(d) if d.is_ascii_digit() => count_digit(model, d),
-        KeyCode::Enter => Some(TuiAction::ApplySettingsTheme),
-        // Everything else this view moves — `k`/`j`, `gg`, `G`, `Home`/`End`,
-        // `PgUp`/`PgDn`, `Ctrl-U`/`Ctrl-D` — is the same motion vocabulary the
-        // dashboard uses, resolved by the one function below.
-        code => motion_key(code, ctrl, count),
-    }
-}
-
-/// The motions every screen shares, in one place so a key bound here works
-/// wherever there is something to move.
-///
-/// The plain (unmodified) motions are guarded on `!ctrl` because the
-/// dashboard gives `Ctrl-hjkl` and `Ctrl`+arrows to cross-panel focus, and a
-/// modifier must never fall through to the unmodified binding on the same key.
-/// Sideways keys are absent on purpose: `h`/`l` mean "previous/next channel
-/// strip" in the audio matrix and nothing anywhere else, so
-/// [`main_key`] handles them itself.
-fn motion_key(code: KeyCode, ctrl: bool, count: usize) -> Option<TuiAction> {
-    match code {
-        KeyCode::Char('d') if ctrl => Some(TuiAction::NavHalfPageDown),
-        KeyCode::Char('u') if ctrl => Some(TuiAction::NavHalfPageUp),
-        KeyCode::Up | KeyCode::Char('k') if !ctrl => Some(TuiAction::NavUp(count)),
-        KeyCode::Down | KeyCode::Char('j') if !ctrl => Some(TuiAction::NavDown(count)),
-        KeyCode::PageUp => Some(TuiAction::NavHalfPageUp),
-        KeyCode::PageDown => Some(TuiAction::NavHalfPageDown),
-        KeyCode::Char('g') if !ctrl => Some(TuiAction::SetPending(Pending::G)),
-        KeyCode::Char('G') if !ctrl => Some(TuiAction::NavBottom),
-        // `End`, `Home` and the page keys are left unguarded: nothing binds a
-        // Ctrl-modified version of them, so there is no binding to shadow.
-        KeyCode::End => Some(TuiAction::NavBottom),
-        KeyCode::Home => Some(TuiAction::NavTop),
-        _ => None,
-    }
-}
-
-/// Second key of a pending sequence. Anything unmapped dismisses the
-/// which-key overlay instead of falling through to the normal bindings —
-/// otherwise a typo mid-sequence would fire an unrelated command.
-fn pending_key(model: &TuiModel, key: KeyEvent) -> Option<TuiAction> {
-    match key.code {
-        KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-            Some(keymap::resolve(model.pending, c).unwrap_or(TuiAction::ClearPending))
-        }
-        _ => Some(TuiAction::ClearPending),
-    }
-}
-
-fn main_key(model: &TuiModel, key: KeyEvent) -> Option<TuiAction> {
-    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-    let count = model.count();
-
-    match key.code {
-        // Ctrl-modified bindings are matched first so the modifier always
-        // wins over the plain binding on the same key.
-        KeyCode::Char('c') if ctrl => Some(TuiAction::Quit),
-        KeyCode::Char('t') if ctrl => Some(TuiAction::OpenSettings),
-        KeyCode::Left | KeyCode::Char('h') if ctrl => Some(TuiAction::FocusPaneLeft),
-        KeyCode::Right | KeyCode::Char('l') if ctrl => Some(TuiAction::FocusPaneRight),
-        KeyCode::Up | KeyCode::Char('k') if ctrl => Some(TuiAction::FocusPaneUp),
-        KeyCode::Down | KeyCode::Char('j') if ctrl => Some(TuiAction::FocusPaneDown),
-
-        KeyCode::F(2) => Some(TuiAction::OpenSettings),
-        KeyCode::Esc => Some(TuiAction::ClearPending),
-        KeyCode::Tab => Some(TuiAction::FocusPaneNext),
-        KeyCode::BackTab => Some(TuiAction::FocusPanePrev),
-
-        // Command line. `:` is the vim prompt; `/` stays mapped as a legacy
-        // alias and inserts itself, so both keep working verbatim.
-        KeyCode::Char(':') => Some(TuiAction::OpenPalette {
-            prefix: Some(':'),
-            seed: "",
-        }),
-        KeyCode::Char('/') => Some(TuiAction::OpenPalette {
-            prefix: Some('/'),
-            seed: "",
-        }),
-
-        // Pending sequences. `g` is a prefix too, but it is one of the shared
-        // motions, so `motion_key` opens it below.
-        KeyCode::Char(LEADER) => Some(TuiAction::SetPending(Pending::Leader)),
-        KeyCode::Char(d) if d.is_ascii_digit() => count_digit(model, d),
-
-        KeyCode::Char('q') => Some(TuiAction::Quit),
-        KeyCode::Char('r') => Some(TuiAction::ReloadConfig),
-        KeyCode::Char('D') => Some(TuiAction::DumpConfig),
-        KeyCode::Char('R') => Some(TuiAction::RetryConnect),
-
-        // Panel focus
-        KeyCode::Char('s') => Some(TuiAction::FocusScenes),
-        KeyCode::Char('a') => Some(TuiAction::FocusAudio),
-        KeyCode::Char('p') => Some(TuiAction::FocusProfiles),
-        KeyCode::Char('c') => Some(TuiAction::FocusCollections),
-
-        // Scene profiles. Upper case, because the lower-case `p` above focuses
-        // the Profiles panel and an OBS profile is a different thing entirely.
-        // Every other route to switching scene profiles — the modal, the
-        // palette — costs several keystrokes and a typed name, which is what
-        // made a feature whose whole point is flipping between two scene
-        // layouts feel like it had no switch.
-        KeyCode::Char('P') => Some(TuiAction::SceneProfileCycleNext),
-
-        // Audio-panel actions. The audio matrix draws its inputs as vertical
-        // channel strips laid out left to right, so its axes are the other
-        // way round from the list panels: sideways moves between inputs and
-        // up/down rides the fader, matching the direction of the fader on
-        // screen. These have to be matched before the generic motions below,
-        // which would otherwise claim the same keys.
-        KeyCode::Char('m') if model.focus == FocusPanel::Audio => Some(TuiAction::ToggleMute),
-        KeyCode::Left | KeyCode::Char('h') if model.focus == FocusPanel::Audio => {
-            Some(TuiAction::NavUp(count))
-        }
-        KeyCode::Right | KeyCode::Char('l') if model.focus == FocusPanel::Audio => {
-            Some(TuiAction::NavDown(count))
-        }
-        KeyCode::Up | KeyCode::Char('k') if model.focus == FocusPanel::Audio => {
-            Some(TuiAction::VolumeUp(count))
-        }
-        KeyCode::Down | KeyCode::Char('j') if model.focus == FocusPanel::Audio => {
-            Some(TuiAction::VolumeDown(count))
-        }
-
-        KeyCode::Enter => Some(TuiAction::Activate),
-
-        // Motions, shared with the settings view.
-        code => motion_key(code, ctrl, count),
-    }
-}
-
-/// `0` only extends an existing count — on its own it is vim's
-/// start-of-line motion, which this UI has nothing to do with.
-fn count_digit(model: &TuiModel, digit: char) -> Option<TuiAction> {
-    let digit = digit.to_digit(10)?;
-    if digit == 0 && model.pending_count.is_none() {
-        return None;
-    }
-    Some(TuiAction::PushCount(digit))
-}
-
 #[cfg(test)]
 mod tests {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    pub use crate::tui::action::{SceneProfileAction, TuiAction};
+    use crate::tui::keymap::{LEADER, Pending};
+    use crate::tui::model::{FocusPanel, SceneProfileStage, TuiModel};
+
     use super::*;
     use crate::tui::model::View;
     use crossterm::event::KeyEventKind;
