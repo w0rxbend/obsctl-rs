@@ -146,7 +146,7 @@ pub enum PublicErrorCode {
 
 impl PublicErrorCode {
     /// Every code, built from `ERROR_CODES` so the two can never disagree.
-    /// `cli::client_commands` walks this to prove its exit-code mapping
+    /// `cli::proxy::report` walks this to prove its exit-code mapping
     /// covers the whole taxonomy.
     pub const ALL: [Self; ERROR_CODES.len()] = {
         // A `const` loop rather than `iter().map()`: iterators are not

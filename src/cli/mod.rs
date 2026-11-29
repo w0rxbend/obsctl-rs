@@ -1,6 +1,5 @@
 pub mod args;
 mod async_runtime;
-pub mod client_commands;
 mod commands;
 mod exit;
 mod logging;

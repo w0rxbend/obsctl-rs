@@ -50,7 +50,7 @@ Crate layout — package `obsctl-rs`, lib crate `obsctl_rs`, binary `obsctl`. `m
 
 | Module | Role |
 |---|---|
-| `cli` | `args` (clap derive), `router` (mode dispatch), `startup` (config path + load), `logging`, `exit`, `async_runtime`, `commands/*` (init, validate, server, tui, service), `setup_wizard`, `proxy` (proxy request building), `client_commands` (proxy commands → IPC → exit code) |
+| `cli` | `args` (clap derive), `router` (mode dispatch), `startup` (config path + load), `logging`, `exit`, `async_runtime`, `commands/*` (init, validate, server, tui, service), `setup_wizard`, `proxy` (`request` builds the payload, `transport` sends it, `report` prints the reply and maps the exit code) |
 | `ipc` | Public wire contract: `protocol` (message enums, `PublicErrorCode`, `Topic`), `codec` (newline-framed JSON), `unix_server`/`unix_client`, `broadcast` (`BroadcastHub`), `dispatch` (`CommandDispatch`, `CommandLanes`), `client_registry`, `socket_path` |
 | `server` | Daemon internals: `daemon` (startup/socket lifecycle), `wiring` (composition root: builds the object graph for `daemon` and tests), `commands` (IPC command → OBS request: executor, args, lanes), `state` (cached `ObsSnapshot`: store, projection, reducer, broadcasts), `shared` (`ObsLink`, `ConfigStore`, `ReconnectHandle`), `supervisor` (connect/reconnect loop, refresh, event pump and adapter, stats poller, `connection_params`, `reconnect_policy`) |
 | `obs` | obs-websocket client: `connection`, `auth`, `client` (implementation — *restricted*) with `identify`/`transport`/`pending`, `events` (event decoding), `requests` (typed builders), `responses` (reply decoding; obs-websocket keys stay here), `queries` (request + decode, what the server calls), `state` (`ObsSnapshot`, shared with clients), `protocol` |
@@ -106,7 +106,7 @@ Blind spots: names reached only through a glob import (`use x::*`), and paths as
 
 **Public contracts change as one unit.** Adding or changing an error variant, IPC command, or error
 code means touching all of: `domain::errors::ObsctlError`, `ipc::protocol::PublicErrorCode`, the CLI
-exit-code mapping in `cli::client_commands`, the `--json` envelope, the README tables (Exit Codes /
+exit-code mapping in `cli::proxy::report`, the `--json` envelope, the README tables (Exit Codes /
 IPC Error Codes / IPC Protocol), and integration tests — in the same change. `ObsctlError` and
 `PublicErrorCode` each have an `OBSCTL_ERROR_VARIANT_COUNT` assertion (in the test modules of
 `src/domain/errors.rs` and `src/ipc/protocol.rs`) that fails when a variant is added without

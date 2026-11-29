@@ -1,112 +1,16 @@
-// IPC proxy command implementations.
-
-use std::path::PathBuf;
+//! Reporting a proxy command's outcome: text or the `--json` envelope, and
+//! the exit code.
 
 use rust_i18n::t;
-use tokio::runtime::Runtime;
 
-use crate::{
-    domain::{errors::ObsctlError, names::checked_target},
-    ipc::{
-        protocol::{
-            CommandPayload, ErrorPayload, PublicErrorCode, ServerMessage,
-            exit_code_for_public_error_code, public_error_code, validate_command_name,
-        },
-        unix_client::{IpcClient, send_command_within_timeout},
-    },
-    service::hints::{INSTALL_SERVICE, START_DAEMON, SYSTEMCTL_ENABLE},
-    support::redaction::redact_message,
+use super::transport::ProxyCtx;
+use crate::domain::errors::ObsctlError;
+use crate::ipc::protocol::{
+    ErrorPayload, PublicErrorCode, exit_code_for_public_error_code, public_error_code,
 };
-
-fn server_unavailable_hint() -> String {
-    format!(
-        "{}\n{}\n  {START_DAEMON}\n{}\n  {INSTALL_SERVICE}\n  {SYSTEMCTL_ENABLE}",
-        t!("cli.client.server_unavailable_intro"),
-        t!("cli.client.server_unavailable_start"),
-        t!("cli.client.server_unavailable_or_install"),
-    )
-}
-
-pub struct ProxyCtx {
-    pub socket_path: PathBuf,
-    pub json_output: bool,
-}
+use crate::support::redaction::redact_message;
 
 impl ProxyCtx {
-    fn rt() -> Result<Runtime, ObsctlError> {
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(ObsctlError::Io)
-    }
-
-    async fn send(&self, payload: CommandPayload) -> Result<ServerMessage, ObsctlError> {
-        // Only "nobody is listening" gets the start-the-daemon hint; a socket
-        // path the client refused keeps its own reason (still exit 3).
-        let mut client =
-            IpcClient::connect(&self.socket_path)
-                .await
-                .map_err(|error| match error {
-                    ObsctlError::ServerUnavailable { socket_path, .. } => {
-                        ObsctlError::ServerUnavailable {
-                            socket_path,
-                            message: server_unavailable_hint(),
-                        }
-                    }
-                    other => other,
-                })?;
-        send_command_within_timeout(&mut client, payload).await
-    }
-
-    /// Send `payload`, then hand a successful result to `render`.
-    ///
-    /// Everything except the rendering — command-name validation, building the
-    /// runtime, the `--json` envelope, protocol errors, and the exit-code
-    /// mapping — is identical for every proxy command, so only the one varying
-    /// step is a parameter.
-    pub(crate) fn run_proxy_with(
-        &self,
-        payload: CommandPayload,
-        render: fn(&serde_json::Value),
-    ) -> i32 {
-        // Every payload reaching here is built from a `ServerCommand` enum by
-        // `cli::router::proxy_payload`, so in production this check cannot
-        // fail. It stays as boundary defence: `CommandPayload` is a plain
-        // struct anyone could fill in with an arbitrary name, and a malformed
-        // name must be refused before a connection is opened rather than after.
-        if let Err(error) = validate_command_name(&payload.name) {
-            return self.emit_local_error(&ObsctlError::CommandParseError(format!(
-                "invalid command name: {error}"
-            )));
-        }
-
-        let rt = match Self::rt() {
-            Ok(rt) => rt,
-            Err(e) => return self.emit_local_error(&e),
-        };
-
-        match rt.block_on(self.send(payload)) {
-            Ok(ServerMessage::Response {
-                ok, result, error, ..
-            }) => {
-                if ok {
-                    if self.json_output {
-                        print_envelope(true, result, None, 0);
-                    } else if let Some(v) = result {
-                        render(&v);
-                    }
-                    0
-                } else {
-                    self.emit_response_error(error.as_ref())
-                }
-            }
-            Ok(ServerMessage::Event { .. }) => {
-                self.emit_protocol_error(&t!("cli.client.unexpected_event"))
-            }
-            Err(e) => self.emit_local_error(&e),
-        }
-    }
-
     /// Report `outcome` in whichever form the invocation asked for, and hand
     /// back its exit code.
     ///
@@ -143,7 +47,7 @@ impl ProxyCtx {
         outcome.exit_code
     }
 
-    fn emit_response_error(&self, error: Option<&ErrorPayload>) -> i32 {
+    pub(super) fn emit_response_error(&self, error: Option<&ErrorPayload>) -> i32 {
         let (code, message) = error
             .map(|e| (e.code.as_str(), e.message.as_str()))
             .unwrap_or((PublicErrorCode::ServerError.as_str(), "unknown error"));
@@ -155,7 +59,7 @@ impl ProxyCtx {
         })
     }
 
-    fn emit_protocol_error(&self, message: &str) -> i32 {
+    pub(super) fn emit_protocol_error(&self, message: &str) -> i32 {
         self.report(Outcome {
             code: PublicErrorCode::IpcProtocolError.as_str().to_string(),
             message: message.to_string(),
@@ -225,15 +129,6 @@ pub(crate) fn print_result_message(result: &serde_json::Value) {
     }
 }
 
-/// Trim a target name from the command line and refuse the ones that could not
-/// name anything in OBS (blank, over-long, or containing control characters).
-///
-/// Applied by `cli::router::proxy_payload` before a payload is built, so a bad
-/// target is rejected without opening a connection to the daemon.
-pub(crate) fn sanitize_target_arg(value: &str) -> Result<String, ObsctlError> {
-    checked_target(value)
-}
-
 /// What `--json` prints when the envelope itself cannot be serialized.
 ///
 /// Serializing the envelope can only fail in ways that would leave the caller
@@ -250,7 +145,7 @@ const JSON_ENCODE_FALLBACK: &str = r#"{"ok":false,"result":null,"error":{"code":
 /// Success and failure differ only in which of `result` and `error` is filled
 /// in, so they share a single builder — the field names, their order, and the
 /// null-versus-value choice are a public contract and must not drift apart.
-fn print_envelope(
+pub(super) fn print_envelope(
     ok: bool,
     result: Option<serde_json::Value>,
     error: Option<(&str, &str)>,
@@ -294,62 +189,5 @@ pub(crate) fn print_result_fields(v: &serde_json::Value) {
         }
     } else {
         println!("{v}");
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ipc::protocol::PublicErrorCode;
-    use crate::support::validation::MAX_TARGET_TOKEN_LENGTH;
-    use std::path::PathBuf;
-
-    #[test]
-    fn proxy_error_code_mapping_uses_public_contract() {
-        for code in PublicErrorCode::ALL {
-            assert_eq!(
-                exit_code_for_public_error_code(code.as_str()),
-                code.exit_code(),
-                "{code}"
-            );
-        }
-
-        assert_eq!(exit_code_for_public_error_code("UNKNOWN_CODE"), 1);
-    }
-
-    #[test]
-    fn sanitize_target_arg_trimmed() {
-        assert_eq!(sanitize_target_arg(" Mic ").unwrap(), "Mic");
-        assert!(sanitize_target_arg("   ").is_err());
-        assert!(sanitize_target_arg("a\tb").is_err());
-    }
-
-    #[test]
-    fn sanitize_target_arg_rejects_excessive_length() {
-        assert!(sanitize_target_arg(&"a".repeat(MAX_TARGET_TOKEN_LENGTH + 1)).is_err());
-    }
-
-    #[test]
-    fn sanitize_target_arg_rejects_control_characters() {
-        assert!(sanitize_target_arg("Mic\n").is_err());
-        assert!(sanitize_target_arg("\tMic").is_err());
-    }
-
-    #[test]
-    fn run_proxy_rejects_invalid_command_name_without_connect() {
-        let ctx = ProxyCtx {
-            socket_path: PathBuf::from("/tmp/obsctl-invalid-command-name.sock"),
-            json_output: false,
-        };
-
-        let exit_code = ctx.run_proxy_with(
-            CommandPayload {
-                name: "bad command".to_string(),
-                args: serde_json::Value::Null,
-            },
-            print_result_message,
-        );
-
-        assert_eq!(exit_code, PublicErrorCode::CommandParseError.exit_code(),);
     }
 }

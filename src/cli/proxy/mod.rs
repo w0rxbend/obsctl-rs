@@ -1,12 +1,14 @@
 //! Proxy subcommands: send one command to the daemon and report the reply.
 
+mod report;
 pub(super) mod request;
+pub(super) mod transport;
 
 use rust_i18n::t;
 
 use self::request::{ProxyRequest, proxy_payload};
+use self::transport::ProxyCtx;
 use crate::cli::args::Commands;
-use crate::cli::client_commands::ProxyCtx;
 use crate::cli::exit::fail;
 use crate::cli::startup::Startup;
 

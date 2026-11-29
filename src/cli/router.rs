@@ -39,8 +39,8 @@ pub fn run(cli: Cli) -> i32 {
 mod tests {
 
     use crate::cli::args::{Cli, Commands};
-    use crate::cli::client_commands::ProxyCtx;
     use crate::cli::proxy::request::{ProxyRequest, proxy_payload};
+    use crate::cli::proxy::transport::ProxyCtx;
     use crate::config::model;
     use crate::runtime::logger::LogFilterLevel;
 

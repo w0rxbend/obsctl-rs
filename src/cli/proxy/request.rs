@@ -1,7 +1,8 @@
 //! Turning a proxy subcommand into the IPC payload the daemon runs.
 
+use super::report::{print_result_fields, print_result_message};
+use super::transport::sanitize_target_arg;
 use crate::cli::args::Commands;
-use crate::cli::client_commands;
 use crate::domain::errors::ObsctlError;
 use crate::ipc::protocol::CommandPayload;
 
@@ -39,8 +40,8 @@ pub(in crate::cli) fn proxy_payload(cmd: &Commands) -> ProxyRequest {
         target: &str,
         make: impl FnOnce(&str) -> CommandPayload,
     ) -> ProxyRequest {
-        match client_commands::sanitize_target_arg(target) {
-            Ok(target) => ProxyRequest::Send(make(&target), client_commands::print_result_message),
+        match sanitize_target_arg(target) {
+            Ok(target) => ProxyRequest::Send(make(&target), print_result_message),
             Err(error) => ProxyRequest::Invalid(error),
         }
     }
@@ -54,10 +55,7 @@ pub(in crate::cli) fn proxy_payload(cmd: &Commands) -> ProxyRequest {
 
     /// Build a payload with no arguments.
     pub(in crate::cli) fn simple(command: ServerCommand) -> ProxyRequest {
-        ProxyRequest::Send(
-            CommandPayload::simple(command),
-            client_commands::print_result_message,
-        )
+        ProxyRequest::Send(CommandPayload::simple(command), print_result_message)
     }
 
     /// Ask the daemon which scene profiles are configured and which is active.
@@ -67,14 +65,14 @@ pub(in crate::cli) fn proxy_payload(cmd: &Commands) -> ProxyRequest {
     pub(in crate::cli) fn list_scene_profiles() -> ProxyRequest {
         ProxyRequest::Send(
             CommandPayload::simple(ServerCommand::ListSceneProfiles),
-            client_commands::print_result_fields,
+            print_result_fields,
         )
     }
 
     match cmd {
         Commands::Status => ProxyRequest::Send(
             CommandPayload::simple(ServerCommand::GetSnapshot),
-            client_commands::print_result_fields,
+            print_result_fields,
         ),
         Commands::ObsStatus => simple(ServerCommand::GetObsStatus),
         Commands::ServerStatus => simple(ServerCommand::GetServerStatus),
