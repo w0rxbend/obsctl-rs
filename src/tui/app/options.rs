@@ -19,6 +19,9 @@ pub struct TuiOptions {
     /// Character the command line opens with (`ui.command_palette_prefix`).
     pub palette_prefix: char,
     pub config_path: Option<PathBuf>,
+    /// The configured `ui.theme` when it names no theme, so the TUI can say
+    /// so once instead of silently drawing with the default.
+    pub unknown_theme: Option<String>,
 }
 
 impl TuiOptions {
@@ -46,8 +49,15 @@ impl TuiOptions {
                 &config.ui.command_palette_prefix,
             ),
             config_path,
+            unknown_theme: unknown_theme_id(&config.ui.theme),
         }
     }
+}
+
+/// `id`, when it is neither the custom theme nor a built-in one.
+fn unknown_theme_id(id: &str) -> Option<String> {
+    let known = id.eq_ignore_ascii_case(crate::tui::theme::CUSTOM_ID) || Theme::by_id(id).is_some();
+    (!known).then(|| id.to_string())
 }
 
 impl Default for TuiOptions {
@@ -60,6 +70,7 @@ impl Default for TuiOptions {
             mouse: true,
             palette_prefix: DEFAULT_PALETTE_PREFIX,
             config_path: None,
+            unknown_theme: None,
         }
     }
 }

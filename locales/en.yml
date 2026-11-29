@@ -286,6 +286,7 @@ tui:
   theme:
     mono: "Mono (TTY-safe)"
     custom: "Custom"
+    unknown: "ui.theme \"%{id}\" is not a known theme; using the default"
 
   # Rows of the which-key overlay: one short description per mapping
   # (`tui::keymap`). The group keys double as the heading of the submenu

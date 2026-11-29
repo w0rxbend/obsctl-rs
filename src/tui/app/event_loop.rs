@@ -50,6 +50,9 @@ async fn start_session(options: &TuiOptions, socket_path: &Path) -> (TuiModel, L
         advanced_ui: options.advanced_ui,
     });
     model.command_palette.prefix = options.palette_prefix;
+    if let Some(id) = &options.unknown_theme {
+        model.push_log(TuiLogEntry::warning(t!("tui.theme.unknown", id = id)));
+    }
 
     let (ipc_tx, ipc_rx) = mpsc::channel::<std::result::Result<ServerMessage, String>>(64);
     let forwarder = SessionForwarder::new(ipc_tx);

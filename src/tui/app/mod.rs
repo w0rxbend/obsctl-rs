@@ -105,4 +105,22 @@ mod tests {
         assert_eq!(options.refresh_ms, 1234);
         assert_eq!(options.config_path, Some(path));
     }
+
+    #[test]
+    fn an_unknown_theme_id_is_reported_and_known_ones_are_not() {
+        let mut config = Config::default();
+        config.ui.theme = "no-such-theme".to_string();
+        let options = TuiOptions::from_config(&config, None);
+        assert_eq!(options.unknown_theme.as_deref(), Some("no-such-theme"));
+        assert_eq!(options.theme, crate::tui::theme::Theme::default_theme());
+
+        for known in ["nord", "NORD", "default", "custom"] {
+            config.ui.theme = known.to_string();
+            assert_eq!(
+                TuiOptions::from_config(&config, None).unknown_theme,
+                None,
+                "{known}"
+            );
+        }
+    }
 }

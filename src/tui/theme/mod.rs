@@ -109,14 +109,13 @@ impl Theme {
         CLAUDE
     }
 
-    pub fn by_id(id: &str) -> Theme {
+    /// The built-in theme `id` names (case-insensitive; `default` is the
+    /// legacy name of the default theme), or `None` for an unknown id.
+    pub fn by_id(id: &str) -> Option<Theme> {
         if id.eq_ignore_ascii_case("default") {
-            return Theme::default_theme();
+            return Some(Theme::default_theme());
         }
-        ALL.iter()
-            .find(|t| t.id.eq_ignore_ascii_case(id))
-            .copied()
-            .unwrap_or_else(Theme::default_theme)
+        ALL.iter().find(|t| t.id.eq_ignore_ascii_case(id)).copied()
     }
 
     /// Resolve the configured theme, honoring the reserved [`CUSTOM_ID`]
@@ -127,7 +126,9 @@ impl Theme {
             let fallback = CustomThemeConfig::default();
             Theme::from_custom_spec(custom.unwrap_or(&fallback))
         } else {
-            Theme::by_id(id)
+            // Drawing with the default beats refusing to start; the TUI says
+            // so in its log pane (`TuiOptions::unknown_theme`).
+            Theme::by_id(id).unwrap_or_else(Theme::default_theme)
         }
     }
 
@@ -174,8 +175,10 @@ impl Theme {
         }
     }
 
-    pub fn index(self) -> usize {
-        ALL.iter().position(|t| t.id == self.id).unwrap_or(0)
+    /// Position in [`ALL`], or `None` for a theme that is not built in (the
+    /// custom one).
+    pub fn index(self) -> Option<usize> {
+        ALL.iter().position(|t| t.id == self.id)
     }
 
     /// Panel interior fill: the background lifted a few percent toward the
@@ -290,8 +293,11 @@ mod tests {
     /// whose "name" is really a description go through the locale files.
     #[test]
     fn display_label_translates_only_the_descriptive_names() {
-        assert_eq!(Theme::by_id("nord").display_label(), "Nord");
-        assert_eq!(Theme::by_id(MONO_ID).display_label(), "Mono (TTY-safe)");
+        assert_eq!(Theme::by_id("nord").unwrap().display_label(), "Nord");
+        assert_eq!(
+            Theme::by_id(MONO_ID).unwrap().display_label(),
+            "Mono (TTY-safe)"
+        );
         assert_eq!(
             Theme::from_custom_spec(&CustomThemeConfig::default()).display_label(),
             "Custom"
@@ -299,15 +305,15 @@ mod tests {
     }
 
     #[test]
-    fn by_id_falls_back_to_default_for_unknown_name() {
-        assert_eq!(Theme::by_id("does-not-exist"), Theme::default_theme());
+    fn by_id_answers_none_for_an_unknown_name() {
+        assert_eq!(Theme::by_id("does-not-exist"), None);
     }
 
     #[test]
     fn by_id_is_case_insensitive() {
-        assert_eq!(Theme::by_id("BTOP").id, "btop");
-        assert_eq!(Theme::by_id("Nord").id, "nord");
-        assert_eq!(Theme::by_id("Kanagawa-Wave").id, "kanagawa-wave");
+        assert_eq!(Theme::by_id("BTOP").unwrap().id, "btop");
+        assert_eq!(Theme::by_id("Nord").unwrap().id, "nord");
+        assert_eq!(Theme::by_id("Kanagawa-Wave").unwrap().id, "kanagawa-wave");
     }
 
     #[test]
@@ -333,13 +339,13 @@ mod tests {
     #[test]
     fn index_matches_position_in_all() {
         for (i, theme) in ALL.iter().enumerate() {
-            assert_eq!(theme.index(), i);
+            assert_eq!(theme.index(), Some(i));
         }
     }
 
     #[test]
     fn by_id_treats_legacy_default_as_claude() {
-        assert_eq!(Theme::by_id("default"), CLAUDE);
+        assert_eq!(Theme::by_id("default"), Some(CLAUDE));
     }
 
     #[test]

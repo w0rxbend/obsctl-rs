@@ -504,7 +504,8 @@ impl TuiModel {
     /// method here instead, beside the fields it constrains.
     pub fn open_theme_picker(&mut self) {
         self.theme_picker.origin = Some(self.appearance.theme);
-        self.theme_picker.cursor = self.appearance.theme.index();
+        // A custom theme is not in the list; the picker opens at the top.
+        self.theme_picker.cursor = self.appearance.theme.index().unwrap_or(0);
         self.view = View::Settings;
     }
 
@@ -1184,7 +1185,7 @@ mod tests {
 
         assert_eq!(model.view, View::Settings);
         assert_eq!(model.theme_picker.origin, Some(original_theme));
-        assert_eq!(model.settings_cursor(), original_theme.index());
+        assert_eq!(Some(model.settings_cursor()), original_theme.index());
     }
 
     /// Previewing then cancelling must leave no trace: the theme goes back and

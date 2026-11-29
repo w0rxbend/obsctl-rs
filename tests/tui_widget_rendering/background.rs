@@ -8,7 +8,7 @@ use crate::support::render::term;
 fn fill_background_paints_every_cell_with_theme_background() {
     use obsctl_rs::tui::theme::Theme;
 
-    let theme = Theme::by_id("nord");
+    let theme = Theme::by_id("nord").unwrap();
     let mut t = term(20, 6);
     t.draw(|f| {
         widgets::fill_background(f, theme);
