@@ -1,7 +1,7 @@
 //! Commands that act on OBS: scenes, profiles, collections, audio, outputs.
 
 use serde_json::{Value, json};
-use tracing::{info, warn};
+use tracing::info;
 
 use super::CommandExecutor;
 use crate::domain::aliases::{resolve, resolve_audio};
@@ -9,7 +9,7 @@ use crate::domain::errors::ObsctlError;
 use crate::domain::result::Result;
 use crate::domain::volume::percent_to_mul;
 use crate::obs::client::ObsClient;
-use crate::obs::protocol::RequestData;
+use crate::obs::queries::{self, ListingKind, Output};
 use crate::obs::requests;
 use crate::obs::state::ObsSnapshot;
 use crate::server::commands::args::{required_string, required_u8_percentage};
@@ -65,7 +65,7 @@ impl CommandExecutor {
             return Err((selection.not_found)(target));
         }
 
-        client.request((selection.build_request)(&target)?).await?;
+        queries::select(&client, selection.kind, &target).await?;
         info!("{} set to: {target}", selection.label);
         Ok(json!({ "message": format!("{} set: {target}", selection.lowercase_label) }))
     }
@@ -121,13 +121,11 @@ impl CommandExecutor {
     }
 
     pub(super) async fn cmd_toggle_stream(&self) -> Result<Value> {
-        self.toggle_output(requests::toggle_stream(), "streaming")
-            .await
+        self.toggle_output(Output::Stream, "streaming").await
     }
 
     pub(super) async fn cmd_toggle_record(&self) -> Result<Value> {
-        self.toggle_output(requests::toggle_record(), "recording")
-            .await
+        self.toggle_output(Output::Record, "recording").await
     }
 
     /// Flip a stream or recording output and report where it ended up.
@@ -135,17 +133,12 @@ impl CommandExecutor {
     /// OBS answers a toggle with the resulting `outputActive`, so the reply can
     /// say "started"/"stopped" rather than the ambiguous "toggled" — which is
     /// kept only for the case where OBS sends a reply we cannot read.
-    async fn toggle_output(&self, request: RequestData, output: &str) -> Result<Value> {
+    async fn toggle_output(&self, which: Output, output: &str) -> Result<Value> {
         let client = self.require_obs().await?;
-        let result = client.request(request).await?;
-
-        let state = match result.get("outputActive").and_then(|v| v.as_bool()) {
+        let state = match queries::toggle_output(&client, which, output).await? {
             Some(true) => "started",
             Some(false) => "stopped",
-            None => {
-                warn!("Malformed toggle response for {output}: missing or invalid outputActive");
-                "toggled"
-            }
+            None => "toggled",
         };
 
         info!("{output} {state}");
@@ -159,11 +152,11 @@ impl CommandExecutor {
 
 /// The parts that differ between "set the current profile" and "set the
 /// current scene collection": where the known names live in the snapshot, how
-/// to build the OBS request, which error says the name is unknown, and how to
+/// which OBS selection to change, which error says the name is unknown, and how to
 /// name the thing in a message.
 struct NamedSelection {
     known_names: fn(&ObsSnapshot) -> &[String],
-    build_request: fn(&str) -> Result<RequestData>,
+    kind: ListingKind,
     not_found: fn(String) -> ObsctlError,
     label: &'static str,
     lowercase_label: &'static str,
@@ -172,7 +165,7 @@ struct NamedSelection {
 impl NamedSelection {
     const PROFILE: Self = Self {
         known_names: |snap| &snap.profiles,
-        build_request: requests::set_current_profile,
+        kind: ListingKind::Profiles,
         not_found: ObsctlError::ProfileNotFound,
         label: "Profile",
         lowercase_label: "profile",
@@ -180,7 +173,7 @@ impl NamedSelection {
 
     const SCENE_COLLECTION: Self = Self {
         known_names: |snap| &snap.scene_collections,
-        build_request: requests::set_current_scene_collection,
+        kind: ListingKind::SceneCollections,
         not_found: ObsctlError::SceneCollectionNotFound,
         label: "Scene collection",
         lowercase_label: "scene collection",

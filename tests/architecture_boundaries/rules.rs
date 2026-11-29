@@ -391,11 +391,7 @@ pub const RULES: &[Rule] = &[
     deny(
         "R20",
         &["src/server/"],
-        &[
-            "crate::obs::protocol",
-            "crate::obs::validation",
-            "crate::obs::responses",
-        ],
+        &["crate::obs::protocol", "crate::obs::responses"],
         "obs-websocket keys are decoded inside the OBS adapter",
     ),
     Rule {

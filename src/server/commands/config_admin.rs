@@ -11,8 +11,7 @@ use crate::config::schema::{ValidationWarning, validate};
 use crate::config::writer::write_atomic;
 use crate::domain::result::Result;
 use crate::ipc::protocol::DumpConfigResult;
-use crate::obs::requests;
-use crate::obs::validation::extract_resource_names;
+use crate::obs::queries;
 use crate::server::shared::config_store::FileLock;
 
 impl CommandExecutor {
@@ -64,11 +63,8 @@ impl CommandExecutor {
     async fn fetch_dumpable_obs_resources(&self) -> Result<dump_config_mod::ObsResources> {
         let client = self.require_obs().await?;
 
-        let scene_resp = client.request(requests::get_scene_list()).await?;
-        let scenes = extract_resource_names(&scene_resp, "scenes", "sceneName")?;
-
-        let input_resp = client.request(requests::get_input_list()).await?;
-        let inputs = extract_resource_names(&input_resp, "inputs", "inputName")?;
+        let scenes = queries::scene_names(&client).await?;
+        let inputs = queries::input_names(&client).await?;
 
         Ok(dump_config_mod::ObsResources { scenes, inputs })
     }

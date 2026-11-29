@@ -4,12 +4,10 @@ use tokio::sync::{Mutex, mpsc};
 use tracing::{debug, warn};
 
 use crate::config::model::Config;
-use crate::domain::errors::ObsctlError;
-use crate::domain::names::checked_name;
 use crate::domain::result::Result;
-use crate::domain::volume::is_valid_multiplier;
 use crate::ipc::broadcast::BroadcastHub;
-use crate::obs::{client::ObsClient, requests, validation::extract_resource_names};
+use crate::obs::client::ObsClient;
+use crate::obs::queries::{self, ListingKind, Output};
 use crate::server::log_relay::ServerLog;
 use crate::server::state::{
     ConfigProjection, Listing, ObsVersions, OutputFlags, RawInputState, RefreshedObsState,
@@ -65,21 +63,11 @@ impl SnapshotRefresher {
             versions: self.versions.clone(),
             scenes,
             inputs,
-            profiles: fetch_listing(&self.client, ListingRequest::PROFILES).await,
-            collections: fetch_listing(&self.client, ListingRequest::SCENE_COLLECTIONS).await,
+            profiles: fetch_listing(&self.client, ListingKind::Profiles).await,
+            collections: fetch_listing(&self.client, ListingKind::SceneCollections).await,
             outputs: OutputFlags {
-                streaming: fetch_output_active(
-                    &self.client,
-                    requests::get_stream_status(),
-                    "GetStreamStatus",
-                )
-                .await,
-                recording: fetch_output_active(
-                    &self.client,
-                    requests::get_record_status(),
-                    "GetRecordStatus",
-                )
-                .await,
+                streaming: queries::output_active_or_false(&self.client, Output::Stream).await,
+                recording: queries::output_active_or_false(&self.client, Output::Record).await,
             },
         };
 
@@ -177,24 +165,8 @@ pub(crate) fn spawn_refresh_worker(
 /// fails the whole refresh: a snapshot without a scene list is not worth
 /// publishing.
 async fn fetch_scene_listing(client: &ObsClient) -> Result<Listing> {
-    let scene_list_resp = client.request(requests::get_scene_list()).await?;
-    let scenes = extract_resource_names(&scene_list_resp, "scenes", "sceneName")?;
-
-    let current_resp = client
-        .request(requests::get_current_program_scene())
-        .await?;
-    let current_scene = current_resp
-        .get("currentProgramSceneName")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| {
-            warn!("Malformed GetCurrentProgramScene response: missing `currentProgramSceneName`");
-            ObsctlError::ObsRequestFailed(
-                "GetCurrentProgramScene response missing `currentProgramSceneName`".to_string(),
-            )
-        })?;
-    let current_scene = checked_name(current_scene).map_err(|error| {
-        ObsctlError::ObsRequestFailed(format!("currentProgramSceneName {error}"))
-    })?;
+    let scenes = queries::scene_names(client).await?;
+    let current_scene = queries::current_program_scene(client).await?;
 
     if !scenes.contains(&current_scene) {
         warn!("Current program scene '{current_scene}' is not present in GetSceneList response");
@@ -205,11 +177,7 @@ async fn fetch_scene_listing(client: &ObsClient) -> Result<Listing> {
 
 /// The mute and volume of every audio input.
 async fn fetch_input_states(client: &ObsClient) -> Result<Vec<RawInputState>> {
-    let input_names = extract_resource_names(
-        &client.request(requests::get_input_list()).await?,
-        "inputs",
-        "inputName",
-    )?;
+    let input_names = queries::input_names(client).await?;
 
     // Each input needs two more round-trips. Issued serially this is the
     // dominant cost of a refresh — with ten inputs it was twenty sequential
@@ -225,89 +193,19 @@ async fn fetch_input_states(client: &ObsClient) -> Result<Vec<RawInputState>> {
     .collect()
 }
 
-/// Which obs-websocket request supplies a "list plus current selection", and
-/// under which JSON keys its answer carries the two.
-///
-/// Profiles and scene collections are read exactly alike and differ only in
-/// those names, so the difference lives in this table rather than in two
-/// copies of [`fetch_listing`].
-struct ListingRequest {
-    build: fn() -> crate::obs::protocol::RequestData,
-    request_name: &'static str,
-    /// Key holding the array of names, e.g. `"profiles"`.
-    list_key: &'static str,
-    /// Key holding the currently selected name, e.g. `"currentProfileName"`.
-    current_key: &'static str,
-}
-
-impl ListingRequest {
-    const PROFILES: Self = Self {
-        build: requests::get_profile_list,
-        request_name: "GetProfileList",
-        list_key: "profiles",
-        current_key: "currentProfileName",
-    };
-
-    const SCENE_COLLECTIONS: Self = Self {
-        build: requests::get_scene_collection_list,
-        request_name: "GetSceneCollectionList",
-        list_key: "sceneCollections",
-        current_key: "currentSceneCollectionName",
-    };
-}
-
 /// Read one "list plus current selection" from OBS.
 ///
 /// A failed or malformed reply yields an empty listing rather than an error:
 /// profiles and scene collections are secondary information, and losing them
 /// should not cost the user the scene and audio state in the same snapshot.
-async fn fetch_listing(client: &ObsClient, spec: ListingRequest) -> Listing {
-    let Ok(response) = client.request((spec.build)()).await else {
-        warn!("Missing {} response", spec.request_name);
-        return Listing::new(Vec::new(), String::new());
-    };
-
-    let names = crate::obs::validation::extract_string_array(&response, spec.list_key)
-        .unwrap_or_else(|_| {
-            warn!(
-                "Malformed {} response: missing `{}`",
-                spec.request_name, spec.list_key
-            );
-            Vec::new()
-        });
-    let current = response
-        .get(spec.current_key)
-        .and_then(|s| s.as_str())
-        .unwrap_or_else(|| {
-            warn!(
-                "Malformed {} response: missing `{}`",
-                spec.request_name, spec.current_key
-            );
-            ""
-        })
-        .to_string();
-
-    Listing::new(names, current)
-}
-
-/// Whether a stream or recording output is running.
-///
-/// Like [`fetch_listing`], an unreadable reply degrades rather than fails —
-/// here to `false`, matching what the panel shows before OBS has answered.
-async fn fetch_output_active(
-    client: &ObsClient,
-    request: crate::obs::protocol::RequestData,
-    request_name: &str,
-) -> bool {
-    client
-        .request(request)
-        .await
-        .ok()
-        .and_then(|v| v.get("outputActive").and_then(|b| b.as_bool()))
-        .unwrap_or_else(|| {
-            warn!("Malformed {request_name} response: missing `outputActive`, defaulting to false");
-            false
-        })
+async fn fetch_listing(client: &ObsClient, kind: ListingKind) -> Listing {
+    match queries::named_listing(client, kind).await {
+        Ok((names, current)) => Listing::new(names, current),
+        Err(_) => {
+            warn!("Missing {} response", kind.request_name());
+            Listing::new(Vec::new(), String::new())
+        }
+    }
 }
 
 /// Read one input's mute and volume.
@@ -317,56 +215,7 @@ async fn fetch_output_active(
 /// the user their scene list. Only a request that cannot be built at all — an
 /// input name that fails validation — is an error.
 async fn fetch_input_state(client: &ObsClient, name: &str) -> Result<RawInputState> {
-    let mute_request = requests::get_input_mute(name)?;
-    let volume_request = requests::get_input_volume(name)?;
-
-    /// Request one field, warning — with the request and field spelled out —
-    /// when the reply arrived but did not carry it in the expected shape.
-    async fn field_or_warn<T>(
-        client: &ObsClient,
-        request: crate::obs::protocol::RequestData,
-        request_name: &str,
-        input_name: &str,
-        field: &str,
-        get: impl FnOnce(&serde_json::Value) -> Option<T>,
-    ) -> Option<T> {
-        let response = client.request(request).await.ok()?;
-        let value = get(&response);
-        if value.is_none() {
-            warn!("Malformed {request_name} response for {input_name}: missing `{field}`");
-        }
-        value
-    }
-
-    let muted = field_or_warn(
-        client,
-        mute_request,
-        "GetInputMute",
-        name,
-        "inputMuted",
-        |v| v.get("inputMuted").and_then(|b| b.as_bool()),
-    )
-    .await;
-
-    let volume_mul = field_or_warn(
-        client,
-        volume_request,
-        "GetInputVolume",
-        name,
-        "inputVolumeMul",
-        |v| v.get("inputVolumeMul").and_then(|f| f.as_f64()),
-    )
-    .await
-    .filter(|volume_mul| {
-        let usable = is_valid_multiplier(*volume_mul);
-        if !usable {
-            warn!(
-                "Malformed GetInputVolume response for {name}: non-finite or negative `inputVolumeMul`"
-            );
-        }
-        usable
-    });
-
+    let (muted, volume_mul) = queries::input_state(client, name).await?;
     Ok(RawInputState {
         name: name.to_string(),
         muted,

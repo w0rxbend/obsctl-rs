@@ -1,4 +1,5 @@
-use crate::obs::{client::ObsClient, requests, state::ObsStats};
+use crate::obs::client::ObsClient;
+use crate::obs::queries::{self, Output};
 use crate::server::state::{PolledMetrics, StateStore};
 use crate::server::supervisor::connection_scope::ConnectionScope;
 
@@ -60,26 +61,20 @@ pub(crate) fn spawn_stats_poller(
         loop {
             interval.tick().await;
 
-            let Ok(stats_resp) = client.request(requests::get_stats()).await else {
+            let Ok(stats) = queries::stats(&client).await else {
                 // Client is most likely disconnected; the supervisor drops
                 // this connection's scope, and this poller with it.
                 break;
             };
-            let stats = ObsStats::from_response(&stats_resp);
 
-            let stream_resp = client.request(requests::get_stream_status()).await.ok();
-            let bitrate_kbps = stream_resp.as_ref().and_then(|v| {
-                let active = v
-                    .get("outputActive")
-                    .and_then(|b| b.as_bool())
-                    .unwrap_or(false);
-                let bytes = v.get("outputBytes").and_then(|b| b.as_u64())?;
-                bitrate.sample(active, bytes, tokio::time::Instant::now())
+            let stream = queries::output_status(&client, Output::Stream).await;
+            let bitrate_kbps = stream.and_then(|status| {
+                bitrate.sample(status.active, status.bytes?, tokio::time::Instant::now())
             });
-            let stream_duration_ms = stream_resp.as_ref().and_then(output_duration_if_active);
+            let stream_duration_ms = stream.and_then(|status| status.duration_ms);
 
-            let record_resp = client.request(requests::get_record_status()).await.ok();
-            let record_duration_ms = record_resp.as_ref().and_then(output_duration_if_active);
+            let record = queries::output_status(&client, Output::Record).await;
+            let record_duration_ms = record.and_then(|status| status.duration_ms);
 
             state
                 .update_stats(PolledMetrics::new(
@@ -93,41 +88,9 @@ pub(crate) fn spawn_stats_poller(
     });
 }
 
-/// Extract `outputDuration` from a `GetStreamStatus`/`GetRecordStatus`
-/// response, but only while `outputActive` is true (OBS keeps the last
-/// duration around after stopping, which would otherwise look live).
-fn output_duration_if_active(response: &serde_json::Value) -> Option<u64> {
-    let active = response
-        .get("outputActive")
-        .and_then(|b| b.as_bool())
-        .unwrap_or(false);
-    if !active {
-        return None;
-    }
-    response.get("outputDuration").and_then(|d| d.as_u64())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn output_duration_if_active_returns_none_when_inactive() {
-        let v = serde_json::json!({ "outputActive": false, "outputDuration": 5000 });
-        assert_eq!(output_duration_if_active(&v), None);
-    }
-
-    #[test]
-    fn output_duration_if_active_returns_duration_when_active() {
-        let v = serde_json::json!({ "outputActive": true, "outputDuration": 5000 });
-        assert_eq!(output_duration_if_active(&v), Some(5000));
-    }
-
-    #[test]
-    fn output_duration_if_active_defaults_missing_active_to_false() {
-        let v = serde_json::json!({ "outputDuration": 5000 });
-        assert_eq!(output_duration_if_active(&v), None);
-    }
 
     #[test]
     fn bitrate_tracker_derives_kbps_from_the_byte_delta() {
