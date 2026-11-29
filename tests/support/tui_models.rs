@@ -3,7 +3,7 @@
 use time::OffsetDateTime;
 
 use obsctl_rs::ipc::protocol::LogLevel;
-use obsctl_rs::obs::state::{AudioState, ObsSnapshot, ObsStats, SceneState};
+use obsctl_rs::snapshot::{AudioState, ObsSnapshot, ObsStats, SceneState};
 use obsctl_rs::tui::model::{TuiLogEntry, TuiModel};
 
 /// Fixtures never read the wall clock, so no render can depend on "now".

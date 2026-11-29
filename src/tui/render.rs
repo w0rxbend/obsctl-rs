@@ -125,7 +125,7 @@ mod tests {
     use ratatui::{Terminal, backend::TestBackend};
 
     use super::*;
-    use crate::obs::state::{AudioState, ObsSnapshot, ObsStats, SceneState};
+    use crate::snapshot::{AudioState, ObsSnapshot, ObsStats, SceneState};
 
     fn snapshot() -> ObsSnapshot {
         ObsSnapshot {

@@ -53,7 +53,8 @@ Crate layout — package `obsctl-rs`, lib crate `obsctl_rs`, binary `obsctl`. `m
 | `cli` | `args` (clap derive), `router` (mode dispatch), `startup` (config path + load), `logging`, `exit`, `async_runtime`, `commands/*` (init, validate, server, tui, service), `setup_wizard`, `proxy` (`request` builds the payload, `transport` sends it, `report` prints the reply and maps the exit code) |
 | `ipc` | Public wire contract: `protocol` (message enums, `PublicErrorCode`, `Topic`), `codec` (newline-framed JSON), `unix_server`/`unix_client`, `broadcast` (`BroadcastHub`), `dispatch` (`CommandDispatch`, `CommandLanes`), `client_registry`, `socket_path` |
 | `server` | Daemon internals: `daemon` (startup/socket lifecycle), `wiring` (composition root: builds the object graph for `daemon` and tests), `commands` (IPC command → OBS request: executor, args, lanes), `state` (cached `ObsSnapshot`: store, projection, reducer, broadcasts), `shared` (`ObsLink`, `ConfigStore`, `ReconnectHandle`), `supervisor` (connect/reconnect loop, refresh, event pump and adapter, stats poller, `connection_params`, `reconnect_policy`) |
-| `obs` | obs-websocket client: `connection`, `auth`, `client` (implementation — *restricted*) with `identify`/`transport`/`pending`, `events` (event decoding), `requests` (typed builders), `responses` (reply decoding; obs-websocket keys stay here), `queries` (request + decode, what the server calls), `state` (`ObsSnapshot`, shared with clients), `protocol` |
+| `obs` | obs-websocket client: `connection`, `auth`, `client` (implementation — *restricted*) with `identify`/`transport`/`pending`, `events` (event decoding), `requests` (typed builders), `responses` (reply decoding; obs-websocket keys stay here), `queries` (request + decode, what the server calls), `protocol` |
+| `snapshot` | The published language: `ObsSnapshot`, `SceneState`, `AudioState`, `ObsStats`, `ServerStatus`, shared by daemon and clients |
 | `error` | The error kernel: `ObsctlError` and `Result`, shared by every context |
 | `domain` | Pure logic: `command`, `parser` (TUI/palette command strings), `aliases` (alias/shortcut resolution), `names`, `scene_profiles`, `volume` (`errors`/`result` are shims for `error` until T-415) |
 | `tui` | `app` (event loop), `gateway` (everything sent to the daemon; `gateway::session` subscribes to `state`/`events`/`logs`, `SessionForwarder`), `update` (applies `TuiAction`s), `event_applier` (`ServerMessage` → `TuiModel`), `action` (`TuiAction`), `model`, `widgets/*`, `theme`, `layout`, `anim`, `completion`, `input` |
@@ -75,7 +76,7 @@ the cached snapshot **and** rebroadcasts → `BroadcastHub` fans out per topic (
 `logs`) → `TuiEventSession` → `event_applier` → `TuiModel` → redraw. Subscribing pushes an initial
 snapshot before any change events; tests must account for it.
 
-`ObsSnapshot` (in `obs::state`) is the shared state shape — it crosses the IPC boundary as the
+`ObsSnapshot` (in `snapshot`) is the shared state shape — it crosses the IPC boundary as the
 `state` topic payload, so changing it is a wire-protocol change.
 
 ## Enforced boundaries

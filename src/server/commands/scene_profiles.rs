@@ -14,8 +14,8 @@ use crate::ipc::protocol::{
     DeleteSceneProfileResult, RENAME_FROM, SaveSceneProfileResult, SceneProfileEntry,
     SceneProfileListing, SetSceneProfileResult,
 };
-use crate::obs::state::ObsSnapshot;
 use crate::server::commands::args::{optional_string, required_string, required_string_array};
+use crate::snapshot::ObsSnapshot;
 
 impl CommandExecutor {
     /// Apply a scene-profile edit through the config store's one
@@ -313,7 +313,7 @@ mod tests {
     // disagree when one scene is listed under two spellings.
 
     use super::scenes_hidden_by;
-    use crate::obs::state::{ObsSnapshot, SceneState};
+    use crate::snapshot::{ObsSnapshot, SceneState};
 
     fn snapshot_with_scenes(names: &[&str]) -> ObsSnapshot {
         ObsSnapshot {

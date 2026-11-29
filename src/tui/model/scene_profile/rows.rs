@@ -3,7 +3,7 @@
 use super::catalog::SceneCatalog;
 use super::editor::{SceneProfileEditor, SceneProfileStage};
 use crate::domain::scene_profiles::same_profile_name;
-use crate::obs::state::SceneProfileState;
+use crate::snapshot::SceneProfileState;
 
 /// One row of the scene-profile modal, as the widget draws it and the tests
 /// read it back.

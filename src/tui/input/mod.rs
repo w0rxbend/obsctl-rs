@@ -612,8 +612,8 @@ mod tests {
     #[test]
     fn a_pending_delete_takes_every_key_until_it_is_answered() {
         let mut model = TuiModel::default();
-        model.set_snapshot(crate::obs::state::ObsSnapshot {
-            scene_profiles: vec![crate::obs::state::SceneProfileState {
+        model.set_snapshot(crate::snapshot::ObsSnapshot {
+            scene_profiles: vec![crate::snapshot::SceneProfileState {
                 name: "streaming".to_string(),
                 ..Default::default()
             }],

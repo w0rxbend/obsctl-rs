@@ -31,7 +31,7 @@ mod tests {
     use crate::error::ObsctlError;
 
     use super::*;
-    use crate::obs::state::{AudioState, ObsSnapshot, SceneProfileState, SceneState};
+    use crate::snapshot::{AudioState, ObsSnapshot, SceneProfileState, SceneState};
     use crate::support::redaction::REDACTED_SECRET;
     use serde_json::json;
     use time::macros::datetime;

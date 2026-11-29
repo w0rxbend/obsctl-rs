@@ -10,7 +10,7 @@ use crate::support::render::buf_string;
 /// profile's `hidden` list and in no snapshot scene, so nothing disappears on
 /// its account.
 fn model_with_a_stale_scene_profile() -> TuiModel {
-    use obsctl_rs::obs::state::SceneProfileState;
+    use obsctl_rs::snapshot::SceneProfileState;
 
     let mut model = model_with_scene_profiles();
     model.update_snapshot(|snapshot| {

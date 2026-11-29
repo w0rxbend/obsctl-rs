@@ -1,7 +1,7 @@
 //! The resource names the log pane tints. Cached in the model and rebuilt
 //! with every snapshot.
 
-use crate::obs::state::ObsSnapshot;
+use crate::snapshot::ObsSnapshot;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// What kind of OBS resource a name in the log pane refers to.

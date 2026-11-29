@@ -7,7 +7,7 @@ use tempfile::TempDir;
 
 use obsctl_rs::config::model::Config;
 use obsctl_rs::ipc::unix_client::IpcClient;
-use obsctl_rs::obs::state::{AudioState, ObsSnapshot, SceneState};
+use obsctl_rs::snapshot::{AudioState, ObsSnapshot, SceneState};
 
 use crate::config_reload::VALID_TEST_CONFIG_YAML;
 use crate::scene_profiles::commands::start_scene_profile_server;

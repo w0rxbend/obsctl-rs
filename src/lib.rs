@@ -9,6 +9,7 @@ pub mod platform;
 pub mod runtime;
 pub mod server;
 pub mod service;
+pub mod snapshot;
 pub mod support;
 #[cfg(test)]
 pub(crate) mod test_support;

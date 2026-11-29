@@ -3,7 +3,7 @@
 use super::effects::{DaemonWork, Dispatched};
 use super::{ActionCtx, ActionOutcome, dispatch};
 use crate::ipc::protocol::ServerCommand;
-use crate::obs::state::{AudioState, ObsSnapshot, SceneProfileState, SceneState};
+use crate::snapshot::{AudioState, ObsSnapshot, SceneProfileState, SceneState};
 use crate::tui::action::{SceneProfileAction, TuiAction};
 use crate::tui::gateway::persist_theme_choice;
 use crate::tui::hitboxes::Hitboxes;

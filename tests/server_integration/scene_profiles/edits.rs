@@ -4,7 +4,7 @@
 use serde_json::Value;
 use tempfile::TempDir;
 
-use obsctl_rs::obs::state::ObsSnapshot;
+use obsctl_rs::snapshot::ObsSnapshot;
 
 use super::commands::{
     SCENE_PROFILE_CONFIG_YAML, read_config_from_disk, start_scene_profile_server,

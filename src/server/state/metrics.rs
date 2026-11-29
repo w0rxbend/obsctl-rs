@@ -1,6 +1,6 @@
 //! The stats poller's share of the snapshot.
 
-use crate::obs::state::{ObsSnapshot, ObsStats};
+use crate::snapshot::{ObsSnapshot, ObsStats};
 
 /// The snapshot fields the stats poller owns, as one value.
 ///

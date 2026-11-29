@@ -2,7 +2,7 @@
 
 use ratatui::layout::Rect;
 
-use obsctl_rs::obs::state::ObsSnapshot;
+use obsctl_rs::snapshot::ObsSnapshot;
 use obsctl_rs::tui::keymap::Pending;
 use obsctl_rs::tui::model::TuiModel;
 use obsctl_rs::tui::widgets;

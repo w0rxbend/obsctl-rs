@@ -2,7 +2,7 @@
 
 use obsctl_rs::{
     ipc::protocol::{LogEvent, LogLevel, ServerMessage, Topic},
-    obs::state::{AudioState, ObsSnapshot, SceneState},
+    snapshot::{AudioState, ObsSnapshot, SceneState},
     tui::{event_applier::apply_server_message, model::TuiModel},
 };
 use time::OffsetDateTime;

@@ -133,7 +133,7 @@ mod tests {
     use crate::tui::model::TuiModel;
 
     use super::*;
-    use crate::obs::state::{AudioState, ObsSnapshot, SceneState};
+    use crate::snapshot::{AudioState, ObsSnapshot, SceneState};
 
     fn semantic_model() -> TuiModel {
         let mut model = TuiModel::default();

@@ -144,7 +144,7 @@ mod tests {
     use super::*;
     use crate::tui::test_support::{aliased_audio, aliased_scene};
     use crate::{
-        obs::state::{AudioState, ObsSnapshot, SceneState},
+        snapshot::{AudioState, ObsSnapshot, SceneState},
         tui::model::TuiModel,
     };
 

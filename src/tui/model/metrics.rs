@@ -1,6 +1,6 @@
 //! Frame counters for the render-rate readout.
 
-use crate::obs::state::ObsStats;
+use crate::snapshot::ObsStats;
 use crate::tui::series::RollingSeries;
 
 /// The four cumulative frame counters `GetStats` reports.
@@ -99,7 +99,7 @@ impl StreamMetrics {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::obs::state::ObsStats;
+    use crate::snapshot::ObsStats;
 
     #[test]
     fn frame_counters_copy_the_four_frame_fields() {

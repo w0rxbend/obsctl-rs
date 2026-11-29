@@ -11,7 +11,7 @@ use super::meter::{
     MeterColumn, MeterMark, linear_to_db, meter_color, meter_columns, meter_mark, scale_labels,
     scale_span, stacked_cell, unlit_color,
 };
-use crate::obs::state::AudioState;
+use crate::snapshot::AudioState;
 use crate::tui::model::{MeterReading, TuiModel};
 use crate::tui::widgets::chrome;
 

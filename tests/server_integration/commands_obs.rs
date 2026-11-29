@@ -7,7 +7,7 @@ use tempfile::TempDir;
 
 use obsctl_rs::ipc::protocol::{ServerMessage, exit_code_for_public_error_code};
 use obsctl_rs::ipc::unix_client::IpcClient;
-use obsctl_rs::obs::state::{ObsSnapshot, SceneState};
+use obsctl_rs::snapshot::{ObsSnapshot, SceneState};
 
 use crate::support::daemon::{TestDaemon, TestDaemonHandle};
 use crate::support::fake_obs_server::{FakeObsAuth, PreparedResponse, spawn_fake_obs};

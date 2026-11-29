@@ -8,7 +8,7 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 use obsctl_rs::ipc::protocol::{ClientMessage, CommandPayload, ServerMessage};
-use obsctl_rs::obs::state::{ObsSnapshot, SceneState};
+use obsctl_rs::snapshot::{ObsSnapshot, SceneState};
 
 use crate::support::daemon::{TestDaemon, TestDaemonHandle};
 use crate::support::fake_obs_server::{FakeObsAuth, PreparedResponse, spawn_fake_obs};

@@ -12,12 +12,13 @@ use tokio::task::JoinHandle;
 use obsctl_rs::{
     config::{loader, model::Config},
     ipc::{broadcast::BroadcastHub, unix_client::IpcClient, unix_server::IpcServer},
-    obs::{client::ObsClient, state::ObsSnapshot},
+    obs::client::ObsClient,
     server::{
         commands::lanes::ExecutorLanes,
         state::StateStore,
         wiring::{DaemonInputs, DaemonServices},
     },
+    snapshot::ObsSnapshot,
 };
 
 /// Builder for a daemon bound to a socket inside a test's temp dir.

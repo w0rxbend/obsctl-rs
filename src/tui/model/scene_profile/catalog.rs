@@ -1,7 +1,7 @@
 //! What the editor reads from the daemon's snapshot.
 
 use crate::domain::scene_profiles::same_profile_name;
-use crate::obs::state::{ObsSnapshot, SceneProfileState, SceneState};
+use crate::snapshot::{ObsSnapshot, SceneProfileState, SceneState};
 
 /// The scenes and scene profiles the editor works against, borrowed from the
 /// latest snapshot. Empty before the first snapshot arrives.

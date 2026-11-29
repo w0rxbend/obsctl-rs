@@ -4,7 +4,7 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::layout::Rect;
 
-use obsctl_rs::obs::state::SceneState;
+use obsctl_rs::snapshot::SceneState;
 use obsctl_rs::tui::input::TuiAction;
 use obsctl_rs::tui::model::FocusPanel;
 use obsctl_rs::tui::widgets;

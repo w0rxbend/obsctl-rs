@@ -6,7 +6,7 @@ use time::OffsetDateTime;
 use super::refresh_model::RefreshedObsState;
 use crate::config::model::{AudioInputConfig, Config, SceneConfig};
 use crate::domain::scene_profiles::SceneVisibility;
-use crate::obs::state::{AudioState, ObsSnapshot, SceneProfileState, SceneState};
+use crate::snapshot::{AudioState, ObsSnapshot, SceneProfileState, SceneState};
 
 /// Everything the config contributes to a snapshot, resolved once.
 ///

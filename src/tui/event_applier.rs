@@ -2,7 +2,7 @@ use rust_i18n::t;
 
 use crate::{
     ipc::protocol::{LogEvent, ObsEventPayload, ServerMessage, Topic},
-    obs::state::ObsSnapshot,
+    snapshot::ObsSnapshot,
     tui::model::{TuiLogEntry, TuiModel},
 };
 
@@ -120,7 +120,7 @@ mod tests {
     #[test]
     fn a_decodable_snapshot_still_applies_and_marks_the_daemon_connected() {
         let mut model = TuiModel::default();
-        let snapshot = serde_json::to_value(crate::obs::state::ObsSnapshot::default()).unwrap();
+        let snapshot = serde_json::to_value(crate::snapshot::ObsSnapshot::default()).unwrap();
 
         assert!(apply_server_message(&mut model, state_event(snapshot)));
         assert!(model.snapshot().is_some());

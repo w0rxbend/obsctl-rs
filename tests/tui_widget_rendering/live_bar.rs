@@ -52,7 +52,7 @@ fn live_bar_renders_active_stream_and_record_with_stats() {
         snap.stream_duration_ms = Some(65_000);
         snap.record_duration_ms = Some(5_000);
         snap.stream_bitrate_kbps = Some(4500.0);
-        snap.stats = Some(obsctl_rs::obs::state::ObsStats {
+        snap.stats = Some(obsctl_rs::snapshot::ObsStats {
             cpu_usage_percent: 12.5,
             active_fps: 60.0,
             memory_usage_mb: 512.0,
@@ -73,7 +73,7 @@ fn live_bar_renders_active_stream_and_record_with_stats() {
 fn live_bar_draws_braille_meters_for_cpu_and_memory() {
     let mut model = model_connected();
     model.update_snapshot(|snap| {
-        snap.stats = Some(obsctl_rs::obs::state::ObsStats {
+        snap.stats = Some(obsctl_rs::snapshot::ObsStats {
             cpu_usage_percent: 42.0,
             active_fps: 60.0,
             memory_usage_mb: 512.0,
@@ -101,7 +101,7 @@ fn live_bar_meters_fall_back_to_ascii_in_simplified_mode() {
     let mut model = model_connected();
     model.appearance.advanced_ui = false;
     model.update_snapshot(|snap| {
-        snap.stats = Some(obsctl_rs::obs::state::ObsStats {
+        snap.stats = Some(obsctl_rs::snapshot::ObsStats {
             cpu_usage_percent: 50.0,
             active_fps: 60.0,
             memory_usage_mb: 128.0,

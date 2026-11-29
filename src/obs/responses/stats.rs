@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use crate::obs::state::ObsStats;
+use crate::snapshot::stats::ObsStats;
 
 /// Parse a `GetStats` `responseData` JSON value; missing/malformed fields
 /// default to `0.0`/`0` rather than failing the whole snapshot.

@@ -11,7 +11,6 @@ use tokio::sync::{Mutex, watch};
 use crate::config::model::Config;
 use crate::ipc::broadcast::BroadcastHub;
 use crate::ipc::client_registry::ClientRegistry;
-use crate::obs::state::ObsSnapshot;
 use crate::runtime::shutdown;
 use crate::server::shared::config_store::ConfigStore;
 use crate::server::shared::obs_link::ObsLink;
@@ -22,6 +21,7 @@ use crate::server::{
     state::{ConfigProjection, StateStore},
     supervisor::{ObsSupervisor, ObsSupervisorConfig},
 };
+use crate::snapshot::ObsSnapshot;
 
 /// What the daemon is built from.
 pub struct DaemonInputs {

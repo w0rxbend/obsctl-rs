@@ -11,8 +11,8 @@ use crate::error::Result;
 use crate::obs::client::ObsClient;
 use crate::obs::queries::{self, ListingKind, Output};
 use crate::obs::requests;
-use crate::obs::state::ObsSnapshot;
 use crate::server::commands::args::{required_string, required_u8_percentage};
+use crate::snapshot::ObsSnapshot;
 
 impl CommandExecutor {
     pub(super) async fn cmd_set_scene(&self, args: &Value) -> Result<Value> {

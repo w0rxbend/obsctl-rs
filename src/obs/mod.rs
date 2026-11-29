@@ -8,5 +8,4 @@ pub mod protocol;
 pub mod queries;
 pub mod requests;
 pub mod responses;
-pub mod state;
 mod transport;

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use super::CommandExecutor;
 use crate::error::ObsctlError;
 use crate::error::Result;
-use crate::obs::state::ServerStatus;
+use crate::snapshot::ServerStatus;
 
 impl CommandExecutor {
     pub(super) async fn cmd_server_status(&self) -> Result<Value> {

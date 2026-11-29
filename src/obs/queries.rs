@@ -7,7 +7,7 @@ use crate::obs::client::ObsClient;
 use crate::obs::requests;
 use crate::obs::responses;
 pub use crate::obs::responses::ListingKind;
-use crate::obs::state::ObsStats;
+use crate::snapshot::stats::ObsStats;
 
 /// An OBS output that can be started, stopped and asked about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

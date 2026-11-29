@@ -23,7 +23,7 @@ use crate::domain::aliases::AliasEntry;
 use crate::ipc::broadcast::BroadcastHub;
 use crate::ipc::protocol::{ServerMessage, Topic};
 use crate::obs::events::ObsEvent;
-use crate::obs::state::ObsSnapshot;
+use crate::snapshot::ObsSnapshot;
 
 #[derive(Clone)]
 pub struct StateStore {
@@ -291,7 +291,7 @@ mod tests {
     use crate::config::model::{AudioInputConfig, Config, SceneConfig};
     use crate::ipc::protocol::{ServerMessage, Topic};
     use crate::obs::events::ObsEvent;
-    use crate::obs::state::{AudioState, ObsSnapshot, ObsStats, SceneState};
+    use crate::snapshot::{AudioState, ObsSnapshot, ObsStats, SceneState};
 
     use super::*;
     use crate::config::model::{AudioConfig, SceneProfileConfig};

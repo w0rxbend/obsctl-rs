@@ -36,7 +36,7 @@ pub use text_field::*;
 use theme_picker::ThemePicker;
 
 pub use crate::domain::parser::DEFAULT_PALETTE_PREFIX;
-use crate::obs::state::{
+use crate::snapshot::{
     AudioState, ObsSnapshot, ObsStats, SceneProfileState, SceneState, ServerStatus,
 };
 use crate::tui::anim::AnimClock;
@@ -786,7 +786,7 @@ mod tests {
 
     use crate::ipc::protocol::LogLevel;
 
-    use crate::obs::state::{AudioState, ObsStats};
+    use crate::snapshot::{AudioState, ObsStats};
 
     use crate::tui::series::RollingSeries;
 
@@ -794,7 +794,7 @@ mod tests {
 
     use super::*;
 
-    use crate::obs::state::ObsSnapshot;
+    use crate::snapshot::ObsSnapshot;
 
     #[test]
     fn count_prefix_accumulates_digits_and_saturates() {

@@ -246,7 +246,7 @@ fn panel_mouse(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::obs::state::{AudioState, ObsSnapshot};
+    use crate::snapshot::{AudioState, ObsSnapshot};
     use crate::tui::test_support::{model_with_scenes, numbered_scenes};
 
     fn hits_main() -> Hitboxes {
@@ -506,7 +506,7 @@ mod tests {
     /// scene profile on.
     #[test]
     fn scene_profile_rows_select_on_click_and_activate_on_a_second_click() {
-        use crate::obs::state::SceneProfileState;
+        use crate::snapshot::SceneProfileState;
 
         let mut model = TuiModel::default();
         model.set_snapshot(ObsSnapshot {

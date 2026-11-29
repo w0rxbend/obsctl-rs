@@ -2,7 +2,7 @@
 //! them. They live beside the editor so they can read its private state.
 
 use super::*;
-use crate::obs::state::{ObsSnapshot, SceneProfileState, SceneState};
+use crate::snapshot::{ObsSnapshot, SceneProfileState, SceneState};
 use crate::tui::model::{TextField, TuiModel};
 use crate::tui::test_support::{model_with_scenes, names, scene};
 

@@ -1,6 +1,6 @@
 //! The daemon's view of OBS as the TUI holds it, plus what is derived from it.
 
-use crate::obs::state::{ObsSnapshot, SceneState};
+use crate::snapshot::{ObsSnapshot, SceneState};
 
 use super::resource_index::ResourceIndex;
 

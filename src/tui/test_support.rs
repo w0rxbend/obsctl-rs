@@ -1,6 +1,6 @@
 //! Builders shared by the TUI's unit tests. Compiled only for tests.
 
-use crate::obs::state::{AudioState, ObsSnapshot, SceneState};
+use crate::snapshot::{AudioState, ObsSnapshot, SceneState};
 use crate::tui::model::TuiModel;
 
 pub(crate) fn scene(name: &str) -> SceneState {

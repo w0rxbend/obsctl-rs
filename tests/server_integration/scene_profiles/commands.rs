@@ -9,7 +9,7 @@ use obsctl_rs::config::loader;
 use obsctl_rs::config::model::Config;
 use obsctl_rs::ipc::protocol::TOPIC_STATE;
 use obsctl_rs::ipc::unix_client::IpcClient;
-use obsctl_rs::obs::state::{ObsSnapshot, SceneState};
+use obsctl_rs::snapshot::{ObsSnapshot, SceneState};
 
 use crate::support::daemon::{TestDaemon, TestDaemonHandle};
 use crate::support::ipc::{next_state_event_matching, send_ok};

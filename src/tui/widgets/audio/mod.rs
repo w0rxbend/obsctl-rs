@@ -109,7 +109,7 @@ mod tests {
     };
     use super::meter::{FLOOR_DB, RED_DB, YELLOW_DB, linear_to_db, scale_labels, zone_color};
     use super::strip::gain_text;
-    use crate::obs::state::AudioState;
+    use crate::snapshot::AudioState;
     use crate::tui::theme::Theme;
 
     use super::*;

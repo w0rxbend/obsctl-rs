@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 
-use obsctl_rs::obs::state::SceneState;
+use obsctl_rs::snapshot::SceneState;
 use obsctl_rs::tui::model::TuiModel;
 use obsctl_rs::tui::widgets;
 
@@ -17,7 +17,7 @@ use crate::support::tui_models::{model_connected, model_daemon_disconnected};
 /// hides `Utility BG`, which is therefore missing from the dashboard's scene
 /// list — the thing the editor has to show anyway.
 pub(crate) fn model_with_scene_profiles() -> TuiModel {
-    use obsctl_rs::obs::state::SceneProfileState;
+    use obsctl_rs::snapshot::SceneProfileState;
 
     let mut model = model_connected();
     model.update_snapshot(|snapshot| {

@@ -8,7 +8,7 @@ use ratatui::{
 
 use rust_i18n::t;
 
-use crate::obs::state::SceneState;
+use crate::snapshot::SceneState;
 use crate::tui::{
     anim,
     model::{FocusPanel, TuiModel},
