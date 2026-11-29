@@ -37,6 +37,37 @@ pub fn read_file_no_follow(path: &Path) -> io::Result<String> {
     Ok(content)
 }
 
+/// [`read_file_no_follow`] for a file that must not exceed `max_bytes`:
+/// anything larger is refused (`InvalidData`) instead of read into memory.
+pub fn read_file_no_follow_limited(path: &Path, max_bytes: u64) -> io::Result<String> {
+    ensure_path_not_symlink(path)?;
+
+    #[cfg(unix)]
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    options.custom_flags(libc::O_NOFOLLOW);
+
+    let file = options.open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(not_regular_file());
+    }
+    let too_large = || io::Error::new(io::ErrorKind::InvalidData, "file is larger than allowed");
+    if metadata.len() > max_bytes {
+        return Err(too_large());
+    }
+    // Bounded again while reading, in case the file grows after the check.
+    let mut content = String::new();
+    file.take(max_bytes + 1).read_to_string(&mut content)?;
+    if content.len() as u64 > max_bytes {
+        return Err(too_large());
+    }
+    Ok(content)
+}
+
 pub fn remove_with_type_guard<F>(path: &Path, expected: F, what: &str) -> io::Result<()>
 where
     F: Fn(&std::fs::Metadata) -> bool,

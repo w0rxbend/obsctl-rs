@@ -43,55 +43,50 @@ impl FileBackend {
     }
 
     fn load(dir: Option<&Path>) -> Self {
-        let mut messages = HashMap::new();
-        let Some(dir) = dir else {
-            return Self { messages };
-        };
-
-        for locale in SUPPORTED_LOCALES {
-            let path = dir.join(format!("{locale}.yml"));
-            if !path.is_file() {
-                continue;
-            }
-            if crate::support::fs::has_symlink(&path) {
-                tracing::warn!(
-                    path = %path.display(),
-                    "ignoring symlinked locale override file"
-                );
-                continue;
-            }
-
-            let content = match crate::support::fs::read_file_no_follow(&path) {
-                Ok(content) => content,
-                Err(error) => {
-                    tracing::warn!(
-                        path = %path.display(),
-                        %error,
-                        "failed to read locale override file"
-                    );
-                    continue;
-                }
-            };
-
-            let value: serde_yaml::Value = match serde_yaml::from_str(&content) {
-                Ok(value) => value,
-                Err(error) => {
-                    tracing::warn!(
-                        path = %path.display(),
-                        %error,
-                        "failed to parse locale override file"
-                    );
-                    continue;
-                }
-            };
-
-            let mut flat = HashMap::new();
-            flatten_into(&value, String::new(), &mut flat);
-            messages.insert((*locale).to_string(), flat);
-        }
-
+        let messages = dir
+            .map(|dir| {
+                SUPPORTED_LOCALES
+                    .iter()
+                    .filter_map(|locale| {
+                        let path = dir.join(format!("{locale}.yml"));
+                        load_locale_file(&path).map(|flat| ((*locale).to_string(), flat))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         Self { messages }
     }
+}
+
+/// The largest locale override file read; the bundled `uk.yml` is a few
+/// tens of kilobytes, so this only stops a runaway file.
+const MAX_LOCALE_FILE_BYTES: u64 = 1024 * 1024;
+
+/// One override file, flattened to `dotted.key -> message`. `None` (with a
+/// warning) for a missing, symlinked, oversized, unreadable or malformed file:
+/// a bad override must never stop the program, which falls back to the
+/// embedded English.
+fn load_locale_file(path: &Path) -> Option<HashMap<String, String>> {
+    if !path.is_file() {
+        return None;
+    }
+    if crate::support::fs::has_symlink(path) {
+        tracing::warn!(path = %path.display(), "ignoring symlinked locale override file");
+        return None;
+    }
+    let content = crate::support::fs::read_file_no_follow_limited(path, MAX_LOCALE_FILE_BYTES)
+        .map_err(|error| {
+            tracing::warn!(path = %path.display(), %error, "failed to read locale override file");
+        })
+        .ok()?;
+    let value: serde_yaml::Value = serde_yaml::from_str(&content)
+        .map_err(|error| {
+            tracing::warn!(path = %path.display(), %error, "failed to parse locale override file");
+        })
+        .ok()?;
+    let mut flat = HashMap::new();
+    flatten_into(&value, String::new(), &mut flat);
+    Some(flat)
 }
 
 impl Default for FileBackend {
@@ -186,7 +181,10 @@ pub fn resolve_locale(env_override: Option<String>, config_locale: Option<&str>)
 /// `ui.locale` field, if any. Must run before the first `t!()` call to take
 /// effect, since the override directory is only read once.
 pub fn init(config_path: Option<&Path>, config_locale: Option<&str>) {
-    let _ = LOCALES_DIR_OVERRIDE.set(crate::platform::paths::locales_dir(config_path));
+    let dir = crate::platform::paths::locales_dir(config_path);
+    if LOCALES_DIR_OVERRIDE.set(dir).is_err() {
+        tracing::debug!("localization already initialized; keeping the first locale directory");
+    }
     let env_override = crate::support::validation::read_env_token("OBSCTL_LOCALE");
     let locale = resolve_locale(env_override, config_locale);
     rust_i18n::set_locale(&locale);
@@ -261,6 +259,16 @@ mod tests {
     }
 
     #[cfg(unix)]
+    #[test]
+    fn file_backend_ignores_an_oversized_override() {
+        let dir = tempfile::tempdir().unwrap();
+        let line = "k: \"v\"\n";
+        let big = line.repeat((MAX_LOCALE_FILE_BYTES as usize / line.len()) + 1);
+        std::fs::write(dir.path().join("uk.yml"), big).unwrap();
+        let backend = FileBackend::load(Some(dir.path()));
+        assert!(backend.translate("uk", "k").is_none());
+    }
+
     #[test]
     fn file_backend_ignores_symlinked_override() {
         use std::os::unix::fs::symlink;
