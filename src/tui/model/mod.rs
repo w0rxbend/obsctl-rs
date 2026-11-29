@@ -1,200 +1,36 @@
+//! The TUI's state: what the daemon last said, plus everything the user is
+//! doing on screen. Leaf value types live in the submodules and are
+//! re-exported here.
+
+mod focus;
+mod logs;
+mod meters;
+mod metrics;
+mod palette;
+mod text_field;
+
+pub use focus::*;
+pub use logs::*;
+pub use meters::*;
+pub use metrics::*;
+pub use palette::*;
+pub use text_field::*;
+
 use std::collections::{BTreeSet, HashMap};
 
-use time::OffsetDateTime;
-
-use crate::{
-    domain::{names::checked_name, scene_profiles::same_profile_name},
-    ipc::protocol::{LogEvent, LogLevel},
-    obs::state::{AudioState, ObsSnapshot, ObsStats, SceneProfileState, SceneState, ServerStatus},
-    tui::{
-        anim::AnimClock,
-        input::MAX_COUNT,
-        keymap::Pending,
-        series::RollingSeries,
-        theme::{self, Theme},
-        widgets::logs::ResourceIndex,
-    },
-};
-
+use crate::domain::names::checked_name;
 pub use crate::domain::parser::DEFAULT_PALETTE_PREFIX;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum FocusPanel {
-    #[default]
-    Scenes,
-    Audio,
-    Profiles,
-    Collections,
-}
-
-impl FocusPanel {
-    pub const ALL: [Self; 4] = [Self::Scenes, Self::Audio, Self::Profiles, Self::Collections];
-
-    /// Panels are arranged as a 2x2 grid:
-    /// ```text
-    /// Scenes    Audio
-    /// Profiles  Collections
-    /// ```
-    /// These map Ctrl+arrow / Ctrl+hjkl navigation across that grid; moving
-    /// past an edge is a no-op (stays on the current panel).
-    pub fn left(self) -> Self {
-        match self {
-            Self::Audio => Self::Scenes,
-            Self::Collections => Self::Profiles,
-            other => other,
-        }
-    }
-
-    pub fn right(self) -> Self {
-        match self {
-            Self::Scenes => Self::Audio,
-            Self::Profiles => Self::Collections,
-            other => other,
-        }
-    }
-
-    pub fn up(self) -> Self {
-        match self {
-            Self::Profiles => Self::Scenes,
-            Self::Collections => Self::Audio,
-            other => other,
-        }
-    }
-
-    pub fn down(self) -> Self {
-        match self {
-            Self::Scenes => Self::Profiles,
-            Self::Audio => Self::Collections,
-            other => other,
-        }
-    }
-
-    /// Reading order of the 2x2 grid, used by Tab / Shift-Tab. Unlike the
-    /// spatial moves above this one wraps, so repeated Tab visits every
-    /// panel and comes back around.
-    pub const CYCLE: [Self; 4] = Self::ALL;
-
-    fn cycle_index(self) -> usize {
-        Self::CYCLE.iter().position(|p| *p == self).unwrap_or(0)
-    }
-
-    pub fn next(self) -> Self {
-        Self::CYCLE[(self.cycle_index() + 1) % Self::CYCLE.len()]
-    }
-
-    pub fn prev(self) -> Self {
-        Self::CYCLE[(self.cycle_index() + Self::CYCLE.len() - 1) % Self::CYCLE.len()]
-    }
-}
-
-/// Top-level screen the TUI is showing.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub enum View {
-    #[default]
-    Main,
-    Settings,
-}
-
-/// One audio input's volume-meter state.
-///
-/// OBS reports a bare magnitude several times a second and nothing else, but
-/// its own meter shows two moving things: a bar that falls off gradually
-/// after the sound stops (a "peak program meter"), and a marker parked at the
-/// loudest value from the last few seconds. Both are derived here from the
-/// raw samples so the terminal meter reads the way the OBS one does.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct MeterReading {
-    /// Magnitude (0-1) reported by the most recent `InputVolumeMeters` event.
-    pub level: f32,
-    /// Peak program level (0-1) — `level` with fall-off decay applied. This
-    /// is what the meter's main bar draws.
-    pub peak_program: f32,
-    /// Loudest level (0-1) seen in the last few seconds, drawn as a marker
-    /// above the bar so a brief clip stays visible after it has passed.
-    pub peak_hold: f32,
-}
-
-/// Fraction of the bar that survives one meter sample once the input goes
-/// quiet. Multiplying by a constant is a constant drop in decibels, so 0.88
-/// is roughly -1.1 dB per sample; at the ~20 samples a second obs-websocket
-/// sends that lands near OBS's own 23.5 dB/s default fall-off.
-const PEAK_PROGRAM_FALLOFF: f32 = 0.88;
-/// The same idea for the peak marker, tuned so a peak takes ~20 seconds to
-/// slide from the top of the meter to its floor — OBS's peak hold window.
-const PEAK_HOLD_FALLOFF: f32 = 0.985;
-
-/// The four cumulative frame counters `GetStats` reports.
-///
-/// OBS counts these since *it* launched, not since the stream started, so
-/// the stats pane subtracts a per-stream baseline (see
-/// [`TuiModel::stream_frame_baseline`]) to show what the current broadcast
-/// actually dropped — a stream that starts on an hours-old OBS session
-/// would otherwise inherit every frame that machine has ever missed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct FrameCounters {
-    pub render_skipped: u64,
-    pub render_total: u64,
-    pub output_skipped: u64,
-    pub output_total: u64,
-}
-
-impl FrameCounters {
-    pub fn from_stats(stats: &ObsStats) -> Self {
-        Self {
-            render_skipped: stats.render_skipped_frames,
-            render_total: stats.render_total_frames,
-            output_skipped: stats.output_skipped_frames,
-            output_total: stats.output_total_frames,
-        }
-    }
-
-    /// Counters accumulated since `baseline`. Saturating, so an OBS restart
-    /// mid-stream (which resets the counters) reads as zero drops rather
-    /// than wrapping to a huge number.
-    pub fn since(self, baseline: Self) -> Self {
-        Self {
-            render_skipped: self.render_skipped.saturating_sub(baseline.render_skipped),
-            render_total: self.render_total.saturating_sub(baseline.render_total),
-            output_skipped: self.output_skipped.saturating_sub(baseline.output_skipped),
-            output_total: self.output_total.saturating_sub(baseline.output_total),
-        }
-    }
-}
-
-/// A one-line text field.
-///
-/// Deliberately not shared with [`CommandPaletteState`]: that one is a command
-/// *line*, and every one of its editing rules is written around the prompt
-/// character it always keeps at the front — `clear_to_prefix` keeps the first
-/// character, which here would leave the first letter of the name behind.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct TextField {
-    pub value: String,
-}
-
-impl TextField {
-    pub fn push(&mut self, c: char) {
-        self.value.push(c);
-    }
-
-    pub fn backspace(&mut self) {
-        self.value.pop();
-    }
-
-    pub fn clear(&mut self) {
-        self.value.clear();
-    }
-
-    /// Ctrl-W — drop the word before the cursor along with the spaces that
-    /// trail it, so a second press does not have to eat the gap first.
-    pub fn delete_word(&mut self) {
-        let end = match self.value.trim_end().rfind(' ') {
-            Some(space) => space + 1,
-            None => 0,
-        };
-        self.value.truncate(end);
-    }
-}
+use crate::domain::scene_profiles::same_profile_name;
+use crate::obs::state::{
+    AudioState, ObsSnapshot, ObsStats, SceneProfileState, SceneState, ServerStatus,
+};
+use crate::tui::anim::AnimClock;
+use crate::tui::input::MAX_COUNT;
+use crate::tui::keymap::Pending;
+use crate::tui::series::RollingSeries;
+use crate::tui::theme;
+use crate::tui::theme::Theme;
+use crate::tui::widgets::logs::ResourceIndex;
 
 /// Which of the editor's three questions the user is answering.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -455,25 +291,6 @@ pub struct TuiModel {
     cached_resource_index: ResourceIndex,
 }
 
-/// One cursor per panel, addressed by [`FocusPanel`] so the four indices
-/// cannot drift apart or be matched against the wrong panel.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct PanelCursors([usize; 4]);
-
-impl std::ops::Index<FocusPanel> for PanelCursors {
-    type Output = usize;
-
-    fn index(&self, panel: FocusPanel) -> &usize {
-        &self.0[panel as usize]
-    }
-}
-
-impl std::ops::IndexMut<FocusPanel> for PanelCursors {
-    fn index_mut(&mut self, panel: FocusPanel) -> &mut usize {
-        &mut self.0[panel as usize]
-    }
-}
-
 impl Default for TuiModel {
     fn default() -> Self {
         Self {
@@ -508,125 +325,6 @@ impl Default for TuiModel {
             scene_profile: None,
             cached_visible_scenes: Vec::new(),
             cached_resource_index: ResourceIndex::default(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TuiLogEntry {
-    pub level: LogLevel,
-    pub message: String,
-    pub target: Option<String>,
-    pub timestamp: OffsetDateTime,
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct CommandPaletteState {
-    pub active: bool,
-    pub input: String,
-    pub completions: Vec<String>,
-    pub completion_idx: Option<usize>,
-}
-
-impl CommandPaletteState {
-    /// Open the palette on a fresh line: the prompt `prefix` followed by
-    /// `seed`, which the `<leader>f…` mappings use to jump straight into a
-    /// half-typed command (`":scene "`).
-    ///
-    /// The counterpart to [`close`](CommandPaletteState::close), and here for
-    /// the same reason: opening was four field assignments at the call site,
-    /// so a field added later could be reset on the way out and forgotten on
-    /// the way in.
-    pub fn open(&mut self, prefix: char, seed: &str) {
-        self.active = true;
-        self.input.clear();
-        self.input.push(prefix);
-        self.input.push_str(seed);
-        self.completion_idx = None;
-    }
-
-    /// Dismiss the palette, discarding whatever was typed and any completions
-    /// offered for it.
-    ///
-    /// One method rather than four field assignments at each of the two call
-    /// sites, so a field added later cannot be reset in one place and not the
-    /// other — which would leave a stale completion list to reappear the next
-    /// time the palette opens.
-    pub fn close(&mut self) {
-        self.active = false;
-        self.input.clear();
-        self.completions.clear();
-        self.completion_idx = None;
-    }
-
-    /// Ctrl-U — wipe the line back to its prompt prefix.
-    pub fn clear_to_prefix(&mut self) {
-        self.input = self.input.chars().take(1).collect();
-    }
-
-    /// Ctrl-W — delete the word before the cursor, never eating the prefix.
-    pub fn delete_word(&mut self) {
-        let floor = self.input.chars().next().map(char::len_utf8).unwrap_or(0);
-        let mut end = self.input.len();
-        while end > floor && self.input[..end].ends_with(' ') {
-            end -= 1;
-        }
-        while end > floor && !self.input[..end].ends_with(' ') {
-            end -= 1;
-            while end > floor && !self.input.is_char_boundary(end) {
-                end -= 1;
-            }
-        }
-        self.input.truncate(end);
-    }
-
-    pub fn cycle_next(&mut self) {
-        if self.completions.is_empty() {
-            return;
-        }
-        let next = match self.completion_idx {
-            None => 0,
-            Some(i) => (i + 1) % self.completions.len(),
-        };
-        self.completion_idx = Some(next);
-        self.input = self.completions[next].clone();
-    }
-
-    pub fn cycle_prev(&mut self) {
-        if self.completions.is_empty() {
-            return;
-        }
-        let prev = match self.completion_idx {
-            None => self.completions.len() - 1,
-            Some(0) => self.completions.len() - 1,
-            Some(i) => i - 1,
-        };
-        self.completion_idx = Some(prev);
-        self.input = self.completions[prev].clone();
-    }
-}
-
-impl TuiLogEntry {
-    /// A warning raised by the TUI itself rather than forwarded from the
-    /// daemon, so the log pane can show a local problem in the same place the
-    /// user already looks for remote ones.
-    pub fn warning(message: impl Into<String>) -> Self {
-        Self {
-            level: LogLevel::Warn,
-            message: message.into(),
-            target: Some("obsctl_rs::tui".to_string()),
-            timestamp: OffsetDateTime::now_utc(),
-        }
-    }
-}
-
-impl From<LogEvent> for TuiLogEntry {
-    fn from(event: LogEvent) -> Self {
-        Self {
-            level: event.level,
-            message: event.message,
-            target: event.target,
-            timestamp: event.timestamp,
         }
     }
 }
@@ -1692,34 +1390,17 @@ impl TuiModel {
 
 #[cfg(test)]
 mod tests {
+    use time::OffsetDateTime;
+
+    use crate::ipc::protocol::LogLevel;
+    use crate::obs::state::{AudioState, ObsStats, SceneProfileState};
+    use crate::tui::input::MAX_COUNT;
+    use crate::tui::keymap::Pending;
+    use crate::tui::series::RollingSeries;
+    use crate::tui::theme;
+
     use super::*;
     use crate::obs::state::{ObsSnapshot, SceneState};
-
-    #[test]
-    fn focus_panel_grid_navigation_moves_across_rows_and_columns() {
-        assert_eq!(FocusPanel::Scenes.right(), FocusPanel::Audio);
-        assert_eq!(FocusPanel::Audio.left(), FocusPanel::Scenes);
-        assert_eq!(FocusPanel::Profiles.right(), FocusPanel::Collections);
-        assert_eq!(FocusPanel::Collections.left(), FocusPanel::Profiles);
-        assert_eq!(FocusPanel::Scenes.down(), FocusPanel::Profiles);
-        assert_eq!(FocusPanel::Profiles.up(), FocusPanel::Scenes);
-        assert_eq!(FocusPanel::Audio.down(), FocusPanel::Collections);
-        assert_eq!(FocusPanel::Collections.up(), FocusPanel::Audio);
-    }
-
-    #[test]
-    fn focus_panel_cycling_wraps_in_both_directions() {
-        assert_eq!(FocusPanel::Scenes.next(), FocusPanel::Audio);
-        assert_eq!(FocusPanel::Collections.next(), FocusPanel::Scenes);
-        assert_eq!(FocusPanel::Scenes.prev(), FocusPanel::Collections);
-        assert_eq!(FocusPanel::Audio.prev(), FocusPanel::Scenes);
-        // Four Tabs from anywhere return to where they started.
-        let mut panel = FocusPanel::Profiles;
-        for _ in 0..FocusPanel::CYCLE.len() {
-            panel = panel.next();
-        }
-        assert_eq!(panel, FocusPanel::Profiles);
-    }
 
     #[test]
     fn count_prefix_accumulates_digits_and_saturates() {
@@ -1809,49 +1490,6 @@ mod tests {
         model.scroll_logs_down(1000);
         assert_eq!(model.log_scroll, 0);
         assert_eq!(model.log_view_start(6), 15);
-    }
-
-    #[test]
-    fn palette_line_editing_never_eats_the_prompt_prefix() {
-        let mut palette = CommandPaletteState {
-            input: ":scene Main Camera".to_string(),
-            ..Default::default()
-        };
-
-        palette.delete_word();
-        assert_eq!(palette.input, ":scene Main ");
-        palette.delete_word();
-        assert_eq!(palette.input, ":scene ");
-        palette.delete_word();
-        assert_eq!(palette.input, ":");
-        palette.delete_word();
-        assert_eq!(palette.input, ":", "the prefix survives an empty line");
-
-        palette.input = ":vol Mic 70".to_string();
-        palette.clear_to_prefix();
-        assert_eq!(palette.input, ":");
-    }
-
-    #[test]
-    fn palette_line_editing_handles_multibyte_input() {
-        let mut palette = CommandPaletteState {
-            input: ":scene Каме́ра".to_string(),
-            ..Default::default()
-        };
-        palette.delete_word();
-        assert_eq!(palette.input, ":scene ");
-    }
-
-    #[test]
-    fn focus_panel_grid_navigation_is_a_no_op_past_an_edge() {
-        assert_eq!(FocusPanel::Scenes.left(), FocusPanel::Scenes);
-        assert_eq!(FocusPanel::Scenes.up(), FocusPanel::Scenes);
-        assert_eq!(FocusPanel::Audio.right(), FocusPanel::Audio);
-        assert_eq!(FocusPanel::Audio.up(), FocusPanel::Audio);
-        assert_eq!(FocusPanel::Profiles.left(), FocusPanel::Profiles);
-        assert_eq!(FocusPanel::Profiles.down(), FocusPanel::Profiles);
-        assert_eq!(FocusPanel::Collections.right(), FocusPanel::Collections);
-        assert_eq!(FocusPanel::Collections.down(), FocusPanel::Collections);
     }
 
     fn make_scene(name: &str, hidden: bool) -> SceneState {
@@ -2871,19 +2509,6 @@ mod tests {
         assert!(model.scene_profile.is_none());
     }
 
-    #[test]
-    fn deleting_a_word_from_a_text_field_takes_the_spaces_with_it() {
-        let mut field = TextField {
-            value: "late night  ".to_string(),
-        };
-        field.delete_word();
-        assert_eq!(field.value, "late ");
-        field.delete_word();
-        assert_eq!(field.value, "");
-        field.delete_word();
-        assert_eq!(field.value, "");
-    }
-
     /// Only a snapshot that actually names a *different* current scene should
     /// light up the scenes panel, and only when it arrives through the daemon
     /// path — seeding a model with `set_snapshot` must stay flash-free.
@@ -3025,19 +2650,6 @@ mod tests {
     }
 
     #[test]
-    fn text_field_backspace_drops_one_char_and_tolerates_empty() {
-        let mut field = TextField {
-            value: "кіт".to_string(),
-        };
-        field.backspace();
-        assert_eq!(field.value, "кі");
-
-        let mut empty = TextField::default();
-        empty.backspace();
-        assert_eq!(empty.value, "");
-    }
-
-    #[test]
     fn panel_len_counts_each_list_and_hides_hidden_scenes() {
         let mut model = TuiModel::default();
         model.set_snapshot(ObsSnapshot {
@@ -3111,27 +2723,6 @@ mod tests {
         assert_eq!(
             SceneProfileNameError::Taken.message_key(),
             "tui.panels.scene_profiles.name_taken"
-        );
-    }
-
-    #[test]
-    fn frame_counters_copy_the_four_frame_fields() {
-        let counters = FrameCounters::from_stats(&ObsStats {
-            render_skipped_frames: 1,
-            render_total_frames: 2,
-            output_skipped_frames: 3,
-            output_total_frames: 4,
-            ..ObsStats::default()
-        });
-
-        assert_eq!(
-            counters,
-            FrameCounters {
-                render_skipped: 1,
-                render_total: 2,
-                output_skipped: 3,
-                output_total: 4,
-            }
         );
     }
 
