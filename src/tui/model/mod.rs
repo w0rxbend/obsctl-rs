@@ -767,6 +767,7 @@ impl TuiModel {
 
 #[cfg(test)]
 mod tests {
+    use crate::tui::test_support::{audio_at, hidden_scene, model_with_scenes, scene};
     use time::OffsetDateTime;
 
     use crate::ipc::protocol::LogLevel;
@@ -779,7 +780,7 @@ mod tests {
 
     use super::*;
 
-    use crate::obs::state::{ObsSnapshot, SceneState};
+    use crate::obs::state::ObsSnapshot;
 
     #[test]
     fn count_prefix_accumulates_digits_and_saturates() {
@@ -802,8 +803,7 @@ mod tests {
 
     #[test]
     fn motions_scale_by_the_count_and_stop_at_the_list_ends() {
-        let mut model =
-            model_with_scenes((0..10).map(|i| make_scene(&i.to_string(), false)).collect());
+        let mut model = model_with_scenes((0..10).map(|i| scene(&i.to_string())).collect());
 
         model.move_down_by(4);
         assert_eq!(model.panel_cursor(FocusPanel::Scenes), 4);
@@ -876,23 +876,6 @@ mod tests {
         assert_eq!(model.log_view_start(6), 15);
     }
 
-    fn make_scene(name: &str, hidden: bool) -> SceneState {
-        SceneState {
-            name: name.to_string(),
-            hidden,
-            ..Default::default()
-        }
-    }
-
-    fn model_with_scenes(scenes: Vec<SceneState>) -> TuiModel {
-        let mut model = TuiModel::default();
-        model.set_snapshot(ObsSnapshot {
-            scenes,
-            ..Default::default()
-        });
-        model
-    }
-
     fn model_with_audio(inputs: Vec<AudioState>) -> TuiModel {
         let mut model = TuiModel::default();
         model.set_snapshot(ObsSnapshot {
@@ -903,17 +886,9 @@ mod tests {
         model
     }
 
-    fn audio(name: &str, percent: u8) -> AudioState {
-        AudioState {
-            name: name.to_string(),
-            volume_percent: Some(percent),
-            ..Default::default()
-        }
-    }
-
     #[test]
     fn adjusted_focused_volume_clamps_to_range() {
-        let mut model = model_with_audio(vec![audio("Mic", 98), audio("Desktop", 3)]);
+        let mut model = model_with_audio(vec![audio_at("Mic", 98), audio_at("Desktop", 3)]);
 
         assert_eq!(
             model.adjusted_focused_volume(5),
@@ -950,7 +925,7 @@ mod tests {
 
     #[test]
     fn set_audio_volume_local_updates_percent_mul_and_db_together() {
-        let mut model = model_with_audio(vec![audio("Mic", 50), audio("Desktop", 50)]);
+        let mut model = model_with_audio(vec![audio_at("Mic", 50), audio_at("Desktop", 50)]);
 
         model.set_audio_volume_local("Desktop", 75);
 
@@ -969,7 +944,7 @@ mod tests {
 
     #[test]
     fn set_audio_volume_local_ignores_unknown_input() {
-        let mut model = model_with_audio(vec![audio("Mic", 50)]);
+        let mut model = model_with_audio(vec![audio_at("Mic", 50)]);
         // Must not panic or mutate anything for a name that isn't present.
         model.set_audio_volume_local("Nonexistent", 10);
         assert_eq!(model.audio_inputs()[0].volume_percent, Some(50));
@@ -978,10 +953,10 @@ mod tests {
     #[test]
     fn scenes_excludes_hidden() {
         let model = model_with_scenes(vec![
-            make_scene("visible_a", false),
-            make_scene("hidden_x", true),
-            make_scene("visible_b", false),
-            make_scene("hidden_y", true),
+            scene("visible_a"),
+            hidden_scene("hidden_x"),
+            scene("visible_b"),
+            hidden_scene("hidden_y"),
         ]);
 
         let visible: Vec<&str> = model.scenes().iter().map(|s| s.name.as_str()).collect();
@@ -990,10 +965,7 @@ mod tests {
 
     #[test]
     fn cursor_stays_zero_when_all_scenes_hidden() {
-        let mut model = model_with_scenes(vec![
-            make_scene("hidden_a", true),
-            make_scene("hidden_b", true),
-        ]);
+        let mut model = model_with_scenes(vec![hidden_scene("hidden_a"), hidden_scene("hidden_b")]);
         model.set_panel_cursor(FocusPanel::Scenes, 5); // set an out-of-bounds cursor before clamping
         model.clamp_cursors();
 
@@ -1211,8 +1183,7 @@ mod tests {
     /// "move the theme cursor" in the picker, decided in one place.
     #[test]
     fn vertical_motions_follow_the_screen_that_is_up() {
-        let mut model =
-            model_with_scenes((0..10).map(|i| make_scene(&i.to_string(), false)).collect());
+        let mut model = model_with_scenes((0..10).map(|i| scene(&i.to_string())).collect());
 
         model.nav_down(3);
         assert_eq!(model.panel_cursor(FocusPanel::Scenes), 3);
@@ -1365,11 +1336,7 @@ mod tests {
 
     #[test]
     fn nav_up_on_the_dashboard_moves_the_focused_cursor_and_stops_at_zero() {
-        let mut model = model_with_scenes(vec![
-            make_scene("A", false),
-            make_scene("B", false),
-            make_scene("C", false),
-        ]);
+        let mut model = model_with_scenes(vec![scene("A"), scene("B"), scene("C")]);
         model.set_panel_cursor(FocusPanel::Scenes, 2);
 
         model.nav_up(1);
@@ -1469,8 +1436,8 @@ mod tests {
     fn panel_len_counts_each_list_and_hides_hidden_scenes() {
         let mut model = TuiModel::default();
         model.set_snapshot(ObsSnapshot {
-            scenes: vec![make_scene("A", false), make_scene("B", true)],
-            audio_inputs: vec![audio("Mic", 50)],
+            scenes: vec![scene("A"), hidden_scene("B")],
+            audio_inputs: vec![audio_at("Mic", 50)],
             profiles: vec!["Default".to_string(), "Streaming".to_string()],
             scene_collections: vec!["Podcast".to_string()],
             ..Default::default()
@@ -1496,8 +1463,8 @@ mod tests {
     fn focused_rows_follow_the_cursors() {
         let mut model = TuiModel::default();
         model.set_snapshot(ObsSnapshot {
-            scenes: vec![make_scene("A", false), make_scene("B", false)],
-            audio_inputs: vec![audio("Mic", 50), audio("Desktop", 80)],
+            scenes: vec![scene("A"), scene("B")],
+            audio_inputs: vec![audio_at("Mic", 50), audio_at("Desktop", 80)],
             ..Default::default()
         });
         model.set_panel_cursor(FocusPanel::Scenes, 1);

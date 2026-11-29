@@ -142,6 +142,7 @@ fn name_and_alias(name: &str, alias: Option<&str>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tui::test_support::{aliased_audio, aliased_scene};
     use crate::{
         obs::state::{AudioState, ObsSnapshot, SceneState},
         tui::model::TuiModel,
@@ -155,22 +156,6 @@ mod tests {
             ..Default::default()
         });
         model
-    }
-
-    fn scene(name: &str, alias: Option<&str>) -> SceneState {
-        SceneState {
-            name: name.to_string(),
-            alias: alias.map(|a| a.to_string()),
-            ..Default::default()
-        }
-    }
-
-    fn audio(name: &str, alias: Option<&str>) -> AudioState {
-        AudioState {
-            name: name.to_string(),
-            alias: alias.map(|a| a.to_string()),
-            ..Default::default()
-        }
     }
 
     /// Three commands start with `sc`, and all three are offered.
@@ -191,7 +176,7 @@ mod tests {
 
     #[test]
     fn candidates_keep_whichever_palette_prefix_was_typed() {
-        let model = make_model(vec![scene("main", None)], vec![]);
+        let model = make_model(vec![aliased_scene("main", None)], vec![]);
         assert_eq!(
             compute(":sc", &model.completion_source()),
             vec![
@@ -242,9 +227,9 @@ mod tests {
     fn scene_arg_filter() {
         let model = make_model(
             vec![
-                scene("main", None),
-                scene("media", Some("m2")),
-                scene("overlay", None),
+                aliased_scene("main", None),
+                aliased_scene("media", Some("m2")),
+                aliased_scene("overlay", None),
             ],
             vec![],
         );
@@ -282,7 +267,10 @@ mod tests {
     #[test]
     fn scene_arg_command_match_is_case_insensitive_and_preserves_typed_command() {
         let model = make_model(
-            vec![scene("main", None), scene("media", Some("m2"))],
+            vec![
+                aliased_scene("main", None),
+                aliased_scene("media", Some("m2")),
+            ],
             vec![],
         );
         let result = compute("/SCENE m", &model.completion_source());
@@ -295,7 +283,10 @@ mod tests {
     #[test]
     fn set_scene_alias_arg_filter_preserves_typed_command() {
         let model = make_model(
-            vec![scene("main", None), scene("media", Some("m2"))],
+            vec![
+                aliased_scene("main", None),
+                aliased_scene("media", Some("m2")),
+            ],
             vec![],
         );
         let result = compute("/set-scene m", &model.completion_source());
@@ -310,9 +301,9 @@ mod tests {
         let model = make_model(
             vec![],
             vec![
-                audio("mic", None),
-                audio("music", Some("m-bg")),
-                audio("desktop", None),
+                aliased_audio("mic", None),
+                aliased_audio("music", Some("m-bg")),
+                aliased_audio("desktop", None),
             ],
         );
         let result = compute("/mute m", &model.completion_source());
@@ -324,7 +315,10 @@ mod tests {
 
     #[test]
     fn audio_arg_command_match_is_case_insensitive_and_preserves_typed_command() {
-        let model = make_model(vec![], vec![audio("mic", None), audio("Mic Aux", None)]);
+        let model = make_model(
+            vec![],
+            vec![aliased_audio("mic", None), aliased_audio("Mic Aux", None)],
+        );
         let result = compute("/MUTE mic", &model.completion_source());
         assert_eq!(
             result,
@@ -336,7 +330,10 @@ mod tests {
 
     #[test]
     fn volume_alias_arg_filter_preserves_typed_command() {
-        let model = make_model(vec![], vec![audio("mic", None), audio("Mic Aux", None)]);
+        let model = make_model(
+            vec![],
+            vec![aliased_audio("mic", None), aliased_audio("Mic Aux", None)],
+        );
         let result = compute("/volume mic", &model.completion_source());
         assert_eq!(
             result,
@@ -349,9 +346,9 @@ mod tests {
         let model = make_model(
             vec![],
             vec![
-                audio("Mic Aux", None),
-                audio("mIc", None),
-                audio("music", None),
+                aliased_audio("Mic Aux", None),
+                aliased_audio("mIc", None),
+                aliased_audio("music", None),
             ],
         );
         let result = compute("/mute mic", &model.completion_source());
@@ -389,7 +386,10 @@ mod tests {
     /// arguments and the command would fail.
     #[test]
     fn spaced_names_complete_quoted() {
-        let model = make_model(vec![scene("Cam 1", None), scene("Main", None)], vec![]);
+        let model = make_model(
+            vec![aliased_scene("Cam 1", None), aliased_scene("Main", None)],
+            vec![],
+        );
         assert_eq!(
             compute(":scene C", &model.completion_source()),
             vec![":scene \"Cam 1\"".to_string()]
@@ -400,7 +400,10 @@ mod tests {
     /// nor survives into the candidate.
     #[test]
     fn a_typed_quote_still_filters_by_the_name() {
-        let model = make_model(vec![scene("Cam 1", None), scene("Main", None)], vec![]);
+        let model = make_model(
+            vec![aliased_scene("Cam 1", None), aliased_scene("Main", None)],
+            vec![],
+        );
         assert_eq!(
             compute(":scene \"C", &model.completion_source()),
             vec![":scene \"Cam 1\"".to_string()]
@@ -417,8 +420,11 @@ mod tests {
     #[test]
     fn every_offered_completion_parses() {
         let model = make_model(
-            vec![scene("Cam 1", None), scene("Cam \"A\"", None)],
-            vec![audio("Mic Aux", None)],
+            vec![
+                aliased_scene("Cam 1", None),
+                aliased_scene("Cam \"A\"", None),
+            ],
+            vec![aliased_audio("Mic Aux", None)],
         );
         for input in [":scene ", ":mute "] {
             for candidate in compute(input, &model.completion_source()) {
@@ -434,7 +440,7 @@ mod tests {
     /// back: a quote and a backslash round-trip through the parser.
     #[test]
     fn quoted_candidates_escape_inner_quotes_and_backslashes() {
-        let model = make_model(vec![scene("Cam \"A\"", None)], vec![]);
+        let model = make_model(vec![aliased_scene("Cam \"A\"", None)], vec![]);
         let candidates = compute(":scene ", &model.completion_source());
         assert_eq!(candidates, vec![":scene \"Cam \\\"A\\\"\"".to_string()]);
         assert_eq!(

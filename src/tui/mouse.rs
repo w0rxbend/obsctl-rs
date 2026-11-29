@@ -414,7 +414,8 @@ fn panel_mouse(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::obs::state::{AudioState, ObsSnapshot, SceneState};
+    use crate::obs::state::{AudioState, ObsSnapshot};
+    use crate::tui::test_support::{model_with_scenes, numbered_scenes};
 
     fn hits_main() -> Hitboxes {
         Hitboxes {
@@ -449,25 +450,9 @@ mod tests {
         }
     }
 
-    fn scene(name: &str) -> SceneState {
-        SceneState {
-            name: name.to_string(),
-            ..Default::default()
-        }
-    }
-
-    fn model_with_scenes(count: usize) -> TuiModel {
-        let mut model = TuiModel::default();
-        model.set_snapshot(ObsSnapshot {
-            scenes: (0..count).map(|i| scene(&format!("scene{i}"))).collect(),
-            ..Default::default()
-        });
-        model
-    }
-
     #[test]
     fn clicking_a_row_focuses_its_panel_and_selects_that_row() {
-        let model = model_with_scenes(5);
+        let model = model_with_scenes(numbered_scenes(5));
         // Panel starts at y=0; the border eats row 0, so row 3 is item 2.
         let action = handle_mouse(&model, &hits_main(), click(5, 3));
         assert_eq!(action, Some(TuiAction::SelectIndex(FocusPanel::Scenes, 2)));
@@ -475,7 +460,7 @@ mod tests {
 
     #[test]
     fn clicking_the_already_selected_row_of_the_focused_panel_activates_it() {
-        let mut model = model_with_scenes(5);
+        let mut model = model_with_scenes(numbered_scenes(5));
         model.focus = FocusPanel::Scenes;
         model.set_panel_cursor(FocusPanel::Scenes, 2);
         let action = handle_mouse(&model, &hits_main(), click(5, 3));
@@ -492,7 +477,7 @@ mod tests {
 
     #[test]
     fn clicking_a_panel_border_or_past_the_last_row_does_nothing() {
-        let model = model_with_scenes(2);
+        let model = model_with_scenes(numbered_scenes(2));
         assert_eq!(handle_mouse(&model, &hits_main(), click(5, 0)), None);
         // Only two items, so row 5 is empty space inside the panel.
         assert_eq!(handle_mouse(&model, &hits_main(), click(5, 5)), None);
@@ -544,7 +529,7 @@ mod tests {
     /// cursor.
     #[test]
     fn clicks_below_the_fold_resolve_against_the_scrolled_window() {
-        let mut model = model_with_scenes(40);
+        let mut model = model_with_scenes(numbered_scenes(40));
         model.set_panel_cursor(FocusPanel::Scenes, 39);
 
         let hits = Hitboxes {
@@ -561,7 +546,7 @@ mod tests {
 
     #[test]
     fn the_wheel_moves_the_cursor_within_the_hovered_panel() {
-        let mut model = model_with_scenes(20);
+        let mut model = model_with_scenes(numbered_scenes(20));
         model.set_panel_cursor(FocusPanel::Scenes, 10);
         assert_eq!(
             handle_mouse(
@@ -579,7 +564,7 @@ mod tests {
 
     #[test]
     fn the_wheel_over_the_logs_pane_scrolls_history_instead() {
-        let model = model_with_scenes(3);
+        let model = model_with_scenes(numbered_scenes(3));
         assert_eq!(
             handle_mouse(
                 &model,
@@ -600,7 +585,7 @@ mod tests {
 
     #[test]
     fn clicking_the_command_bar_opens_the_palette_at_the_configured_prefix() {
-        let mut model = model_with_scenes(3);
+        let mut model = model_with_scenes(numbered_scenes(3));
         assert_eq!(
             handle_mouse(&model, &hits_main(), click(10, 27)),
             Some(TuiAction::OpenPalette {
@@ -615,7 +600,7 @@ mod tests {
 
     #[test]
     fn right_click_cancels_like_escape() {
-        let mut model = model_with_scenes(3);
+        let mut model = model_with_scenes(numbered_scenes(3));
         let right = MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Right),
             column: 5,
@@ -635,7 +620,7 @@ mod tests {
 
     #[test]
     fn motion_and_drag_events_are_ignored() {
-        let model = model_with_scenes(5);
+        let model = model_with_scenes(numbered_scenes(5));
         for kind in [
             MouseEventKind::Moved,
             MouseEventKind::Drag(MouseButton::Left),

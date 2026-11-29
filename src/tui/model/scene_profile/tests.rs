@@ -4,23 +4,7 @@
 use super::*;
 use crate::obs::state::{ObsSnapshot, SceneProfileState, SceneState};
 use crate::tui::model::{TextField, TuiModel};
-
-fn make_scene(name: &str, hidden: bool) -> SceneState {
-    SceneState {
-        name: name.to_string(),
-        hidden,
-        ..Default::default()
-    }
-}
-
-fn model_with_scenes(scenes: Vec<SceneState>) -> TuiModel {
-    let mut model = TuiModel::default();
-    model.set_snapshot(ObsSnapshot {
-        scenes,
-        ..Default::default()
-    });
-    model
-}
+use crate::tui::test_support::{model_with_scenes, names, scene};
 
 // --- the scene-profile editor ---
 
@@ -632,7 +616,7 @@ fn scene_profile_names_keep_the_snapshot_order() {
 
 #[test]
 fn editor_reports_no_stale_entry_for_a_duplicate_spelling() {
-    let mut model = model_with_scenes(vec![make_scene("Main", false)]);
+    let mut model = model_with_scenes(vec![scene("Main")]);
     model.open_scene_profiles();
     let editor = model.scene_profile.as_mut().unwrap();
     editor.hidden = names(&["Main", "main"]).into_iter().collect();
@@ -648,13 +632,9 @@ fn editor_reports_no_stale_entry_for_a_duplicate_spelling() {
     );
 }
 
-fn names(list: &[&str]) -> Vec<String> {
-    list.iter().map(|name| name.to_string()).collect()
-}
-
 #[test]
 fn picker_counts_duplicate_spellings_twice_currently() {
-    let model = model_with_scenes(vec![make_scene("Main", false), make_scene("Live", false)]);
+    let model = model_with_scenes(vec![scene("Main"), scene("Live")]);
     assert_eq!(
         model
             .scene_catalog()
@@ -665,7 +645,7 @@ fn picker_counts_duplicate_spellings_twice_currently() {
 
 #[test]
 fn picker_matches_a_case_variant_spelling() {
-    let model = model_with_scenes(vec![make_scene("Main", false), make_scene("Live", false)]);
+    let model = model_with_scenes(vec![scene("Main"), scene("Live")]);
     assert_eq!(model.scene_catalog().scenes_matching(&names(&["MAIN"])), 1);
 }
 
