@@ -1,0 +1,65 @@
+//! What the TUI is started with: refresh rate, appearance and config path.
+
+use std::path::PathBuf;
+
+use crate::tui::model::DEFAULT_PALETTE_PREFIX;
+use crate::tui::theme::Theme;
+
+/// Everything the TUI needs from the config to start up. Bundled rather than
+/// passed positionally because the list only grows.
+#[derive(Debug, Clone)]
+pub struct TuiOptions {
+    pub refresh_ms: u64,
+    pub theme: Theme,
+    pub show_icons: bool,
+    pub advanced_ui: bool,
+    /// Whether to put the terminal into mouse-reporting mode. Off leaves the
+    /// terminal's own click-to-select working (see `ui.mouse`).
+    pub mouse: bool,
+    /// Character the command line opens with (`ui.command_palette_prefix`).
+    pub palette_prefix: char,
+    pub config_path: Option<PathBuf>,
+}
+
+impl TuiOptions {
+    /// Translate the `ui` section of an already-loaded config into the TUI's
+    /// appearance and input options: refresh interval, built-in theme id or
+    /// the `ui.custom_theme` palette, icons, mouse, command-palette prefix.
+    ///
+    /// This used to read the config file itself and silently substitute
+    /// defaults when the read failed — the third read of the same file in one
+    /// launch, and a swallowed error that could disagree with what the rest of
+    /// the launch had decided. It is now a plain transformation with no I/O:
+    /// the caller has already read the file once and reported any problem, and
+    /// passes in the path it used.
+    pub fn from_config(
+        config: &crate::config::model::Config,
+        config_path: Option<PathBuf>,
+    ) -> Self {
+        Self {
+            refresh_ms: config.ui.refresh_interval_ms,
+            theme: Theme::resolve(&config.ui.theme, config.ui.custom_theme.as_ref()),
+            show_icons: config.ui.show_icons,
+            advanced_ui: config.ui.advanced_ui,
+            mouse: config.ui.mouse,
+            palette_prefix: crate::domain::parser::palette_prefix_or_default(
+                &config.ui.command_palette_prefix,
+            ),
+            config_path,
+        }
+    }
+}
+
+impl Default for TuiOptions {
+    fn default() -> Self {
+        Self {
+            refresh_ms: 250,
+            theme: Theme::default_theme(),
+            show_icons: true,
+            advanced_ui: true,
+            mouse: true,
+            palette_prefix: DEFAULT_PALETTE_PREFIX,
+            config_path: None,
+        }
+    }
+}

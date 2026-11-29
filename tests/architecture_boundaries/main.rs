@@ -117,8 +117,16 @@ fn scanner_sees_known_production_edges() {
         "crate::cli::router::run",
         ReferenceKind::Inline
     ));
-    assert!(has_edge("src/tui/app.rs", "crate::ipc", ReferenceKind::Use));
-    assert!(has_edge("src/tui/app.rs", "crossterm", ReferenceKind::Use));
+    assert!(has_edge(
+        "src/tui/app/event_loop.rs",
+        "crate::ipc",
+        ReferenceKind::Use
+    ));
+    assert!(has_edge(
+        "src/tui/app/event_loop.rs",
+        "crossterm",
+        ReferenceKind::Use
+    ));
 }
 
 fn describe_new((id, file, target): &ViolationKey, reference: &Reference) -> String {
