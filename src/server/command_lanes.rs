@@ -125,7 +125,7 @@ mod tests {
     fn test_lanes() -> ExecutorLanes {
         let hub = Arc::new(BroadcastHub::new());
         let state = StateStore::new(Arc::clone(&hub));
-        let (reconnect_tx, _reconnect_rx) = mpsc::channel::<()>(4);
+        let (reconnect, _reconnect_rx) = crate::server::shared::reconnect::reconnect_channel();
         let (shutdown_tx, _shutdown_rx) = tokio::sync::watch::channel(false);
 
         ExecutorLanes::new(CommandExecutor::new(CommandExecutorConfig {
@@ -137,7 +137,7 @@ mod tests {
             ),
             socket_path: PathBuf::from("/tmp/obsctl-lanes-test.sock"),
             registry: ClientRegistry::new(),
-            reconnect_tx,
+            reconnect,
             shutdown_tx,
             hub,
         }))

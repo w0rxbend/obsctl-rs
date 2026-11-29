@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tokio::sync::{Mutex, mpsc, watch};
+use tokio::sync::{Mutex, watch};
 
 use crate::config::model::Config;
 use crate::ipc::broadcast::BroadcastHub;
@@ -15,6 +15,7 @@ use crate::obs::state::ObsSnapshot;
 use crate::runtime::shutdown;
 use crate::server::shared::config_store::ConfigStore;
 use crate::server::shared::obs_link::ObsLink;
+use crate::server::shared::reconnect::reconnect_channel;
 use crate::server::{
     command_executor::{CommandExecutor, CommandExecutorConfig},
     command_lanes::ExecutorLanes,
@@ -81,7 +82,7 @@ impl DaemonServices {
         let registry = ClientRegistry::new();
 
         let (shutdown_tx, shutdown_rx) = shutdown::channel();
-        let (reconnect_tx, reconnect_rx) = mpsc::channel::<()>(4);
+        let (reconnect, reconnect_rx) = reconnect_channel();
 
         let executor = CommandExecutor::new(CommandExecutorConfig {
             state: state.clone(),
@@ -89,7 +90,7 @@ impl DaemonServices {
             config: ConfigStore::new(Arc::clone(&config_shared), config_path),
             socket_path,
             registry: registry.clone(),
-            reconnect_tx,
+            reconnect,
             shutdown_tx: shutdown_tx.clone(),
             hub: Arc::clone(&hub),
         });

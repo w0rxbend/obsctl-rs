@@ -40,6 +40,7 @@ use crate::obs::{
 };
 use crate::server::shared::config_store::{ConfigStore, FileLock};
 use crate::server::shared::obs_link::ObsLink;
+use crate::server::shared::reconnect::ReconnectHandle;
 use crate::server::{
     command_args::{
         optional_string, parse_server_command, required_string, required_string_array,
@@ -61,7 +62,7 @@ pub struct CommandExecutorConfig {
     pub config: ConfigStore,
     pub socket_path: PathBuf,
     pub registry: ClientRegistry,
-    pub reconnect_tx: mpsc::Sender<()>,
+    pub reconnect: ReconnectHandle,
     pub shutdown_tx: tokio::sync::watch::Sender<bool>,
     pub hub: Arc<BroadcastHub>,
 }
@@ -73,7 +74,7 @@ pub struct CommandExecutor {
     socket_path: PathBuf,
     registry: ClientRegistry,
     started_at: Instant,
-    reconnect_tx: mpsc::Sender<()>,
+    reconnect: ReconnectHandle,
     shutdown_tx: tokio::sync::watch::Sender<bool>,
     log: ServerLog,
 }
@@ -87,7 +88,7 @@ impl CommandExecutor {
             socket_path: cfg.socket_path,
             registry: cfg.registry,
             started_at: Instant::now(),
-            reconnect_tx: cfg.reconnect_tx,
+            reconnect: cfg.reconnect,
             shutdown_tx: cfg.shutdown_tx,
             log: ServerLog::new(cfg.hub, "obsctl_rs::server::command_executor"),
         }
@@ -724,10 +725,7 @@ impl CommandExecutor {
     /// success meant every later `obsctl reconnect` printed a confirmation,
     /// exited 0, and did nothing at all.
     async fn cmd_reconnect_obs(&self) -> Result<Value> {
-        self.reconnect_tx
-            .send(())
-            .await
-            .map_err(|_| ObsctlError::ObsUnavailable)?;
+        self.reconnect.request()?;
         Ok(json!({ "message": "reconnect triggered" }))
     }
 

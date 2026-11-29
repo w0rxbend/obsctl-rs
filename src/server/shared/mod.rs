@@ -3,3 +3,4 @@
 
 pub mod config_store;
 pub mod obs_link;
+pub mod reconnect;
