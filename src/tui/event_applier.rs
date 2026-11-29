@@ -6,13 +6,20 @@ use crate::{
     tui::model::{TuiLogEntry, TuiModel},
 };
 
-/// Apply an incoming server message to the model.
-/// Returns `true` if an immediate redraw is warranted, `false` for
-/// high-frequency events (meters) that the ticker can catch at its
-/// normal refresh rate.
-pub fn apply_server_message(model: &mut TuiModel, msg: ServerMessage) -> bool {
+/// Whether applying a message calls for a frame now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Redraw {
+    Yes,
+    No,
+}
+
+/// Apply an incoming server message to the model. `Redraw::No` for messages
+/// that change nothing on screen, and for the high-frequency meter events,
+/// which the ticker draws at its normal rate.
+pub fn apply_server_message(model: &mut TuiModel, msg: ServerMessage) -> Redraw {
+    // A reply on the event stream is not for the event applier.
     let ServerMessage::Event { topic, data } = msg else {
-        return true;
+        return Redraw::No;
     };
 
     match topic {
@@ -30,14 +37,14 @@ pub fn apply_server_message(model: &mut TuiModel, msg: ServerMessage) -> bool {
                 // "connected" — a state the user cannot tell from a quiet OBS.
                 Err(error) => report(model, "tui.events.undecodable_state", &error),
             }
-            true
+            Redraw::Yes
         }
         Topic::Logs => {
             match serde_json::from_value::<LogEvent>(data) {
                 Ok(event) => model.push_log(log_entry(event)),
                 Err(error) => report(model, "tui.events.undecodable_log", &error),
             }
-            true
+            Redraw::Yes
         }
         Topic::Events => match serde_json::from_value::<ObsEventPayload>(data) {
             Ok(ObsEventPayload::InputVolumeMeters { inputs }) => {
@@ -46,17 +53,16 @@ pub fn apply_server_message(model: &mut TuiModel, msg: ServerMessage) -> bool {
                 }
                 // Meters arrive many times a second; let the ticker redraw at
                 // its normal rate rather than once per reading.
-                false
+                Redraw::No
             }
             // A variant this build knows about but does not act on here. Not a
             // problem, and not worth putting in front of the user.
-            Ok(_) => {
-                tracing::debug!("unhandled TOPIC_EVENTS payload variant");
-                true
-            }
+            // The snapshot that follows carries whatever these events change;
+            // on their own they change nothing on screen.
+            Ok(_) => Redraw::No,
             Err(error) => {
                 report(model, "tui.events.undecodable_event", &error);
-                true
+                Redraw::Yes
             }
         },
     }
@@ -103,7 +109,7 @@ mod tests {
         let mut model = TuiModel::default();
         let redraw = apply_server_message(&mut model, state_event(serde_json::json!({})));
 
-        assert!(redraw, "the frame should still be redrawn");
+        assert_eq!(redraw, Redraw::Yes, "the frame should still be redrawn");
         assert!(
             model.snapshot().is_none(),
             "a snapshot that failed to parse must not be applied"
@@ -122,7 +128,10 @@ mod tests {
         let mut model = TuiModel::default();
         let snapshot = serde_json::to_value(crate::snapshot::ObsSnapshot::default()).unwrap();
 
-        assert!(apply_server_message(&mut model, state_event(snapshot)));
+        assert_eq!(
+            apply_server_message(&mut model, state_event(snapshot)),
+            Redraw::Yes
+        );
         assert!(model.snapshot().is_some());
         assert!(model.connected_to_daemon());
         assert!(
@@ -142,8 +151,20 @@ mod tests {
             },
         );
 
-        assert!(redraw);
+        assert_eq!(redraw, Redraw::Yes);
         let entry = model.logs.entries().back().expect("expected a log entry");
         assert_eq!(entry.level, LogLevel::Warn);
+    }
+
+    /// An event the TUI does not act on leaves the model as it was, so it
+    /// is no reason to draw a frame.
+    #[test]
+    fn an_ignored_event_does_not_ask_for_a_redraw() {
+        let mut model = TuiModel::default();
+        let event = ServerMessage::Event {
+            topic: Topic::Events,
+            data: serde_json::to_value(ObsEventPayload::SceneListChanged).unwrap(),
+        };
+        assert_eq!(apply_server_message(&mut model, event), Redraw::No);
     }
 }

@@ -2,6 +2,7 @@
 //! the user quits.
 
 mod event_loop;
+mod frame_scheduler;
 mod options;
 mod splash;
 mod tasks;

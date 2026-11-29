@@ -11,12 +11,13 @@ use rust_i18n::t;
 use time::OffsetDateTime;
 use tokio::sync::mpsc;
 
+use super::frame_scheduler::FrameScheduler;
 use super::options::TuiOptions;
 use super::tasks::spawn_volume_debouncer;
 use crate::error::Result;
 use crate::ipc::protocol::{LogLevel, ServerMessage};
 use crate::tui::appearance::AppearancePrefs;
-use crate::tui::event_applier::apply_server_message;
+use crate::tui::event_applier::{Redraw, apply_server_message};
 use crate::tui::gateway::session::{SessionForwarder, TuiEventSession};
 use crate::tui::hitboxes::Hitboxes;
 use crate::tui::input::handle_key;
@@ -142,8 +143,10 @@ pub(super) async fn run_loop(
 
     let mut events = EventStream::new();
     let mut ticker = tokio::time::interval(refresh);
+    let mut frames = FrameScheduler::new(FrameScheduler::MIN_INTERVAL);
 
     loop {
+        let frame_deadline = frames.deadline();
         let flow = tokio::select! {
             _ = ticker.tick() => {
                 model.anim.tick();
@@ -154,7 +157,7 @@ pub(super) async fn run_loop(
             // runs, so the channel never closes; the pattern only says so.
             Some(forwarded) = channels.ipc_rx.recv() => {
                 match forwarded {
-                    Ok(msg) => Flow::redraw_if(apply_server_message(&mut model, msg)),
+                    Ok(msg) => Flow::redraw_if(apply_server_message(&mut model, msg) == Redraw::Yes),
                     Err(e) => {
                         model.daemon_link.mark_disconnected();
                         model.set_error(
@@ -164,6 +167,10 @@ pub(super) async fn run_loop(
                     }
                 }
             }
+
+            // A frame was held back by the minimum interval; wake to draw it.
+            _ = tokio::time::sleep_until(frame_deadline.unwrap_or_else(std::time::Instant::now).into()),
+                if frame_deadline.is_some() => Flow::idle(),
 
             maybe_status = channels.status_rx.recv() => {
                 match maybe_status {
@@ -193,6 +200,9 @@ pub(super) async fn run_loop(
             Flow::Quit(code) => return Ok(code),
             Flow::Continue { redraw } => {
                 if redraw {
+                    frames.mark_dirty();
+                }
+                if frames.take_frame(std::time::Instant::now()) {
                     draw(terminal, &model, &mut hits)?;
                 }
             }
