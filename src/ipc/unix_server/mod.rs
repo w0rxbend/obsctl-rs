@@ -179,7 +179,7 @@ impl AcceptBackoff {
 mod tests {
 
     use super::connection::SessionSubscriptions;
-    use super::handlers::{handle_line, sanitize_response_id};
+    use super::handlers::{SessionContext, handle_line, sanitize_response_id};
     use super::writer::SessionWriter;
     use crate::ipc::broadcast::BroadcastHub;
     use crate::ipc::codec::decode;
@@ -285,8 +285,10 @@ mod tests {
             })
             .unwrap(),
             &mut subs,
-            &command_tx,
-            &writer,
+            &SessionContext {
+                command_tx: &command_tx,
+                writer: &writer,
+            },
         )
         .await;
         assert_eq!(handled, SessionControl::Close);
@@ -312,8 +314,10 @@ mod tests {
             })
             .unwrap(),
             &mut subs,
-            &command_tx,
-            &writer,
+            &SessionContext {
+                command_tx: &command_tx,
+                writer: &writer,
+            },
         )
         .await;
         assert_eq!(handled, SessionControl::Close);
@@ -342,8 +346,10 @@ mod tests {
             })
             .unwrap(),
             &mut subs,
-            &command_tx,
-            &writer,
+            &SessionContext {
+                command_tx: &command_tx,
+                writer: &writer,
+            },
         )
         .await;
         assert_eq!(handled, SessionControl::Continue);
@@ -428,8 +434,10 @@ mod tests {
             })
             .unwrap(),
             &mut subs,
-            &command_tx,
-            &writer,
+            &SessionContext {
+                command_tx: &command_tx,
+                writer: &writer,
+            },
         )
         .await;
         assert_eq!(handled, SessionControl::Close);
@@ -455,8 +463,10 @@ mod tests {
             })
             .unwrap(),
             &mut subs,
-            &command_tx,
-            &writer,
+            &SessionContext {
+                command_tx: &command_tx,
+                writer: &writer,
+            },
         )
         .await;
         assert_eq!(handled, SessionControl::Close);
@@ -482,8 +492,10 @@ mod tests {
             })
             .unwrap(),
             &mut subs,
-            &command_tx,
-            &writer,
+            &SessionContext {
+                command_tx: &command_tx,
+                writer: &writer,
+            },
         )
         .await;
         assert_eq!(handled, SessionControl::Continue);

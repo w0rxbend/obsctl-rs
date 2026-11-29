@@ -10,7 +10,7 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{mpsc, watch};
 use tracing::{debug, warn};
 
-use super::handlers::handle_line;
+use super::handlers::{SessionContext, handle_line};
 use super::writer::SessionWriter;
 use super::{SessionControl, shutdown_requested};
 use crate::ipc::broadcast::BroadcastHub;
@@ -56,6 +56,10 @@ pub(super) async fn run_session(
     let writer = SessionWriter(write_tx);
 
     let mut subs = SessionSubscriptions::default();
+    let ctx = SessionContext {
+        command_tx: &command_tx,
+        writer: &writer,
+    };
     let mut state_rx = hub.subscribe_state();
     let mut events_rx = hub.subscribe_events();
     let mut logs_rx = hub.subscribe_logs();
@@ -81,9 +85,7 @@ pub(super) async fn run_session(
                         // request; ignore it rather than end the session.
                         let trimmed = frame.trim_end_matches(['\n', '\r']);
                         if !trimmed.is_empty()
-                            && handle_line(
-                                trimmed, &mut subs, &command_tx, &writer,
-                            ).await == SessionControl::Close
+                            && handle_line(trimmed, &mut subs, &ctx).await == SessionControl::Close
                         {
                             break;
                         }

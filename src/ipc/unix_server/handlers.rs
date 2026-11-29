@@ -14,11 +14,18 @@ use crate::ipc::protocol::{
     Topic, normalize_subscribe_topics, validate_command_name, validate_ipc_request_id,
 };
 
+/// What every handler of one session needs: where its commands go and where
+/// its replies are written. The subscription set stays a separate `&mut`
+/// argument, since only subscribing changes it.
+pub(super) struct SessionContext<'a> {
+    pub(super) command_tx: &'a mpsc::Sender<CommandDispatch>,
+    pub(super) writer: &'a SessionWriter,
+}
+
 pub(super) async fn handle_line(
     line: &str,
     subs: &mut SessionSubscriptions,
-    command_tx: &mpsc::Sender<CommandDispatch>,
-    writer: &SessionWriter,
+    ctx: &SessionContext<'_>,
 ) -> SessionControl {
     let msg = match decode::<ClientMessage>(line) {
         Ok(m) => m,
@@ -29,12 +36,8 @@ pub(super) async fn handle_line(
     };
 
     match msg {
-        ClientMessage::Command { id, command } => {
-            handle_command(id, command, command_tx, writer).await
-        }
-        ClientMessage::Subscribe { id, topics } => {
-            handle_subscribe(id, topics, subs, command_tx, writer).await
-        }
+        ClientMessage::Command { id, command } => handle_command(id, command, ctx).await,
+        ClientMessage::Subscribe { id, topics } => handle_subscribe(id, topics, subs, ctx).await,
     }
 }
 
@@ -42,9 +45,9 @@ pub(super) async fn handle_line(
 async fn handle_command(
     id: String,
     command: CommandPayload,
-    command_tx: &mpsc::Sender<CommandDispatch>,
-    writer: &SessionWriter,
+    ctx: &SessionContext<'_>,
 ) -> SessionControl {
+    let writer = ctx.writer;
     if let Err(error) = validate_ipc_request_id(&id) {
         return writer
             .reject(id, PublicErrorCode::IpcProtocolError, &error)
@@ -57,7 +60,7 @@ async fn handle_command(
     }
 
     let request_id = id.clone();
-    let dispatched = dispatch_and_forward(command_tx, writer, id, command, |reply, request_id| {
+    let dispatched = dispatch_and_forward(ctx, id, command, |reply, request_id| {
         Some(reply.unwrap_or_else(|| {
             err_response(
                 request_id.to_string(),
@@ -90,15 +93,15 @@ async fn handle_command(
 /// else until the command finished, so the wait is spawned and the read
 /// loop goes straight back to the socket.
 async fn dispatch_and_forward(
-    command_tx: &mpsc::Sender<CommandDispatch>,
-    writer: &SessionWriter,
+    ctx: &SessionContext<'_>,
     request_id: String,
     payload: CommandPayload,
     on_reply: impl FnOnce(Option<ServerMessage>, &str) -> Option<ServerMessage> + Send + 'static,
 ) -> Result<(), ()> {
-    let writer = writer.clone();
+    let writer = ctx.writer.clone();
     let (reply_tx, reply_rx) = oneshot::channel();
-    if command_tx
+    if ctx
+        .command_tx
         .send(CommandDispatch {
             id: request_id.clone(),
             payload,
@@ -130,9 +133,9 @@ async fn handle_subscribe(
     id: String,
     topics: Vec<String>,
     subs: &mut SessionSubscriptions,
-    command_tx: &mpsc::Sender<CommandDispatch>,
-    writer: &SessionWriter,
+    ctx: &SessionContext<'_>,
 ) -> SessionControl {
+    let writer = ctx.writer;
     if let Err(error) = validate_ipc_request_id(&id) {
         return writer
             .reject(id, PublicErrorCode::IpcProtocolError, &error)
@@ -163,21 +166,20 @@ async fn handle_subscribe(
     writer.send(&ack).await;
 
     if needs_initial_state {
-        send_initial_state(command_tx, writer).await;
+        send_initial_state(ctx).await;
     }
 
     SessionControl::Continue
 }
 
 /// Push the current snapshot to a session that has just subscribed to `state`.
-async fn send_initial_state(command_tx: &mpsc::Sender<CommandDispatch>, writer: &SessionWriter) {
+async fn send_initial_state(ctx: &SessionContext<'_>) {
     // get_snapshot returns a Response; re-wrap the payload as a
     // state Event so next_event() on the client side accepts it.
     // An unreachable executor or a dropped handler is ignored silently:
     // this push is best-effort and the session stays usable without it.
     let _ = dispatch_and_forward(
-        command_tx,
-        writer,
+        ctx,
         STATE_INIT_REQUEST_ID.to_string(),
         CommandPayload::simple(ServerCommand::GetSnapshot),
         |reply, _| match reply? {
