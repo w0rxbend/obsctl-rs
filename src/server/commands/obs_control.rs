@@ -1,9 +1,10 @@
 //! Commands that act on OBS: scenes, profiles, collections, audio, outputs.
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use tracing::info;
 
 use super::CommandExecutor;
+use super::reply::message_reply;
 use crate::domain::aliases::resolve;
 use crate::domain::names::ResourceKind;
 use crate::domain::volume::percent_to_mul;
@@ -28,7 +29,7 @@ impl CommandExecutor {
             .request(requests::set_current_program_scene(&obs_name)?)
             .await?;
         info!("Scene set to: {obs_name}");
-        Ok(json!({ "message": format!("scene set: {obs_name}") }))
+        message_reply(format!("scene set: {obs_name}"))
     }
 
     pub(super) async fn cmd_set_profile(&self, args: &Value) -> Result<Value> {
@@ -68,7 +69,7 @@ impl CommandExecutor {
 
         queries::select(&client, selection.kind, &target).await?;
         info!("{} set to: {target}", selection.label);
-        Ok(json!({ "message": format!("{} set: {target}", selection.lowercase_label) }))
+        message_reply(format!("{} set: {target}", selection.lowercase_label))
     }
 
     pub(super) async fn cmd_set_mute(&self, args: &Value, muted: bool) -> Result<Value> {
@@ -79,7 +80,7 @@ impl CommandExecutor {
             .request(requests::set_input_mute(&obs_name, muted)?)
             .await?;
         let action = if muted { "muted" } else { "unmuted" };
-        Ok(json!({ "message": format!("{action}: {obs_name}") }))
+        message_reply(format!("{action}: {obs_name}"))
     }
 
     pub(super) async fn cmd_toggle_mute(&self, args: &Value) -> Result<Value> {
@@ -89,7 +90,7 @@ impl CommandExecutor {
         client
             .request(requests::toggle_input_mute(&obs_name)?)
             .await?;
-        Ok(json!({ "message": format!("mute toggled: {obs_name}") }))
+        message_reply(format!("mute toggled: {obs_name}"))
     }
 
     pub(super) async fn cmd_set_volume(&self, args: &Value) -> Result<Value> {
@@ -103,7 +104,7 @@ impl CommandExecutor {
                 percent_to_mul(percent),
             )?)
             .await?;
-        Ok(json!({ "message": format!("volume set to {percent}%: {obs_name}") }))
+        message_reply(format!("volume set to {percent}%: {obs_name}"))
     }
 
     /// Turn the caller's `target` — which may be an OBS input name, a
@@ -145,7 +146,7 @@ impl CommandExecutor {
         };
 
         info!("{output} {state}");
-        Ok(json!({ "message": format!("{output} {state}") }))
+        message_reply(format!("{output} {state}"))
     }
 
     pub(super) async fn require_obs(&self) -> Result<ObsClient> {

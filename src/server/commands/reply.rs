@@ -6,6 +6,7 @@ use super::CommandExecutor;
 use crate::config::schema::ValidationWarning;
 use crate::error::ObsctlError;
 use crate::error::Result;
+use crate::ipc::protocol::MessageReply;
 
 impl CommandExecutor {
     pub(super) fn log_config_warnings(&self, warnings: &[ValidationWarning], context: &str) {
@@ -40,4 +41,9 @@ impl CommandExecutor {
 pub(super) fn serialize_result<T: serde::Serialize>(result: T, label: &str) -> Result<Value> {
     serde_json::to_value(result)
         .map_err(|e| ObsctlError::ObsRequestFailed(format!("failed to serialize {label}: {e}")))
+}
+
+/// A one-line text reply.
+pub(super) fn message_reply(message: impl Into<String>) -> Result<Value> {
+    serialize_result(MessageReply::new(message), "message reply")
 }

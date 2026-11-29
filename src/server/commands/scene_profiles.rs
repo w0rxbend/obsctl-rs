@@ -1,10 +1,11 @@
 //! The scene-profile commands: decode the arguments, apply the catalog edit
 //! on `Config` (see `config::scene_profile_edits`), and build the reply.
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use tracing::info;
 
 use super::CommandExecutor;
+use super::reply::message_reply;
 use super::reply::serialize_result;
 use crate::config::model::{Config, SceneProfileConfig};
 use crate::config::scene_profile_edits::DeleteOutcome;
@@ -81,7 +82,7 @@ impl CommandExecutor {
         .await?;
 
         info!("Scene profile cleared");
-        Ok(json!({ "message": "scene profile cleared" }))
+        message_reply("scene profile cleared")
     }
 
     /// Create a scene profile, replace one that already exists, or rename one.

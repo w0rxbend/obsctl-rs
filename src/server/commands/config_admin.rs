@@ -1,6 +1,6 @@
 //! Commands that validate, reload or rebuild the config file.
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use tracing::info;
 
 use super::CommandExecutor;
@@ -11,6 +11,7 @@ use crate::config::schema::{ValidationWarning, validate};
 use crate::config::writer::write_atomic;
 use crate::error::Result;
 use crate::ipc::protocol::DumpConfigResult;
+use crate::ipc::protocol::{ReloadConfigReply, ValidateConfigReply};
 use crate::obs::queries;
 use crate::server::shared::config_store::FileLock;
 
@@ -106,7 +107,13 @@ impl CommandExecutor {
         let config = self.config.current().await;
         let warnings = validate(&config)?;
         let warning_msgs: Vec<String> = warnings.iter().map(|w| w.0.clone()).collect();
-        Ok(json!({ "valid": true, "warnings": warning_msgs }))
+        serialize_result(
+            ValidateConfigReply {
+                valid: true,
+                warnings: warning_msgs,
+            },
+            "validate-config result",
+        )
     }
 
     pub(super) async fn cmd_reload_config(&self) -> Result<Value> {
@@ -127,10 +134,13 @@ impl CommandExecutor {
 
         let warnings = result?;
         let warning_msgs = Self::warning_messages(&warnings);
-        Ok(json!({
-            "message": "config reloaded",
-            "warnings": warning_msgs,
-        }))
+        serialize_result(
+            ReloadConfigReply {
+                message: "config reloaded".to_string(),
+                warnings: warning_msgs,
+            },
+            "reload-config result",
+        )
     }
 
     async fn reload_config_from_disk(&self) -> Result<Vec<ValidationWarning>> {

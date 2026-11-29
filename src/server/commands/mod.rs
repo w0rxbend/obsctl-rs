@@ -14,10 +14,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use serde_json::json;
 use tokio::sync::mpsc;
 use tracing::debug;
 
+use self::reply::message_reply;
 use crate::ipc::broadcast::BroadcastHub;
 use crate::ipc::client_registry::ClientRegistry;
 use crate::ipc::dispatch::CommandDispatch;
@@ -69,7 +69,7 @@ impl CommandExecutor {
             validate_payload(command, &payload.args)?;
 
             match command {
-                ServerCommand::Ping => Ok(json!({ "message": "pong" })),
+                ServerCommand::Ping => message_reply("pong"),
                 ServerCommand::GetServerStatus => self.cmd_server_status().await,
                 ServerCommand::GetObsStatus => self.cmd_obs_status().await,
                 ServerCommand::GetSnapshot => self.cmd_get_snapshot().await,

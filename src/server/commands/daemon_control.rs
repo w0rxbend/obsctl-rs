@@ -1,10 +1,12 @@
 //! Commands about the daemon itself: status, snapshot, reconnect, shutdown.
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::CommandExecutor;
+use super::reply::{message_reply, serialize_result};
 use crate::error::ObsctlError;
 use crate::error::Result;
+use crate::ipc::protocol::ObsStatusReply;
 use crate::snapshot::ServerStatus;
 
 impl CommandExecutor {
@@ -30,13 +32,16 @@ impl CommandExecutor {
 
     pub(super) async fn cmd_obs_status(&self) -> Result<Value> {
         let snap = self.state.snapshot().await;
-        Ok(json!({
-            "connected": snap.connected,
-            "current_scene": snap.current_scene,
-            "obs_studio_version": snap.obs_studio_version,
-            "obs_websocket_version": snap.obs_websocket_version,
-            "last_error": snap.last_error,
-        }))
+        serialize_result(
+            ObsStatusReply {
+                connected: snap.connected,
+                current_scene: snap.current_scene.clone(),
+                obs_studio_version: snap.obs_studio_version.clone(),
+                obs_websocket_version: snap.obs_websocket_version.clone(),
+                last_error: snap.last_error.clone(),
+            },
+            "obs status",
+        )
     }
 
     pub(super) async fn cmd_get_snapshot(&self) -> Result<Value> {
@@ -60,7 +65,7 @@ impl CommandExecutor {
     /// exited 0, and did nothing at all.
     pub(super) async fn cmd_reconnect_obs(&self) -> Result<Value> {
         self.reconnect.request()?;
-        Ok(json!({ "message": "reconnect triggered" }))
+        message_reply("reconnect triggered")
     }
 
     pub(super) async fn cmd_shutdown_server(&self) -> Result<Value> {
@@ -79,6 +84,6 @@ impl CommandExecutor {
         self.shutdown_tx
             .send(true)
             .map_err(|_| ObsctlError::ObsUnavailable)?;
-        Ok(json!({ "message": "shutdown initiated" }))
+        message_reply("shutdown initiated")
     }
 }

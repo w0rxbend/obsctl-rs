@@ -68,3 +68,43 @@ pub struct SceneProfileListing {
     pub active: Option<String>,
     pub profiles: Vec<SceneProfileEntry>,
 }
+
+/// Reply to every command whose answer is one line of text: `ping`,
+/// `set-scene`, `mute`, `toggle-stream`, `reconnect-obs`, `shutdown-server`,
+/// `clear-scene-profile`, ...
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MessageReply {
+    pub message: String,
+}
+
+impl MessageReply {
+    pub fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+        }
+    }
+}
+
+/// Reply to `obs-status`. Unknown values are `null`, not omitted.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ObsStatusReply {
+    pub connected: bool,
+    pub current_scene: Option<String>,
+    pub obs_studio_version: Option<String>,
+    pub obs_websocket_version: Option<String>,
+    pub last_error: Option<String>,
+}
+
+/// Reply to `validate-config`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ValidateConfigReply {
+    pub valid: bool,
+    pub warnings: Vec<String>,
+}
+
+/// Reply to `reload-config`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReloadConfigReply {
+    pub message: String,
+    pub warnings: Vec<String>,
+}
