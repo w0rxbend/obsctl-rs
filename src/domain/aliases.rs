@@ -94,17 +94,6 @@ const CASE_INSENSITIVE_MATCH_ORDER: [fn(&AliasEntry) -> Option<&str>; 2] = [
     |entry| Some(entry.name.as_str()),
 ];
 
-/// Resolve a scene target, reporting an unknown name as [`ObsctlError::SceneNotFound`].
-pub fn resolve<'a>(target: &str, entries: &'a [AliasEntry]) -> Result<&'a AliasEntry> {
-    resolve_with(target, entries, ResourceKind::Scene)
-}
-
-/// Resolve an audio input target, reporting an unknown name as
-/// [`ObsctlError::AudioInputNotFound`].
-pub fn resolve_audio<'a>(target: &str, entries: &'a [AliasEntry]) -> Result<&'a AliasEntry> {
-    resolve_with(target, entries, ResourceKind::AudioInput)
-}
-
 /// Work out which entry the user meant by `target`.
 ///
 /// Matching runs in two rounds. First an exact, case-sensitive pass over
@@ -117,11 +106,9 @@ pub fn resolve_audio<'a>(target: &str, entries: &'a [AliasEntry]) -> Result<&'a 
 /// is reported rather than guessed at.
 ///
 /// The caller supplies `kind` because which "not found" error a miss reports
-/// is the only thing that differs between resolving a scene and resolving an
-/// audio input; previously this always reported a missing scene and the audio
-/// caller rewrote the error afterwards. See
-/// [`ResourceKind::not_found`](super::names::ResourceKind::not_found).
-fn resolve_with<'a>(
+/// ([`ResourceKind::not_found`](super::names::ResourceKind::not_found)) is the
+/// only thing that differs between resolving a scene and an audio input.
+pub fn resolve<'a>(
     target: &str,
     entries: &'a [AliasEntry],
     kind: ResourceKind,
@@ -209,38 +196,53 @@ mod tests {
     #[test]
     fn exact_shortcut_wins() {
         let entries = vec![entry("Main Scene", Some("main"), Some("m"))];
-        assert_eq!(resolve("m", &entries).unwrap(), &entries[0]);
+        assert_eq!(
+            resolve("m", &entries, ResourceKind::Scene).unwrap(),
+            &entries[0]
+        );
     }
 
     #[test]
     fn exact_alias_wins() {
         let entries = vec![entry("Main Scene", Some("main"), None)];
-        assert_eq!(resolve("main", &entries).unwrap(), &entries[0]);
+        assert_eq!(
+            resolve("main", &entries, ResourceKind::Scene).unwrap(),
+            &entries[0]
+        );
     }
 
     #[test]
     fn exact_obs_name() {
         let entries = vec![entry("Main Scene", None, None)];
-        assert_eq!(resolve("Main Scene", &entries).unwrap(), &entries[0]);
+        assert_eq!(
+            resolve("Main Scene", &entries, ResourceKind::Scene).unwrap(),
+            &entries[0]
+        );
     }
 
     #[test]
     fn case_insensitive_alias_match() {
         let entries = vec![entry("Main Scene", Some("MainCam"), None)];
-        assert_eq!(resolve("maincam", &entries).unwrap(), &entries[0]);
+        assert_eq!(
+            resolve("maincam", &entries, ResourceKind::Scene).unwrap(),
+            &entries[0]
+        );
     }
 
     #[test]
     fn case_insensitive_obs_name_match() {
         let entries = vec![entry("Main Scene", None, None)];
-        assert_eq!(resolve("main scene", &entries).unwrap(), &entries[0]);
+        assert_eq!(
+            resolve("main scene", &entries, ResourceKind::Scene).unwrap(),
+            &entries[0]
+        );
     }
 
     #[test]
     fn not_found() {
         let entries = vec![entry("Main Scene", None, None)];
         assert!(matches!(
-            resolve("Other", &entries),
+            resolve("Other", &entries, ResourceKind::Scene),
             Err(ObsctlError::SceneNotFound(_))
         ));
     }
@@ -254,21 +256,30 @@ mod tests {
             entry("Cam 1", None, None),
             entry("BRB", None, None),
         ];
-        assert_eq!(resolve("1", &entries).unwrap(), &entries[0]);
-        assert_eq!(resolve("2", &entries).unwrap(), &entries[1]);
+        assert_eq!(
+            resolve("1", &entries, ResourceKind::Scene).unwrap(),
+            &entries[0]
+        );
+        assert_eq!(
+            resolve("2", &entries, ResourceKind::Scene).unwrap(),
+            &entries[1]
+        );
         // Leading zeros are the same row, spelled the way the list pads them.
-        assert_eq!(resolve("03", &entries).unwrap(), &entries[2]);
+        assert_eq!(
+            resolve("03", &entries, ResourceKind::Scene).unwrap(),
+            &entries[2]
+        );
     }
 
     #[test]
     fn an_out_of_range_row_number_is_not_found() {
         let entries = vec![entry("Main", None, None)];
         assert!(matches!(
-            resolve("2", &entries),
+            resolve("2", &entries, ResourceKind::Scene),
             Err(ObsctlError::SceneNotFound(_))
         ));
         assert!(matches!(
-            resolve("0", &entries),
+            resolve("0", &entries, ResourceKind::Scene),
             Err(ObsctlError::SceneNotFound(_))
         ));
     }
@@ -279,7 +290,10 @@ mod tests {
     fn a_numeric_scene_name_wins_over_the_row_number() {
         // "2" is row 1, so an index-first resolver would return `Other`.
         let entries = vec![entry("2", None, None), entry("Other", None, None)];
-        assert_eq!(resolve("2", &entries).unwrap(), &entries[0]);
+        assert_eq!(
+            resolve("2", &entries, ResourceKind::Scene).unwrap(),
+            &entries[0]
+        );
     }
 
     /// The audio matrix numbers nothing, so an index there must not silently
@@ -288,7 +302,7 @@ mod tests {
     fn row_numbers_are_scenes_only() {
         let entries = vec![entry("Mic", None, None)];
         assert!(matches!(
-            resolve_audio("1", &entries),
+            resolve("1", &entries, ResourceKind::AudioInput),
             Err(ObsctlError::AudioInputNotFound(_))
         ));
     }
@@ -301,7 +315,7 @@ mod tests {
             entry("Scene B", Some("Cam"), None),
         ];
         assert!(matches!(
-            resolve("cam", &entries),
+            resolve("cam", &entries, ResourceKind::Scene),
             Err(ObsctlError::AliasAmbiguous(_))
         ));
     }
@@ -309,20 +323,26 @@ mod tests {
     #[test]
     fn resolve_allows_target_whitespace_trimming_for_exact_match_fallback() {
         let entries = vec![entry("Main Scene", Some(" main "), None)];
-        assert_eq!(resolve("main", &entries).unwrap(), &entries[0]);
+        assert_eq!(
+            resolve("main", &entries, ResourceKind::Scene).unwrap(),
+            &entries[0]
+        );
     }
 
     #[test]
     fn resolve_case_insensitive_match_uses_trimmed_alias() {
         let entries = vec![entry("Main Scene", Some("MainCam"), None)];
-        assert_eq!(resolve(" maincam ", &entries).unwrap(), &entries[0]);
+        assert_eq!(
+            resolve(" maincam ", &entries, ResourceKind::Scene).unwrap(),
+            &entries[0]
+        );
     }
 
     #[test]
     fn resolve_rejects_target_with_control_characters() {
         let entries = vec![entry("Main Scene", Some("main"), None)];
         assert!(matches!(
-            resolve("main\t", &entries),
+            resolve("main\t", &entries, ResourceKind::Scene),
             Err(ObsctlError::ConfigInvalid(_))
         ));
     }
@@ -348,7 +368,7 @@ mod tests {
     fn audio_not_found_returns_audio_error() {
         let entries: Vec<AliasEntry> = vec![];
         assert!(matches!(
-            resolve_audio("Mic", &entries),
+            resolve("Mic", &entries, ResourceKind::AudioInput),
             Err(ObsctlError::AudioInputNotFound(_))
         ));
     }
@@ -360,10 +380,13 @@ mod tests {
     fn shortcut_matching_is_case_sensitive() {
         let entries = vec![entry("Main Scene", None, Some("m"))];
         assert!(matches!(
-            resolve("M", &entries),
+            resolve("M", &entries, ResourceKind::Scene),
             Err(ObsctlError::SceneNotFound(_))
         ));
-        assert_eq!(resolve("m", &entries).unwrap(), &entries[0]);
+        assert_eq!(
+            resolve("m", &entries, ResourceKind::Scene).unwrap(),
+            &entries[0]
+        );
     }
 
     /// Two entries differing only in case are a config mistake, and the error
@@ -374,7 +397,7 @@ mod tests {
             entry("Scene A", Some("CAM"), None),
             entry("Scene B", Some("Cam"), None),
         ];
-        match resolve(" cAm ", &entries).err() {
+        match resolve(" cAm ", &entries, ResourceKind::Scene).err() {
             Some(ObsctlError::AliasAmbiguous(target)) => assert_eq!(target, " cAm "),
             other => panic!("expected AliasAmbiguous, got {other:?}"),
         }
@@ -429,7 +452,10 @@ mod tests {
             entry("By Shortcut", None, Some("x")),
             entry("By Alias", Some("x"), None),
         ];
-        assert_eq!(resolve("x", &entries).unwrap().name, "By Shortcut");
+        assert_eq!(
+            resolve("x", &entries, ResourceKind::Scene).unwrap().name,
+            "By Shortcut"
+        );
     }
 
     fn hidden_entry(name: &str) -> AliasEntry {
@@ -449,10 +475,16 @@ mod tests {
             entry("C", None, None),
         ];
 
-        assert_eq!(resolve("1", &entries).unwrap().name, "B");
-        assert_eq!(resolve("2", &entries).unwrap().name, "C");
+        assert_eq!(
+            resolve("1", &entries, ResourceKind::Scene).unwrap().name,
+            "B"
+        );
+        assert_eq!(
+            resolve("2", &entries, ResourceKind::Scene).unwrap().name,
+            "C"
+        );
         assert!(matches!(
-            resolve("3", &entries),
+            resolve("3", &entries, ResourceKind::Scene),
             Err(ObsctlError::SceneNotFound(_))
         ));
     }
@@ -460,7 +492,13 @@ mod tests {
     #[test]
     fn a_hidden_scene_still_resolves_by_name() {
         let entries = vec![hidden_entry("A"), entry("B", None, None)];
-        assert_eq!(resolve("A", &entries).unwrap().name, "A");
-        assert_eq!(resolve("a", &entries).unwrap().name, "A");
+        assert_eq!(
+            resolve("A", &entries, ResourceKind::Scene).unwrap().name,
+            "A"
+        );
+        assert_eq!(
+            resolve("a", &entries, ResourceKind::Scene).unwrap().name,
+            "A"
+        );
     }
 }

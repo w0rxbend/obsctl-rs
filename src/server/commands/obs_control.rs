@@ -4,7 +4,8 @@ use serde_json::{Value, json};
 use tracing::info;
 
 use super::CommandExecutor;
-use crate::domain::aliases::{resolve, resolve_audio};
+use crate::domain::aliases::resolve;
+use crate::domain::names::ResourceKind;
 use crate::domain::volume::percent_to_mul;
 use crate::error::ObsctlError;
 use crate::error::Result;
@@ -20,7 +21,7 @@ impl CommandExecutor {
         let client = self.require_obs().await?;
         let entries = self.state.scene_aliases().await;
 
-        let resolved = resolve(&target, &entries)?;
+        let resolved = resolve(&target, &entries, ResourceKind::Scene)?;
         let obs_name = resolved.name.clone();
 
         client
@@ -117,7 +118,9 @@ impl CommandExecutor {
         let target = required_string(args, "target")?;
         let entries = self.state.audio_aliases().await;
 
-        Ok(resolve_audio(&target, &entries)?.name.clone())
+        Ok(resolve(&target, &entries, ResourceKind::AudioInput)?
+            .name
+            .clone())
     }
 
     pub(super) async fn cmd_toggle_stream(&self) -> Result<Value> {
