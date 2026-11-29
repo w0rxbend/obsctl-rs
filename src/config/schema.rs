@@ -60,12 +60,12 @@ fn validate_ui_config(ui: &super::model::UiConfig) -> Result<Vec<ValidationWarni
 
     let mut warnings = Vec::new();
 
-    // The prefix is stripped before parsing (see `domain::parser`), so only
+    // The prefix is stripped before parsing (see `tui::palette`), so only
     // the characters that round-trip through it work. Warn rather than fail:
     // this field went unread for several releases, so an unusable value in an
     // existing config must not start blocking the daemon.
-    if !crate::domain::parser::is_supported_palette_prefix(&ui.command_palette_prefix) {
-        let supported: Vec<String> = crate::domain::parser::PALETTE_PREFIXES
+    if !crate::config::ui::is_supported_palette_prefix(&ui.command_palette_prefix) {
+        let supported: Vec<String> = crate::config::ui::PALETTE_PREFIXES
             .iter()
             .map(char::to_string)
             .collect();
@@ -73,7 +73,7 @@ fn validate_ui_config(ui: &super::model::UiConfig) -> Result<Vec<ValidationWarni
             "ui.command_palette_prefix '{}' is not supported (supported: {}); falling back to '{}'",
             ui.command_palette_prefix,
             supported.join(", "),
-            crate::domain::parser::DEFAULT_PALETTE_PREFIX,
+            crate::config::ui::DEFAULT_PALETTE_PREFIX,
         )));
     }
 

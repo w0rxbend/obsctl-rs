@@ -1,6 +1,6 @@
 //! The command palette: its input line, history and completions.
 
-use crate::domain::parser::DEFAULT_PALETTE_PREFIX;
+use crate::config::ui::DEFAULT_PALETTE_PREFIX;
 
 #[derive(Debug, Clone)]
 pub struct CommandPaletteState {

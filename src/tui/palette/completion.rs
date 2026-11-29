@@ -1,4 +1,6 @@
-use crate::domain::parser::{self, ArgumentKind, CANONICAL_PALETTE_COMMANDS, PALETTE_PREFIXES};
+use super::tokenizer::quote_argument;
+use super::{ArgumentKind, CANONICAL_PALETTE_COMMANDS, argument_kind};
+use crate::config::ui::PALETTE_PREFIXES;
 
 /// Split a leading palette prefix off `input`, if it has one.
 fn split_prefix(input: &str) -> (&str, &str) {
@@ -84,7 +86,7 @@ fn complete_argument(
     // Each arm answers only "what could the user be naming here?"; the
     // filtering, sorting, and re-attaching of the command word are the same
     // for all of them and happen once, below.
-    let pool: Vec<String> = match parser::argument_kind(&cmd_key) {
+    let pool: Vec<String> = match argument_kind(&cmd_key) {
         ArgumentKind::Scene => source
             .scenes
             .iter()
@@ -110,23 +112,6 @@ fn complete_argument(
         .into_iter()
         .map(|c| format!("{cmd} {}", quote_argument(&c)))
         .collect()
-}
-
-/// A candidate is written back into the command line verbatim (Tab and the
-/// arrow keys replace the input with it), so a name containing a space or a
-/// quote has to arrive quoted: `:scene Cam 1` parses as two arguments and
-/// fails, while `:scene "Cam 1"` names the scene. Inner quotes and
-/// backslashes are escaped the way the parser's tokenizer reads them.
-fn quote_argument(name: &str) -> String {
-    if name
-        .chars()
-        .any(|c| c.is_whitespace() || matches!(c, '"' | '\'' | '\\'))
-    {
-        let escaped = name.replace('\\', "\\\\").replace('"', "\\\"");
-        format!("\"{escaped}\"")
-    } else {
-        name.to_string()
-    }
 }
 
 /// Both spellings the user may type for one target: the name OBS uses, and
@@ -429,7 +414,7 @@ mod tests {
         for input in [":scene ", ":mute "] {
             for candidate in compute(input, &model.completion_source()) {
                 assert!(
-                    parser::parse(&candidate).is_ok(),
+                    crate::tui::palette::parse(&candidate).is_ok(),
                     "offered completion `{candidate}` does not parse"
                 );
             }
@@ -444,8 +429,8 @@ mod tests {
         let candidates = compute(":scene ", &model.completion_source());
         assert_eq!(candidates, vec![":scene \"Cam \\\"A\\\"\"".to_string()]);
         assert_eq!(
-            parser::parse(&candidates[0]).unwrap(),
-            crate::domain::command::Command::SetScene {
+            crate::tui::palette::parse(&candidates[0]).unwrap(),
+            crate::tui::palette::command::Command::SetScene {
                 target: "Cam \"A\"".to_string()
             }
         );

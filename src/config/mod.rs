@@ -6,4 +6,5 @@ pub mod scene_profile_edits;
 pub mod schema;
 pub mod secrets;
 pub(crate) mod socket;
+pub mod ui;
 pub mod writer;

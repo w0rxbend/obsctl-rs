@@ -26,8 +26,8 @@ mod tests {
     use super::palette::command_to_payload;
     use super::requests::ReplyStyle;
     use super::scene_profiles::{SaveFollowUp, SceneProfileReply, save_follow_up};
-    use crate::domain::command::Command;
     use crate::support::validation::MAX_TARGET_TOKEN_LENGTH;
+    use crate::tui::palette::command::Command;
     use rust_i18n::t;
     use serde_json::json;
 

@@ -56,9 +56,9 @@ Crate layout — package `obsctl-rs`, lib crate `obsctl_rs`, binary `obsctl`. `m
 | `obs` | obs-websocket client: `connection`, `auth`, `client` (implementation — *restricted*) with `identify`/`transport`/`pending`, `events` (event decoding), `requests` (typed builders), `responses` (reply decoding; obs-websocket keys stay here), `queries` (request + decode, what the server calls), `protocol` |
 | `snapshot` | The published language: `ObsSnapshot`, `SceneState`, `AudioState`, `ObsStats`, `ServerStatus`, shared by daemon and clients |
 | `error` | The error kernel: `ObsctlError` and `Result`, shared by every context |
-| `domain` | Pure logic: `command`, `parser` (TUI/palette command strings), `aliases` (alias/shortcut resolution), `names`, `scene_profiles`, `volume` (`errors`/`result` are shims for `error` until T-415) |
-| `tui` | `app` (event loop), `gateway` (everything sent to the daemon; `gateway::session` subscribes to `state`/`events`/`logs`, `SessionForwarder`), `update` (applies `TuiAction`s), `event_applier` (`ServerMessage` → `TuiModel`), `action` (`TuiAction`), `model`, `widgets/*`, `theme`, `layout`, `anim`, `completion`, `input` |
-| `config` | `model`/`schema` (validation, env-var expansion), `loader`, `writer`, `dump` |
+| `domain` | Pure logic: `aliases` (alias/shortcut resolution), `names`, `scene_profiles`, `volume` (`errors`/`result` are shims for `error` until T-415) |
+| `tui` | `app` (event loop), `gateway` (everything sent to the daemon; `gateway::session` subscribes to `state`/`events`/`logs`, `SessionForwarder`), `update` (applies `TuiAction`s), `event_applier` (`ServerMessage` → `TuiModel`), `action` (`TuiAction`), `palette` (the palette language: `command`, `parse`, `tokenizer`, `vocabulary`, `completion`), `model`, `widgets/*`, `theme`, `layout`, `anim`, `input` |
+| `config` | `model`/`schema` (validation, env-var expansion), `scene_profile_edits` (catalog rules on `Config`), `ui` (palette prefix rules), `loader`, `writer`, `dump`, `backup` |
 | `platform` | OS location policy: `paths` (config file, locale override directory), `socket_path` (default socket location, which socket paths are acceptable) |
 | `support` | `validation` (token/env-var hardening), `redaction`, `fs` |
 | `runtime` | `logger` (separate CLI vs server init), `shutdown` |

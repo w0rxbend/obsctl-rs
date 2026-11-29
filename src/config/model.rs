@@ -271,7 +271,7 @@ impl Default for UiConfig {
     fn default() -> Self {
         Self {
             refresh_interval_ms: 250,
-            command_palette_prefix: crate::domain::parser::DEFAULT_PALETTE_PREFIX.to_string(),
+            command_palette_prefix: crate::config::ui::DEFAULT_PALETTE_PREFIX.to_string(),
             mouse: true,
             advanced_ui: true,
             show_icons: true,

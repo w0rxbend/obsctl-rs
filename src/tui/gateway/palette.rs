@@ -7,14 +7,14 @@ use rust_i18n::t;
 use super::requests::{ReplyStyle, checked_volume, sanitize_target_arg};
 use super::scene_profiles::{activate_scene_profile, clear_scene_profile};
 use super::session::send_command;
-use crate::domain::command::Command;
-use crate::domain::parser;
 use crate::ipc::protocol::{CommandPayload, ServerCommand};
+use crate::tui::palette;
+use crate::tui::palette::command::Command;
 
 /// The `:help` one-liner, built from the same list the completion menu uses so
 /// the two cannot come to disagree about what exists.
 fn help_line() -> String {
-    let commands: Vec<String> = parser::CANONICAL_PALETTE_COMMANDS
+    let commands: Vec<String> = palette::CANONICAL_PALETTE_COMMANDS
         .iter()
         .map(|name| format!(":{name}"))
         .collect();
@@ -41,7 +41,7 @@ pub(in crate::tui) async fn dispatch_palette_command(
     socket_path: &Path,
     input: &str,
 ) -> PaletteOutcome {
-    let command = match parser::parse(input) {
+    let command = match palette::parse(input) {
         Ok(command) => command,
         Err(e) => {
             return PaletteOutcome::Status(t!("tui.daemon.reply_error", error = e).into_owned());

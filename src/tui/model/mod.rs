@@ -35,13 +35,13 @@ pub use status_line::*;
 pub use text_field::*;
 use theme_picker::ThemePicker;
 
-pub use crate::domain::parser::DEFAULT_PALETTE_PREFIX;
+pub use crate::config::ui::DEFAULT_PALETTE_PREFIX;
 use crate::snapshot::{
     AudioState, ObsSnapshot, ObsStats, SceneProfileState, SceneState, ServerStatus,
 };
 use crate::tui::anim::AnimClock;
 use crate::tui::appearance::{Appearance, AppearancePrefs};
-use crate::tui::completion::{self, CompletionSource};
+use crate::tui::palette::completion::{self, CompletionSource};
 use crate::tui::theme;
 use crate::tui::theme::Theme;
 

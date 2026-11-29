@@ -42,7 +42,7 @@ impl TuiOptions {
             show_icons: config.ui.show_icons,
             advanced_ui: config.ui.advanced_ui,
             mouse: config.ui.mouse,
-            palette_prefix: crate::domain::parser::palette_prefix_or_default(
+            palette_prefix: crate::config::ui::palette_prefix_or_default(
                 &config.ui.command_palette_prefix,
             ),
             config_path,
