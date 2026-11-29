@@ -102,8 +102,8 @@ mod tests {
     }
 
     /// A snapshot this build cannot parse — a daemon one version ahead, say —
-    /// used to be dropped without a word, leaving every panel on stale data
-    /// while the header still claimed the daemon was connected.
+    /// is reported, not dropped without a word, which would leave every panel
+    /// on stale data while the header still claimed the daemon was connected.
     #[test]
     fn an_undecodable_snapshot_is_reported_in_the_log_pane() {
         let mut model = TuiModel::default();

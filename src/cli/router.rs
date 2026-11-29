@@ -191,8 +191,8 @@ mod tests {
 
     /// Each of the four forms of `scene-profile` becomes a different daemon
     /// command. The one that matters most is the last: with nothing given, the
-    /// subcommand *reports*. It used to clear, so the natural way to ask which
-    /// profile was active was also the way to switch it off.
+    /// subcommand *reports*. It must not clear, or the natural way to ask which
+    /// profile is active would also be the way to switch it off.
     #[test]
     fn each_form_of_scene_profile_becomes_its_own_daemon_command() {
         let cases = [
@@ -380,8 +380,8 @@ mod tests {
 
     /// `--config` wins over `OBSCTL_CONFIG`, which wins over the platform
     /// default. This is the precedence rule `resolve_config_path` documents;
-    /// it is asserted here because it used to be spread over four callees that
-    /// each re-applied a piece of it.
+    /// it is asserted here because that function is the only place that
+    /// applies it.
     #[test]
     fn config_path_precedence_prefers_the_explicit_flag_then_the_env_var() {
         let dir = tempfile::tempdir().unwrap();

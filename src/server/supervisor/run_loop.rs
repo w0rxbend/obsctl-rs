@@ -112,8 +112,8 @@ impl ObsSupervisor {
         };
 
         // Raised before the attempt, not after it. Connecting takes up to
-        // `connect_timeout_ms` (3s by default) plus an auth round-trip, and for
-        // all of that time `server-status` used to report
+        // `connect_timeout_ms` (3s by default) plus an auth round-trip; raised
+        // after, `server-status` would report for all of that time
         // `reconnecting: false, obs_connected: false` — the same thing it
         // reports once the supervisor has given up for good.
         self.obs.set_phase(SupervisorPhase::Connecting);
@@ -152,7 +152,7 @@ impl ObsSupervisor {
     /// attempt can take a while: `connect_timeout_ms` for the socket and the
     /// same again for the obs-websocket handshake. SIGTERM, SIGINT and the IPC
     /// `shutdown_server` command all arrive through this same watch channel,
-    /// so all three used to be ignored until the attempt finished on its own.
+    /// so this one race lets all three interrupt the attempt.
     ///
     /// The receiver is cloned rather than borrowed so the attempt can keep
     /// using `&self` while the wait needs `&mut`; a clone starts out having

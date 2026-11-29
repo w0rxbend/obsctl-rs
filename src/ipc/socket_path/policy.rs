@@ -31,11 +31,11 @@ pub fn ensure_socket_file(path: &Path) -> io::Result<()> {
 /// Whether the directory that would hold `path` is one only this user can
 /// write to.
 ///
-/// A typed answer to a question the daemon used to ask by searching an
-/// `io::Error`'s message for the words "not a private directory". That wording
-/// belongs to `support::fs::ensure_private_dir`, two modules away, and no test
-/// pinned it, so rewording it would silently have changed whether the daemon
-/// was willing to delete a socket file sitting in a world-writable directory.
+/// A typed answer, rather than a search of an `io::Error`'s message for the
+/// words "not a private directory". That wording belongs to
+/// `support::fs::ensure_private_dir`, two modules away, so rewording it would
+/// silently change whether the daemon is willing to delete a socket file
+/// sitting in a world-writable directory.
 ///
 /// A path with no parent at all (`/`) counts as not private: there is no
 /// directory to judge, and refusing is the safe answer.

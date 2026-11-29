@@ -278,8 +278,8 @@ mod tests {
     }
 
     /// The audio path has the same alias/shortcut collision rule as the scene
-    /// path above. Pinned separately because the two used to be independent
-    /// copies of the check, so "scenes are covered" did not imply inputs were.
+    /// path above. Pinned separately so that "scenes are covered" is never
+    /// taken to imply inputs are.
     #[test]
     fn rejects_audio_alias_collision_with_obs_input_name() {
         let mut config = base_config();

@@ -134,8 +134,8 @@ mod tests {
         );
     }
 
-    /// The `warnings` array used to be dropped on the floor, so a config the
-    /// daemon had just complained about looked exactly like a clean one.
+    /// The `warnings` array must not be dropped on the floor, or a config the
+    /// daemon has just complained about looks exactly like a clean one.
     #[test]
     fn config_warnings_are_counted_onto_the_status_line() {
         let payload = json!({
@@ -170,9 +170,9 @@ mod tests {
 
     /// Saving the profile that is *already* switched on re-resolves the scene
     /// list as it writes, so the dashboard moves while the status line is
-    /// being drawn. The line used to say "the active profile is unchanged" for
-    /// this case, which is true of the pointer and false of everything the
-    /// user was looking at.
+    /// being drawn. The line must not say "the active profile is unchanged"
+    /// for this case: that is true of the pointer and false of everything the
+    /// user is looking at.
     #[test]
     fn saving_the_active_scene_profile_says_the_scene_list_just_moved() {
         let payload = json!({

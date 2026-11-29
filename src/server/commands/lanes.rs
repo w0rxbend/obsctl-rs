@@ -21,11 +21,11 @@ const LANE_DEPTH: usize = 32;
 /// Gives every IPC connection its own lane through one shared
 /// [`CommandExecutor`].
 ///
-/// The daemon used to hand every connection a clone of a single sender, drained
-/// by one loop that ran a command to completion before it looked at the next.
-/// That made *all* commands wait for the slowest one: while `dump-config` did
-/// its two OBS round trips and rewrote the config file, a `ping` from any other
-/// client sat in the queue for the whole of it.
+/// A single sender shared by every connection, drained by one loop that runs a
+/// command to completion before it looks at the next, would make *all*
+/// commands wait for the slowest one: while `dump-config` does its two OBS
+/// round trips and rewrites the config file, a `ping` from any other client
+/// would sit in the queue for the whole of it.
 ///
 /// A lane is one `tokio` task serving one connection's channel with exactly
 /// that same run-to-completion loop, so the guarantee a single client relies on
@@ -227,9 +227,9 @@ mod tests {
     }
 
     /// A finished lane leaves a completed task behind in the set until
-    /// something joins it, and only shutdown used to: a daemon that saw many
-    /// short-lived connections (every CLI command is one) kept one entry per
-    /// connection it had ever served.
+    /// something joins it. If only shutdown did, a daemon that saw many
+    /// short-lived connections (every CLI command is one) would keep one entry
+    /// per connection it had ever served.
     #[tokio::test]
     async fn finished_lanes_are_reaped_when_the_next_one_opens() {
         let lanes = test_lanes();

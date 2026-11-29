@@ -37,9 +37,8 @@ mod tests {
     use time::macros::datetime;
 
     /// The five command replies below carry a public wire shape: these tests
-    /// pin the exact key sets and the null-valued keys the daemon used to emit
-    /// from hand-written `json!` objects, so a renamed or dropped field fails
-    /// here instead of at a client.
+    /// pin the exact key sets, null-valued keys included, so a renamed or
+    /// dropped field fails here instead of at a client.
     fn assert_keys(value: &Value, expected: &[&str]) {
         let mut actual: Vec<&str> = value
             .as_object()

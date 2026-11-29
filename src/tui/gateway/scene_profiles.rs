@@ -23,8 +23,8 @@ use crate::ipc::protocol::{CommandPayload, ServerCommand, ServerMessage};
 /// `rename_from` is passed through untouched apart from that validation: which
 /// entry it identifies, and whether the name has changed at all, are questions
 /// the daemon answers with its own trim-and-lowercase comparison. Deciding
-/// either here is how a stored name with surrounding whitespace used to be
-/// read as a rename that had not happened.
+/// either here would read a stored name with surrounding whitespace as a
+/// rename that has not happened.
 pub(in crate::tui) async fn send_save_scene_profile(
     socket_path: &Path,
     name: &str,

@@ -59,12 +59,12 @@ impl StateStore {
     ///
     /// Every mutation a slow full refresh can silently undo goes through here,
     /// so that the refresh has one number to compare against rather than a
-    /// per-method guess about which writes matter. It used to be only
-    /// [`apply_event`](Self::apply_event) that counted, which meant a refresh
-    /// finishing just after the connection dropped overwrote
+    /// per-method guess about which writes matter. If only
+    /// [`apply_event`](Self::apply_event) counted, a refresh finishing just
+    /// after the connection dropped would overwrite
     /// [`mark_disconnected`](Self::mark_disconnected)'s work — republishing
-    /// `connected: true` with no error for a dead connection — and then
-    /// reported that nothing had overtaken it, so nobody fetched again.
+    /// `connected: true` with no error for a dead connection — and then report
+    /// that nothing had overtaken it, so nobody would fetch again.
     ///
     /// [`update_stats`](Self::update_stats) deliberately does not call this:
     /// the fields it writes are carried across a refresh by [`PolledMetrics`],
@@ -436,9 +436,9 @@ mod tests {
     }
 
     /// Every event that changes the snapshot must also move `updated_at`, and
-    /// every event that changes nothing must leave it alone. Each match arm
-    /// used to stamp the time itself, so this pins the behaviour now that
-    /// `apply_to_snapshot` does it in one place for all of them.
+    /// every event that changes nothing must leave it alone.
+    /// `apply_to_snapshot` stamps the time in one place for all of them, and
+    /// this pins that behaviour.
     #[tokio::test]
     async fn changing_events_advance_updated_at_and_no_ops_do_not() {
         let store = make_store();
@@ -580,7 +580,7 @@ mod tests {
     /// refresher can fetch again instead of leaving the older value in place.
     ///
     /// The write lock makes the swap atomic; it does not make the fetch
-    /// current. This is what the two comments claiming otherwise used to say.
+    /// current.
     #[tokio::test]
     async fn a_refresh_overtaken_by_an_event_reports_that_it_is_stale() {
         let store = make_store();

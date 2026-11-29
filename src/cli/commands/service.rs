@@ -10,10 +10,10 @@ use crate::service::{installer, systemd_user_service};
 
 /// The three systemctl verbs that act on an installed unit and behave alike.
 ///
-/// A separate enum from [`ServiceAction`] on purpose. `service_action` used to
-/// take the full `ServiceAction`, which meant carrying an arm for `Install`,
-/// `Uninstall` and `Status` that could never be reached but still had to
-/// invent an error for the day it was. Naming only the three verbs it handles
+/// A separate enum from [`ServiceAction`] on purpose. Taking the full
+/// `ServiceAction` would force `service_action` to carry arms for `Install`,
+/// `Uninstall` and `Status` that can never be reached but would still have to
+/// invent an error for the day one was. Naming only the three verbs it handles
 /// makes the caller do the choosing, where the compiler can check it.
 enum UnitVerb {
     Start,

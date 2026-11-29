@@ -94,13 +94,11 @@ impl DisconnectReason {
 
 /// One live OBS connection, everything the supervisor needs to work with it.
 ///
-/// This used to be a four-element tuple whose middle two members were bare
-/// `String`s — the OBS Studio version and the obs-websocket version — which
-/// were then carried as two adjacent `&str` parameters through two more
-/// functions before being put back together into the [`ObsVersions`] struct
-/// that already existed. Two adjacent strings of the same type in a positional
-/// list can be swapped without the compiler noticing; naming them once, in the
-/// type that already models them, removes that possibility for the whole path.
+/// A struct rather than a tuple, carrying the two versions as [`ObsVersions`]
+/// rather than as bare strings: two adjacent strings of the same type in a
+/// positional list — the OBS Studio version and the obs-websocket version —
+/// can be swapped without the compiler noticing. Naming them once, in the type
+/// that models them, removes that possibility for the whole path.
 pub(super) struct ConnectedSession {
     pub(super) client: ObsClient,
     pub(super) versions: ObsVersions,

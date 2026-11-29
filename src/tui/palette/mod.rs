@@ -412,8 +412,8 @@ mod tests {
     }
 
     /// Both of these spell a quoted percentage; they differ only in where the
-    /// closing quote sits. The rule used to be guessed at from the raw input
-    /// line ending in a quote, so the second one was accepted as `70`.
+    /// closing quote sits. Guessing the rule from the raw input line ending in
+    /// a quote would accept the second one as `70`.
     #[test]
     fn parse_volume_rejects_a_quoted_percentage_wherever_the_quotes_are() {
         assert!(parse(r#"vol mic "70""#).is_err());

@@ -5,9 +5,8 @@
 //! palette command are all the same shape of value — a short piece of text a
 //! user typed or OBS reported — and they all have to pass the same check:
 //! trimmed of surrounding whitespace, no control characters, not blank, and no
-//! longer than [`MAX_TARGET_TOKEN_LENGTH`]. That check used to be spelled out
-//! at six separate call sites, each of which could have drifted from the
-//! others. It is performed here once.
+//! longer than [`MAX_TARGET_TOKEN_LENGTH`]. The check is performed here once,
+//! so no call site can drift from the others.
 //!
 //! The functions below return the raw [`ValidationError`] rather than an
 //! [`ObsctlError`](crate::error::ObsctlError) on purpose. The same
@@ -23,10 +22,10 @@ use crate::support::validation::{
 
 /// Which kind of OBS resource a name, alias, or shortcut belongs to.
 ///
-/// This used to be passed around as a `&str` (`"scene"` / `"audio"`) that was
-/// pattern-matched further down to pick a human-readable label. A typo in one
-/// of those literals silently fell through to the scene branch and produced a
-/// misleading message; an enum cannot be mistyped.
+/// An enum rather than a `&str` (`"scene"` / `"audio"`) matched further down
+/// to pick a human-readable label: a typo in such a literal would silently
+/// fall through to the scene branch and produce a misleading message, and an
+/// enum cannot be mistyped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResourceKind {
     Scene,

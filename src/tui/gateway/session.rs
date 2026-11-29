@@ -36,9 +36,9 @@ pub async fn send_command(path: &Path, payload: CommandPayload) -> Result<Server
 /// The task that forwards this TUI's event session into the event loop.
 ///
 /// At most one runs at a time: a new session replaces the previous forwarder
-/// and aborts it. `R` reconnects even while connected, and the old forwarder
-/// used to keep running beside the new one, so every log line and event
-/// arrived once per press and a socket leaked each time.
+/// and aborts it. `R` reconnects even while connected, and an old forwarder
+/// left running beside the new one would deliver every log line and event
+/// once per press and leak a socket each time.
 pub(in crate::tui) struct SessionForwarder {
     tx: mpsc::Sender<std::result::Result<ServerMessage, String>>,
     current: std::sync::Mutex<Option<tokio::task::AbortHandle>>,
@@ -87,8 +87,8 @@ impl SessionForwarder {
 mod tests {
     use super::*;
 
-    /// Pressing `R` while connected used to start a second forwarder without
-    /// stopping the first, so every log line and event arrived once per press.
+    /// Pressing `R` while connected must stop the first forwarder when it
+    /// starts a second, or every log line and event arrives once per press.
     #[tokio::test]
     async fn a_new_session_stops_the_previous_forwarder() {
         use crate::ipc::{

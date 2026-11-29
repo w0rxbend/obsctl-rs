@@ -48,13 +48,13 @@ pub struct Hitboxes {
 ///
 /// Taken from the `ListState` Ratatui writes back during rendering rather than
 /// recomputed. The mouse code needs to know which item is drawn at the top of
-/// a panel to turn a click row into an index, and it used to answer that with
-/// a hand-port of Ratatui's `get_items_bounds`. Two consequences: the port had
-/// to be kept in step with an unpinned `ratatui = "0.30"` by hand, and it was
-/// derived from the selection rather than read from what was actually drawn,
-/// so the two could disagree with nothing to notice. A minor version that
-/// changed list scrolling would have moved every click in a scrolled panel to
-/// the neighbouring row with the whole suite still green.
+/// a panel to turn a click row into an index. A hand-port of Ratatui's
+/// `get_items_bounds` would have to be kept in step with an unpinned
+/// `ratatui = "0.30"` by hand, and would be derived from the selection rather
+/// than read from what was actually drawn, so the two could disagree with
+/// nothing to notice. A minor version that changed list scrolling would move
+/// every click in a scrolled panel to the neighbouring row with the whole
+/// suite still green.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ListOffsets {
     pub scenes: usize,
@@ -66,8 +66,8 @@ pub struct ListOffsets {
 
 /// Which offset belongs to which panel, in one place.
 ///
-/// The mapping used to be written out wherever it was needed, so a panel
-/// added to the dashboard had to be remembered in several matches at once.
+/// A panel added to the dashboard is added here once, rather than to several
+/// matches at once.
 impl std::ops::Index<FocusPanel> for ListOffsets {
     type Output = usize;
 

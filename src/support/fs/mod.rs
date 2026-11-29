@@ -148,7 +148,6 @@ mod tests {
     /// Count leftover `.<prefix>.<random>.tmp` files in `dir`.
     ///
     /// Several tests assert that a failed atomic write leaves nothing behind.
-    /// Each used to spell out the same read_dir/starts_with/ends_with loop.
     fn count_temp_files(dir: &Path, prefix: &str) -> usize {
         std::fs::read_dir(dir)
             .unwrap()

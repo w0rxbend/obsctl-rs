@@ -503,9 +503,9 @@ mod tests {
     }
 
     /// The picker behaves like every other list in the UI: the first click
-    /// selects a row and a second click on the same row acts on it. It used to
-    /// only ever re-select, which left the mouse with no way at all to switch a
-    /// scene profile on.
+    /// selects a row and a second click on the same row acts on it. Only ever
+    /// re-selecting would leave the mouse with no way at all to switch a scene
+    /// profile on.
     #[test]
     fn scene_profile_rows_select_on_click_and_activate_on_a_second_click() {
         use crate::snapshot::SceneProfileState;

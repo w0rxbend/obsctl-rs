@@ -6,11 +6,10 @@ use crate::error::{ObsctlError, Result};
 ///
 /// `quoted` is kept because one rule depends on it: a volume percentage has to
 /// be a bare number, so `vol mic "70"` is a mistake worth reporting rather
-/// than a target named `70`. The tokenizer used to return plain strings and
-/// that rule was then guessed at from the raw input line — by testing whether
-/// the line ended in a quote — which both missed `vol mic "7"0` (quoted, but
-/// not ending in a quote) and would have misfired on any future command whose
-/// last argument was legitimately quoted.
+/// than a target named `70`. Guessing that rule from the raw input line
+/// instead — by testing whether the line ends in a quote — would miss
+/// `vol mic "7"0` (quoted, but not ending in a quote) and misfire on any
+/// command whose last argument is legitimately quoted.
 pub(super) struct Token {
     pub(super) text: String,
     pub(super) quoted: bool,

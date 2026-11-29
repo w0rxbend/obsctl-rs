@@ -99,10 +99,10 @@ fn render_theme_list(f: &mut Frame, area: Rect, model: &TuiModel) -> usize {
 /// One coloured run inside a preview row: how it is spelled with the full
 /// glyph set, how it is spelled in ASCII, and the theme style that paints it.
 ///
-/// The preview used to be two hand-maintained screens sitting in the two arms
-/// of an `if` — a twelve-line Unicode `vec!` and an eleven-line ASCII one —
-/// so adding a single row meant editing both and keeping them lined up.
-/// Pairing the two spellings run by run means a row is written once.
+/// Pairing the two spellings run by run means a row is written once, rather
+/// than in two hand-maintained screens sitting in the two arms of an `if` —
+/// one Unicode, one ASCII — that would have to be edited together and kept
+/// lined up.
 type PreviewRun = (&'static str, &'static str, fn(Theme) -> Style);
 
 /// The body of the preview, row by row, below its animated heading.

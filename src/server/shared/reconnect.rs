@@ -7,9 +7,9 @@ use crate::error::{ObsctlError, Result};
 /// The sending side of reconnect requests.
 ///
 /// Requests coalesce: the channel holds at most one, and a request made while
-/// one is already waiting joins it. A queue of several used to replay every
+/// one is already waiting joins it. A queue of several would replay every
 /// queued request, one full reconnect each, long after the burst that caused
-/// them — and once full it made the next `reconnect` command wait.
+/// them — and once full it would make the next `reconnect` command wait.
 #[derive(Clone)]
 pub struct ReconnectHandle {
     tx: mpsc::Sender<()>,

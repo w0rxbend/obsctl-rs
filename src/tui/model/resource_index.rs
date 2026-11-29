@@ -19,9 +19,9 @@ pub(crate) enum LogResourceKind {
 /// longest-name-first so that `highlight_message`'s greedy prefix match never
 /// picks a shorter name that prefixes a longer one — with "main" before
 /// "main-cam", the text "main-cam" would be tinted as "main" plus a stray
-/// "-cam". That ordering used to be an unwritten side effect of the function
-/// that built the list; naming the type is what lets the invariant be stated
-/// (and tested) in one place.
+/// "-cam". Naming the type is what lets that ordering be stated (and tested)
+/// in one place, rather than left as an unwritten side effect of the function
+/// that builds the list.
 ///
 /// The names are owned `String`s rather than borrows of the snapshot because
 /// the index is cached inside [`TuiModel`], and a borrowing index would make

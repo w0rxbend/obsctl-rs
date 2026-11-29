@@ -16,9 +16,8 @@ impl ProxyCtx {
     ///
     /// This is the single place that decides between the `--json` envelope and
     /// a line on stderr, applies redaction, and returns the process exit code.
-    /// Three near-identical copies of this branch used to live in the three
-    /// `emit_*` functions below; they now only *describe* the failure and leave
-    /// the reporting to this one.
+    /// The three `emit_*` functions below only *describe* the failure and
+    /// leave the reporting to this one, so the branch exists once.
     fn report(&self, outcome: Outcome) -> i32 {
         if self.json_output {
             print_envelope(
@@ -134,10 +133,8 @@ pub(crate) fn print_result_message(result: &serde_json::Value) {
 ///
 /// Serializing the envelope can only fail in ways that would leave the caller
 /// with no JSON at all, so a literal well-formed envelope is printed instead.
-/// There used to be two of these constants — the success and the error path
-/// each carried their own — and they disagreed about the wording
-/// ("failed to encode JSON response" versus "failed to encode JSON output").
-/// The surviving wording is the one that matches the `cli.client.json_encode_warning`
+/// The success and the error path share this one constant so their wording
+/// cannot drift apart. The wording matches the `cli.client.json_encode_warning`
 /// locale string printed alongside it.
 const JSON_ENCODE_FALLBACK: &str = r#"{"ok":false,"result":null,"error":{"code":"internal","message":"failed to encode JSON output"},"exit_code":1}"#;
 

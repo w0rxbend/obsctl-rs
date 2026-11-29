@@ -100,9 +100,9 @@ fn block_row_width(states: &[BroadcastState]) -> usize {
 fn block_form(states: &[BroadcastState], model: &TuiModel, pulse: f32) -> Vec<Line<'static>> {
     // A solid block is box drawing, not a pictogram, so it follows
     // `advanced_ui` like the settings swatches and the stats budget bar do.
-    // This used to read `rich_ui()`, which also demands `show_icons`, so a
-    // user who had turned icons off but kept Unicode on saw these letters
-    // built out of `#` while every other block glyph on screen stayed `█`.
+    // Reading `rich_ui()`, which also demands `show_icons`, would show a user
+    // who has turned icons off but kept Unicode on these letters built out of
+    // `#` while every other block glyph on screen stays `█`.
     let fill = chrome::glyph_char(model, '█', '#');
 
     // Words are laid out column-wise (one word per state, side by side) but

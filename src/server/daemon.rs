@@ -28,9 +28,9 @@ pub async fn run(options: ServerOptions) -> i32 {
 
     let rt = match loader::load_runtime(&config_path) {
         Ok(rt) => rt,
-        // The loader's error already says which class of failure this is; it
-        // used to be re-wrapped as ConfigInvalid, so an unreadable file exited
-        // as a config error (2) instead of an I/O failure (1).
+        // The loader's error already says which class of failure this is. It
+        // is passed through, not re-wrapped as ConfigInvalid, so an unreadable
+        // file exits as an I/O failure (1) rather than a config error (2).
         Err(e) => return startup_failure(format!("Failed to load config: {e}"), e),
     };
     let (config, socket_path) = (rt.config, rt.socket_path);
@@ -122,9 +122,8 @@ pub async fn run(options: ServerOptions) -> i32 {
 /// local failure this is, and nothing else: splitting the two is what lets the
 /// exit code come from `ObsctlError::exit_code` — the table `CLAUDE.md` calls
 /// normative for local failures, and the one the README's Exit Codes table
-/// documents — rather than from the bare `2` and `3` that used to be written
-/// out here by hand, where nothing tied them to that table or would have
-/// noticed them drifting away from it.
+/// documents — rather than from bare numbers written out here by hand, where
+/// nothing would tie them to that table or notice them drifting away from it.
 fn startup_failure(message: impl AsRef<str>, classification: ObsctlError) -> i32 {
     error!("{}", message.as_ref());
     classification.exit_code()

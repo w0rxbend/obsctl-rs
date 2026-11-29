@@ -633,7 +633,7 @@ fn editor_reports_no_stale_entry_for_a_duplicate_spelling() {
 }
 
 /// Two spellings of one scene hide one scene, which is what the daemon
-/// reports (`count_scenes_hidden`); the picker used to say 2.
+/// reports (`count_scenes_hidden`), and the picker must agree.
 #[test]
 fn picker_counts_a_scene_listed_under_two_spellings_once() {
     let model = model_with_scenes(vec![scene("Main"), scene("Live")]);
@@ -662,9 +662,9 @@ fn picker_falls_back_to_the_list_length_without_a_scene_list() {
     );
 }
 
-/// `back` belongs to the scene stage. On the naming stage it used to skip
-/// the stage change but still move "the current cursor" to the picker row,
-/// which on that stage is the scene cursor (L01-20).
+/// `back` belongs to the scene stage. On the naming stage it must not move
+/// "the current cursor" to the picker row, since on that stage that is the
+/// scene cursor (L01-20).
 #[test]
 fn back_on_the_naming_stage_leaves_the_scene_cursor_alone() {
     let mut model = scene_profile_model();

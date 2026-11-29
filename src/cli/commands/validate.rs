@@ -22,11 +22,11 @@ pub(in crate::cli) fn run_validate_config(config_path: Option<&std::path::Path>)
     let (_config, warnings) = match crate::config::loader::load_with_warnings(path) {
         Ok(result) => result,
         Err(error) => {
-            // Previously this returned a hard-coded 2 for every load failure,
-            // including the ones the loader reports as `ObsctlError::Io`
-            // (an unreadable file, a permissions problem) which the local table
-            // classifies as a generic failure, 1. Asking the error for its own
-            // code makes the two agree.
+            // The exit code comes from the error, not a fixed 2: the loader
+            // reports an unreadable file or a permissions problem as
+            // `ObsctlError::Io`, which the local table classifies as a generic
+            // failure, 1. Asking the error for its own code keeps the two in
+            // agreement.
             eprintln!("{}", t!("common.error", message = error));
             return error.exit_code();
         }

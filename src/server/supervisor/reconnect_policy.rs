@@ -54,7 +54,7 @@ impl ReconnectPolicy {
     /// "maximum attempts" setting, so the number of retries follows the same
     /// knob a user already turns to say how patient the daemon should be, and
     /// no new config key has to be documented and validated. `endless: true` —
-    /// the default, and what every earlier version did — never stops.
+    /// the default — never stops.
     pub fn next_delay(&mut self) -> Option<Duration> {
         if !self.config.enabled {
             return None;
@@ -143,8 +143,8 @@ mod tests {
         })
     }
 
-    /// `endless: true` is the documented default and what every earlier version
-    /// did: the daemon keeps trying for as long as it is running.
+    /// `endless: true` is the documented default: the daemon keeps trying for
+    /// as long as it is running.
     #[test]
     fn endless_policy_never_gives_up() {
         let mut p = policy();
@@ -236,7 +236,7 @@ mod tests {
         assert!(p.next_delay().is_none());
     }
 
-    /// A config of all zeros validates, and used to make the supervisor retry
+    /// A config of all zeros validates, and must not make the supervisor retry
     /// in a tight loop, logging and broadcasting on every pass.
     #[test]
     fn a_zero_delay_config_still_waits_the_floor() {

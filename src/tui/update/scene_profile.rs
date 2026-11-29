@@ -141,8 +141,8 @@ fn selected_scene_profile_name(model: &TuiModel) -> Option<String> {
 /// What the keys that need a profile say when the cursor is on the row that
 /// has none: the "new scene profile" row.
 ///
-/// These used to return silently, which is indistinguishable from a broken
-/// key — the footer at that moment is advertising `a activate` and
+/// These do not return silently, which would be indistinguishable from a
+/// broken key — the footer at that moment is advertising `a activate` and
 /// `d delete`, so the one thing the user must not conclude is that the
 /// feature does not work.
 fn new_scene_profile_row_status(model: &TuiModel) -> Dispatched {

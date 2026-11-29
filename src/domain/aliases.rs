@@ -44,9 +44,8 @@ pub fn normalize_alias_or_shortcut(value: &str, kind: ResourceKind) -> Result<St
 /// other side. `resolve` refuses to guess between two entries a target could
 /// equally have meant and reports [`ObsctlError::AliasAmbiguous`]; checking
 /// uniqueness when a config is loaded or rewritten is what keeps a user from
-/// ever reaching that error. The check used to exist as two independent
-/// copies — one in config validation, one in the dump-config merge — so
-/// correcting either one left the other unchanged.
+/// ever reaching that error. Config validation and the dump-config merge both
+/// call this one function, so a correction to the check reaches both.
 pub fn ensure_unique_aliases_and_shortcuts<'a>(
     kind: ResourceKind,
     entries: impl Iterator<Item = (Option<&'a str>, Option<&'a str>)>,

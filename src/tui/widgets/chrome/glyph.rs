@@ -17,11 +17,11 @@ use crate::tui::appearance::Appearance;
 /// function for the first switch (it is gated on `rich_ui()`, meaning both
 /// must be on); this one is for the second.
 ///
-/// Widgets used to write the second decision out inline, thirty-five times,
-/// and one of them reached for the wrong switch — so with icons off but
-/// Unicode on, the status pane drew its big letters out of `#` while the
-/// settings swatches and the stats bars beside it stayed `█`. Naming the
-/// decision is what stops the two from being answered differently.
+/// Widgets call this rather than writing the second decision out inline, where
+/// one copy reaching for the wrong switch would, with icons off but Unicode on,
+/// draw the status pane's big letters out of `#` while the settings swatches
+/// and the stats bars beside it stay `█`. Naming the decision is what stops the
+/// two from being answered differently.
 pub fn glyph(
     look: impl Into<Appearance>,
     advanced: &'static str,
@@ -88,13 +88,10 @@ pub fn separator(look: impl Into<Appearance>) -> Span<'static> {
 /// the ellipsis `…` and the em dash `—` — into plain equivalents, unless the
 /// model is drawing the advanced UI.
 ///
-/// Five messages used to be stored twice, once spelled with the typographic
-/// character and once with the ASCII one, sitting in the two arms of an
-/// `if`. That is two chances to fix a wording and only remember one of them,
-/// and it had already produced five slightly different spellings of the same
-/// idea. Writing the sentence once in its typographic form and passing it
-/// through here keeps the pair in step — which is what `connection` was
-/// already doing by hand for its em dash.
+/// Writing a sentence once in its typographic form and passing it through here
+/// keeps its typographic and ASCII spellings in step. Storing both, in the two
+/// arms of an `if`, would give two chances to fix a wording and only remember
+/// one of them.
 pub fn typographic(look: impl Into<Appearance>, text: &str) -> String {
     let look: Appearance = look.into();
     if look.prefs.advanced_ui {

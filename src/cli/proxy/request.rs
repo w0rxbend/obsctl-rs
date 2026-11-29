@@ -25,11 +25,10 @@ pub(in crate::cli) enum ProxyRequest {
 
 /// Map a CLI subcommand onto the daemon command it stands for.
 ///
-/// This replaces a layer of sixteen one-line `ProxyCtx` methods that this same
-/// match used to call — each of which only re-stated the name mapping the match
-/// already performs. Adding a proxy command now means three edits (the clap
-/// `Commands` variant, an arm here, and the `ipc::protocol::ServerCommand`
-/// variant) instead of four.
+/// The match maps names directly, with no per-command `ProxyCtx` method in
+/// between that would only re-state the mapping. Adding a proxy command means
+/// three edits: the clap `Commands` variant, an arm here, and the
+/// `ipc::protocol::ServerCommand` variant.
 ///
 /// Argument validation happens here, before a connection is opened, so a bad
 /// target or an out-of-range percentage never becomes a request.

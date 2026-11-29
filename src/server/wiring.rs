@@ -106,7 +106,7 @@ impl DaemonServices {
 
         // One executor, reached through one lane per connection: commands from a
         // single client keep the order that client sent them in, and a slow command
-        // from one client no longer holds up every other client's.
+        // from one client does not hold up any other client's.
         let lanes = Arc::new(ExecutorLanes::new(executor));
 
         Self {

@@ -13,9 +13,9 @@ use ratatui::{
 /// stats verdict.
 ///
 /// They are meant to breathe together — a viewer sees the live bar and the
-/// status pane stacked on the same screen — but each file used to carry its
-/// own copy of the number, so nudging one would have quietly desynchronised
-/// the rest. The header deliberately does *not* use this (see its comment).
+/// status pane stacked on the same screen — so they share this one number; a
+/// copy per file would let nudging one quietly desynchronise the rest. The
+/// header deliberately does *not* use this (see its comment).
 pub const PULSE_PERIOD_TICKS: u64 = 24;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

@@ -75,13 +75,13 @@ impl DaemonWork {
             DaemonWork::ApplyTheme(theme) => {
                 ActionOutcome::status(persist_theme_choice(ctx.config_path, theme.id).await)
             }
-            // One command, including when the name has changed. The rename
-            // used to be a save under the new name followed by a delete of the
-            // old one, which was two rewrites of the config file — and the
-            // delete switched the scene profile off whenever the renamed one
-            // was the active one, because a delete of the active profile is
-            // supposed to do exactly that. Telling the daemon which entry is
-            // being replaced lets it move that entry in place instead.
+            // One command, including when the name has changed. A save under
+            // the new name followed by a delete of the old one would be two
+            // rewrites of the config file — and the delete would switch the
+            // scene profile off whenever the renamed one is the active one,
+            // because a delete of the active profile is supposed to do exactly
+            // that. Telling the daemon which entry is being replaced lets it
+            // move that entry in place instead.
             //
             // A profile that did not exist before the keypress is switched on
             // by the same keypress: building one and then finding the scene
@@ -113,13 +113,11 @@ impl DaemonWork {
 /// Where an action is handled: it is either finished already, or it needs a
 /// round-trip to the daemon.
 ///
-/// Which of the two an action was used to be stated in three places that had
-/// to be kept in step by hand — a table of send-and-report commands, a match
-/// in `run_action`, and a list of those same names in `apply_local_action`'s
-/// `None` arm — with a runtime `expect` where they met, so forgetting one list
-/// either killed the TUI on the first keypress or swallowed the key. It is
-/// stated once now, in [`dispatch`], whose match is exhaustive: a newly added
-/// `TuiAction` fails to compile instead.
+/// Which of the two an action is gets stated once, in [`dispatch`], whose
+/// match is exhaustive: a newly added `TuiAction` fails to compile until it is
+/// placed. Several lists kept in step by hand, meeting at a runtime `expect`,
+/// would either kill the TUI on the first keypress or swallow the key whenever
+/// one of them was forgotten.
 pub(super) enum Dispatched {
     Done(ActionOutcome),
     Daemon(DaemonWork),

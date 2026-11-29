@@ -81,13 +81,12 @@ pub fn normalize_obs_event(event: &ObsEvent) -> Option<ObsEventPayload> {
 /// for it. Every other event carries its own new value and is folded into the
 /// snapshot directly by `state::reducer::mutate_snapshot`.
 ///
-/// Written as an exhaustive match with no `_ =>` arm on purpose. This used to
-/// be a `matches!` against three variants inside the supervisor's event loop,
-/// which quietly answered `false` for anything it had not been told about — so
-/// a newly added list-changed event would have been converted to a public
-/// payload, applied, and logged correctly, and simply never have triggered the
-/// refresh it exists to trigger, with nothing failing to build. Spelling out
-/// every variant turns that omission into a compile error instead.
+/// Written as an exhaustive match with no `_ =>` arm on purpose. A `matches!`
+/// against a few variants would quietly answer `false` for anything it had not
+/// been told about — so a newly added list-changed event would be converted to
+/// a public payload, applied, and logged correctly, and simply never trigger
+/// the refresh it exists to trigger, with nothing failing to build. Spelling
+/// out every variant turns that omission into a compile error instead.
 pub fn needs_full_refresh(event: &ObsEvent) -> bool {
     match event {
         ObsEvent::SceneListChanged

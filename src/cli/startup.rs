@@ -20,9 +20,9 @@ use crate::platform::paths;
 /// Because `paths::config_path()` already ends in `default_config_path()` on
 /// every one of its rejection paths, the answer is `None` only when the
 /// platform offers no config directory at all. That is why nothing downstream
-/// re-applies any part of this chain: four callees used to end in their own
-/// `.or_else(paths::config_path).or_else(paths::default_config_path)` that
-/// could never change the value. Please do not put them back.
+/// re-applies any part of this chain: a callee ending in its own
+/// `.or_else(paths::config_path).or_else(paths::default_config_path)` could
+/// never change the value, so do not add one.
 pub(super) fn resolve_config_path(explicit: Option<PathBuf>) -> Option<PathBuf> {
     explicit.or_else(paths::config_path)
 }
@@ -30,12 +30,11 @@ pub(super) fn resolve_config_path(explicit: Option<PathBuf>) -> Option<PathBuf> 
 /// Everything resolved once when the process starts, then handed to whichever
 /// command runs.
 ///
-/// Launching the TUI used to parse the config file three separate times — once
-/// to find `ui.locale`, once to find the socket path, and once to find the
-/// theme — each with its own idea of what to do when the file was bad (ignore
-/// it, fail the command, silently use defaults). Reading it once and passing
-/// the result around means one precedence rule, one read, and one decision
-/// about failure.
+/// Launching the TUI needs `ui.locale`, the socket path and the theme from the
+/// config file. Reading the file once and passing the result around means one
+/// precedence rule, one read, and one decision about what to do when the file
+/// is bad, instead of each consumer picking its own (ignore it, fail the
+/// command, silently use defaults).
 pub(super) struct Startup {
     /// The config file in effect, or `None` when there is no config directory.
     pub(super) config_path: Option<PathBuf>,

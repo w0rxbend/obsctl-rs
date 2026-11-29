@@ -6,12 +6,11 @@ use super::resource_index::ResourceIndex;
 
 /// The last snapshot and its derived caches, which change only together.
 ///
-/// The caches used to be fields beside a public snapshot, kept current by a
-/// public `clamp_cursors` that every writer had to remember. Assigning the
-/// snapshot directly left `focused_scene()` describing the previous one, so
-/// acting on it could fire `set_scene` for a scene OBS no longer has. Every
-/// write here goes through [`set`](Self::set), [`clear`](Self::clear) or
-/// [`update`](Self::update), and each re-derives; there is no other way in.
+/// Every write here goes through [`set`](Self::set), [`clear`](Self::clear) or
+/// [`update`](Self::update), and each re-derives; there is no other way in. A
+/// snapshot assigned without re-deriving would leave `focused_scene()`
+/// describing the previous one, so acting on it could fire `set_scene` for a
+/// scene OBS no longer has.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ObsMirror {
     snapshot: Option<ObsSnapshot>,

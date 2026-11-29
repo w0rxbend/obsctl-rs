@@ -377,8 +377,8 @@ mod tests {
 
     /// A `Rect` dimension is a `u16` and the popup is a percentage of it, so
     /// the multiplication has to be widened first: `937 * 70` is already past
-    /// what a `u16` holds, which used to panic the TUI the instant the modal
-    /// opened on a terminal that wide.
+    /// what a `u16` holds, and an unwidened multiplication would panic the TUI
+    /// the instant the modal opened on a terminal that wide.
     #[test]
     fn the_popup_is_sized_without_overflowing_on_a_very_wide_terminal() {
         let popup = centred(Rect {

@@ -263,11 +263,11 @@ mod tests {
     /// Every `ValidationError` variant, in declaration order.
     ///
     /// `PasswordConfigError::config_field_message` renders each variant into its own
-    /// sentence. Adding a variant without extending that match used to be
-    /// invisible, because the match ended in a catch-all. This list plus the
-    /// count assertion below is the same guard `crate::error` and
-    /// `ipc::protocol` use: the compiler rejects a missing arm, and the count
-    /// rejects a variant added without a case here.
+    /// sentence. With a catch-all arm, a variant added without its own
+    /// sentence would go unnoticed. This list plus the count assertion below
+    /// is the same guard `crate::error` and `ipc::protocol` use: the compiler
+    /// rejects a missing arm, and the count rejects a variant added without a
+    /// case here.
     const ALL_VALIDATION_ERRORS: &[ValidationError] = &[
         ValidationError::Blank,
         ValidationError::ControlCharacters,

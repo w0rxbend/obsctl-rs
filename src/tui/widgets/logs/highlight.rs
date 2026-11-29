@@ -153,10 +153,9 @@ impl KeywordClass {
 }
 
 /// The word lists, in precedence order. A table rather than four near-identical
-/// predicate functions and the `else if` ladder that called them: adding a word
-/// used to mean finding the right one of five functions, and the order the
-/// classes are tried was spelled out in a place other than where the words
-/// live.
+/// predicate functions and an `else if` ladder calling them: adding a word means
+/// editing one row, and the order the classes are tried is the order of the
+/// rows, right where the words live.
 const KEYWORDS: &[(KeywordClass, &[&str])] = &[
     (
         KeywordClass::Danger,

@@ -120,8 +120,7 @@ impl CommandExecutor {
         let result = self.reload_config_from_disk().await;
         match &result {
             Ok(warnings) => {
-                // The wire text stays "Config reloaded" — clients match on it —
-                // even though the process log used to name the path here.
+                // The wire text stays "Config reloaded" — clients match on it.
                 self.log.info("Config reloaded");
                 let warning_count = warnings.len();
                 if warning_count > 0 {

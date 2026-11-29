@@ -344,8 +344,9 @@ mod tests {
     }
 
     /// Argument completion follows the parser's alias table, so every spelling
-    /// the parser accepts offers the same list. `set-collection` used to offer
-    /// nothing because the completion menu kept its own copy of the aliases.
+    /// the parser accepts offers the same list. A separate copy of the aliases
+    /// in the completion menu would let an alias such as `set-collection` offer
+    /// nothing.
     #[test]
     fn aliases_complete_the_same_argument_list_as_their_canonical_command() {
         let mut model = make_model(vec![], vec![]);

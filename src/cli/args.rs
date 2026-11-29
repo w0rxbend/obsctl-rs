@@ -100,10 +100,10 @@ pub enum Commands {
     //   obsctl scene-profile --off           stop filtering (alias: --clear)
     //   obsctl scene-profile --delete night  remove "night" from the config
     //
-    // The bare form used to be the "stop filtering" instruction. That made the
-    // most natural spelling of the question "which profile is on?" destroy the
-    // answer, so switching off now needs the explicit `--off`. Reporting state
-    // must never change it. This is a breaking change to the CLI contract.
+    // The bare form only reports. It is the most natural spelling of the
+    // question "which profile is on?", so it must not destroy the answer:
+    // switching off needs the explicit `--off`. Reporting state must never
+    // change it.
     //
     // `--off` and `--delete` are flags rather than reserved positional values
     // ("none", "off", ...) because any sentinel could also be a real scene

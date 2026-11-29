@@ -36,10 +36,10 @@ const LARGE_LOGO: &[&str] = &[
 /// `area` actually has.
 ///
 /// All three splash variants draw a single card floating in the middle of an
-/// otherwise empty frame, so each one used to spell out the same pair of
-/// splits: a vertical one with the card's height between two elastic gaps,
-/// then a horizontal one with its width between two more. Written three times
-/// it was three chances to centre a card slightly differently.
+/// otherwise empty frame, and they share this one pair of splits: a vertical
+/// one with the card's height between two elastic gaps, then a horizontal one
+/// with its width between two more. Written once per variant it would be three
+/// chances to centre a card slightly differently.
 fn centered(area: Rect, width: u16, height: u16) -> Rect {
     let rows = Layout::vertical([
         Constraint::Min(0),

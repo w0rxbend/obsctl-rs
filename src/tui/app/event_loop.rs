@@ -103,10 +103,9 @@ fn report_connect_failure(model: &mut TuiModel, error: impl std::fmt::Display) {
 
 /// What one pass through the event loop decided.
 ///
-/// The two exits used to be `return`s from inside `tokio::select!` arms, two
-/// levels down inside a macro, which is an easy pair to miss when reading for
-/// "how does this loop end?". Each arm now answers with a value and the loop
-/// itself has one exit.
+/// Each `tokio::select!` arm answers with a value and the loop itself has one
+/// exit. A `return` from inside an arm, two levels down inside a macro, is easy
+/// to miss when reading for "how does this loop end?".
 enum Flow {
     /// Keep going. `redraw` is this arm's answer to the loop's one redraw
     /// question, asked and acted on in a single place at the bottom.

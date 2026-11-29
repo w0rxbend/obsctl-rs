@@ -67,7 +67,7 @@ impl IpcServer {
     ///
     /// A transient `accept` failure (out of file descriptors or memory, a
     /// connection aborted before it was accepted) is logged and retried after
-    /// a short, growing pause; it used to end the loop, and with it the
+    /// a short, growing pause rather than ending the loop, and with it the
     /// daemon, with a success exit code. Any other failure is returned, so the
     /// daemon can exit non-zero and a service manager can restart it.
     pub async fn run(
@@ -522,13 +522,13 @@ mod tests {
     /// A frame split across two writes, with a broadcast arriving in between,
     /// must still be understood.
     ///
-    /// This is the cancellation case. The session's read used to be
-    /// `read_line` inside a `select!`; when the logs branch wins the race
-    /// mid-frame the read future is dropped, and `read_line` is documented as
-    /// discarding what it had already read. The first half of the command was
-    /// therefore lost and the second half parsed as a whole frame — which is
-    /// not valid JSON, so the client was dropped. Publishing a log between the
-    /// two writes is what forces that race deterministically.
+    /// This is the cancellation case. The session's read sits inside a
+    /// `select!`; when the logs branch wins the race mid-frame the read future
+    /// is dropped. A `read_line` there would discard what it had already read,
+    /// losing the first half of the command and parsing the second half as a
+    /// whole frame — which is not valid JSON, so the client would be dropped.
+    /// Publishing a log between the two writes is what forces that race
+    /// deterministically.
     #[tokio::test]
     async fn command_split_around_a_broadcast_is_reassembled() {
         use crate::ipc::protocol::{ClientMessage, CommandPayload, LogEvent, LogLevel};

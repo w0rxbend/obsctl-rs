@@ -23,11 +23,11 @@ fn help_line() -> String {
 
 /// What the event loop should do about a command typed into the palette.
 ///
-/// Two of these used to be signalled by returning the literal strings "quit"
-/// and "themes" for the caller to compare against — in the same return value
-/// that otherwise carries the daemon's own reply text. A daemon message of
-/// exactly "quit" therefore ended the user's session. Distinct variants make
-/// the instruction and the text impossible to confuse.
+/// Distinct variants, not literal strings such as "quit" and "themes" for the
+/// caller to compare against in the same return value that otherwise carries
+/// the daemon's own reply text: with strings, a daemon message of exactly
+/// "quit" would end the user's session. Variants make the instruction and the
+/// text impossible to confuse.
 pub(in crate::tui) enum PaletteOutcome {
     /// Leave the TUI.
     Quit,

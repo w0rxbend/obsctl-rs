@@ -65,10 +65,10 @@ impl UnmatchedFrames {
 
 /// What a read is waiting for, and the words used to describe a failure.
 ///
-/// The three helpers below used to take two adjacent `&'static str`
-/// parameters each, in inconsistent orders, so swapping them silently changed
-/// error text instead of failing to compile. Naming the situation once keeps
-/// the three strings that belong to it together.
+/// An enum rather than two adjacent `&'static str` parameters on each of the
+/// three helpers below: swapping such a pair would silently change error text
+/// instead of failing to compile. Naming the situation once keeps the three
+/// strings that belong to it together.
 #[derive(Clone, Copy)]
 enum Awaiting {
     /// A reply to a command.

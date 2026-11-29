@@ -49,10 +49,10 @@ impl CommandExecutor {
     ///
     /// The loop is deliberately serial: it finishes a command and answers it
     /// before it looks at the next one, which is what makes `mute Mic` followed
-    /// by `unmute Mic` from the same client happen in that order. It is *this*
-    /// loop being shared by every connection that used to make one client's
-    /// slow command everybody's wait; `server::command_lanes` now runs one of
-    /// these per connection instead, over the same executor.
+    /// by `unmute Mic` from the same client happen in that order. Shared by
+    /// every connection, it would make one client's slow command everybody's
+    /// wait, so `server::command_lanes` runs one of these per connection, over
+    /// the same executor.
     pub async fn serve(&self, mut rx: mpsc::Receiver<CommandDispatch>) {
         while let Some(dispatch) = rx.recv().await {
             let response = self.handle(dispatch.id.clone(), dispatch.payload).await;

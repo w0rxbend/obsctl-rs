@@ -13,13 +13,13 @@ use crate::error::Result;
 /// Owns the terminal's alternate screen, raw mode, and mouse reporting for as
 /// long as the TUI is running, and gives them back when it is dropped.
 ///
-/// The teardown used to be three statements after the event loop. Anything
-/// that left `run` earlier — the `?` on building the `Terminal`, the `?` on
-/// the splash, or a panic anywhere in the loop — skipped all three and handed
-/// the user back a terminal still in raw mode on the alternate screen, with
-/// mouse reporting on: no echo, no working Ctrl-C, and their shell prompt
-/// hidden. Recovering meant knowing to type `reset` blind. Unwinding runs a
-/// `Drop`, so putting the teardown here covers every exit.
+/// The teardown lives here rather than in statements after the event loop.
+/// Anything that leaves `run` early — the `?` on building the `Terminal`, the
+/// `?` on the splash, or a panic anywhere in the loop — would skip such
+/// statements and hand the user back a terminal still in raw mode on the
+/// alternate screen, with mouse reporting on: no echo, no working Ctrl-C, and
+/// their shell prompt hidden. Unwinding runs a `Drop`, so putting the teardown
+/// here covers every exit.
 pub(super) struct TerminalGuard {
     mouse: bool,
 }

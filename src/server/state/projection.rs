@@ -10,13 +10,13 @@ use crate::snapshot::{AudioState, ObsSnapshot, SceneProfileState, SceneState};
 
 /// Everything the config contributes to a snapshot, resolved once.
 ///
-/// The store used to take `&[SceneConfig]` and `&[AudioInputConfig]` side by
-/// side in three signatures, which meant every caller re-derived "what does the
-/// config say about this snapshot" for itself. Scene visibility is not a field
-/// that can be read off a `SceneConfig` any more — it depends on which scene
-/// profile is active — so it has to be resolved somewhere, once, and this is
-/// that place. Building the projection is also the only moment a `Config` is
-/// looked at on this path, so a caller cannot forget half of it.
+/// The store takes this rather than `&[SceneConfig]` and `&[AudioInputConfig]`
+/// side by side, so no caller re-derives "what does the config say about this
+/// snapshot" for itself. Scene visibility is not a field that can be read off
+/// a `SceneConfig` — it depends on which scene profile is active — so it has
+/// to be resolved somewhere, once, and this is that place. Building the
+/// projection is also the only moment a `Config` is looked at on this path, so
+/// a caller cannot forget half of it.
 #[derive(Debug, Clone, Default)]
 pub struct ConfigProjection {
     pub scenes: Vec<SceneConfig>,
@@ -56,9 +56,10 @@ impl ConfigProjection {
     ///
     /// The rule is byte-for-byte equality with the name as OBS reports it: the
     /// config is written by hand against scene names copied out of OBS, and a
-    /// looser match would silently attach one scene's aliases to another. Four
-    /// call sites used to spell this scan out, so if the rule should ever move
-    /// to `domain::names::normalized_name`, this is the single place to change.
+    /// looser match would silently attach one scene's aliases to another. This
+    /// is the only place the scan is spelled out, so if the rule should ever
+    /// move to `domain::names::normalized_name`, this is the single place to
+    /// change.
     pub(crate) fn scene_config(&self, name: &str) -> Option<&SceneConfig> {
         self.scenes.iter().find(|c| c.name == name)
     }

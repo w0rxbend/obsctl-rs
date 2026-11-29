@@ -258,9 +258,9 @@ fn dispatch(action: TuiAction, model: &mut TuiModel, ctx: &ActionCtx<'_>) -> Dis
 
         // --- send this to the daemon and report what it said ---
         //
-        // One row each, and the row is the whole implementation: these eight
-        // used to be a separate lookup table consulted before the match, which
-        // is one more list to keep in step for no gain.
+        // One row each, and the row is the whole implementation: a separate
+        // lookup table consulted before the match would be one more list to
+        // keep in step for no gain.
         TuiAction::ReloadConfig => simple(ServerCommand::ReloadConfig, ReplyStyle::Acknowledge),
         TuiAction::DumpConfig => simple(ServerCommand::DumpConfig, ReplyStyle::Acknowledge),
         TuiAction::ToggleStream => simple(ServerCommand::ToggleStream, ReplyStyle::Acknowledge),

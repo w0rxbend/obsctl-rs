@@ -133,12 +133,12 @@ impl TuiModel {
     /// What Esc (and a right-click) does: abandon a half-typed sequence *and*
     /// snap the log pane back to the live tail.
     ///
-    /// The tail snap used to sit inline in the action handler, which made
-    /// "clear pending" mean two different things depending on whether the user
-    /// asked for it or the event loop did it automatically after some other
-    /// key. Naming the user-facing one separately keeps the automatic clear
-    /// from dragging the log pane back down every time anything happens —
-    /// which would make scrolling the log impossible.
+    /// The tail snap lives here, not inline in the action handler, so "clear
+    /// pending" means one thing whether the user asked for it or the event
+    /// loop did it automatically after some other key. Naming the user-facing
+    /// one separately keeps the automatic clear from dragging the log pane
+    /// back down every time anything happens — which would make scrolling the
+    /// log impossible.
     pub fn cancel(&mut self) {
         self.clear_pending();
         self.logs.follow();
@@ -146,11 +146,11 @@ impl TuiModel {
 
     /// Edit the command line and bring its completion list back into step.
     ///
-    /// Every edit changes what could be completed, and the recompute used to
-    /// be a separate call the five editing actions each had to remember; one
-    /// forgotten call left a stale completion menu on screen offering
-    /// candidates for a line that is no longer typed. Same mutate-then-
-    /// re-derive shape as [`update_snapshot`](TuiModel::update_snapshot).
+    /// Every edit changes what could be completed, so the recompute happens
+    /// here rather than as a separate call each editing action has to
+    /// remember; one forgotten call would leave a stale completion menu on
+    /// screen offering candidates for a line that is no longer typed. Same
+    /// mutate-then-re-derive shape as [`update_snapshot`](TuiModel::update_snapshot).
     pub fn edit_palette(&mut self, edit: impl FnOnce(&mut CommandPaletteState)) {
         edit(&mut self.command_palette);
         let input = self.command_palette.input.clone();
@@ -462,7 +462,7 @@ impl TuiModel {
     ///
     /// Both meanings are decided here rather than at each of the six actions
     /// that produce a motion, and rather than in a second set of
-    /// `SettingsNav*` actions that used to shadow these. One place decides, so
+    /// `SettingsNav*` actions shadowing these. One place decides, so
     /// a motion added to the keyboard or the mouse cannot work on one screen
     /// and silently do nothing on the other.
     pub fn nav_up(&mut self, rows: usize) {

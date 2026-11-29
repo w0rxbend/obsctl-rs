@@ -68,8 +68,8 @@ pub(super) async fn run_session(
     loop {
         tokio::select! {
             // Closing here drops this session's command sender, which is what
-            // lets its lane finish; a connected client used to hold the
-            // daemon's shutdown until the grace period ran out.
+            // lets its lane finish; without it a connected client would hold
+            // the daemon's shutdown until the grace period ran out.
             () = shutdown_requested(&mut shutdown) => break,
 
             // `FrameReader` owns the bytes of a frame that has not arrived in

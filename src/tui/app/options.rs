@@ -29,12 +29,11 @@ impl TuiOptions {
     /// appearance and input options: refresh interval, built-in theme id or
     /// the `ui.custom_theme` palette, icons, mouse, command-palette prefix.
     ///
-    /// This used to read the config file itself and silently substitute
-    /// defaults when the read failed — the third read of the same file in one
-    /// launch, and a swallowed error that could disagree with what the rest of
-    /// the launch had decided. It is now a plain transformation with no I/O:
-    /// the caller has already read the file once and reported any problem, and
-    /// passes in the path it used.
+    /// A plain transformation with no I/O: the caller has already read the
+    /// file once and reported any problem, and passes in the path it used.
+    /// Reading the file again here would add another read of the same file in
+    /// one launch, with a failure handled in a way that could disagree with
+    /// what the rest of the launch had decided.
     pub fn from_config(
         config: &crate::config::model::Config,
         config_path: Option<PathBuf>,

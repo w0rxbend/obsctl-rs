@@ -370,8 +370,8 @@ mod tests {
         assert_eq!(parse_hex("ff0080"), Some(Color::Rgb(0xff, 0x00, 0x80)));
     }
 
-    /// Six bytes that are not six ASCII hex digits used to reach the slicing
-    /// below and panic on a char boundary; `ui.custom_theme` is user input.
+    /// Six bytes that are not six ASCII hex digits must not reach the slicing,
+    /// which would panic on a char boundary; `ui.custom_theme` is user input.
     #[test]
     fn parse_hex_rejects_non_ascii_input_without_panicking() {
         for input in ["aébcd", "#ééé", "🎨🎨", "#ab🎨", "ffff\u{a0}"] {

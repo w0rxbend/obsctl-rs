@@ -11,9 +11,9 @@ pub(super) fn settings_key(model: &TuiModel, key: KeyEvent) -> Option<TuiAction>
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
     let count = model.count();
     match key.code {
-        // Ctrl-C leaves the program from here as it does from the dashboard.
-        // It used to be inert in this view, so a user who opened the theme
-        // picker had no way out but Esc.
+        // Ctrl-C leaves the program from here as it does from the dashboard,
+        // so a user who opened the theme picker is not left with Esc as the
+        // only way out.
         KeyCode::Char('c') if ctrl => Some(TuiAction::Quit),
         KeyCode::Esc | KeyCode::F(2) | KeyCode::Char('q') => Some(TuiAction::CloseSettings),
         KeyCode::Char(d) if d.is_ascii_digit() => count_digit(model, d),

@@ -414,9 +414,9 @@ mod tests {
         assert_eq!(handle_key(&model, ch('j')), Some(TuiAction::NavDown(5)));
     }
 
-    /// The settings view used to reach `_ => None` for all of these, so the
-    /// page keys did nothing there and — worse — Ctrl-C could not end the
-    /// program once the theme picker was open.
+    /// The settings view must not fall through to `_ => None` for these, or
+    /// the page keys do nothing there and — worse — Ctrl-C cannot end the
+    /// program once the theme picker is open.
     #[test]
     fn settings_view_answers_the_same_page_and_quit_keys_as_the_dashboard() {
         let mut model = connected_model();

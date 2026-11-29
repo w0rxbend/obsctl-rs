@@ -32,9 +32,9 @@ pub fn install_signal_handler(tx: watch::Sender<bool>) {
 
 /// Resolve when Ctrl-C or SIGTERM arrives.
 ///
-/// A source that cannot be listened to is logged once and then never fires:
-/// failing to install the Ctrl-C handler used to count as Ctrl-C, so the
-/// daemon shut itself down at startup on a system where that failed.
+/// A source that cannot be listened to is logged once and then never fires.
+/// Counting a failed Ctrl-C handler install as Ctrl-C would make the daemon
+/// shut itself down at startup on a system where that install fails.
 async fn wait_for_shutdown_signal(
     ctrl_c: impl Future<Output = std::io::Result<()>>,
     sigterm: Option<impl Future<Output = Option<()>>>,

@@ -14,9 +14,9 @@ use crate::snapshot::{AudioState, ObsSnapshot};
 /// woken by a broadcast.
 ///
 /// The `updated_at` stamp is applied here, once, rather than in each arm of
-/// [`mutate_snapshot`]. It used to be eight hand-written copies of the same
-/// line, so a new event handler was one forgotten line away from changing the
-/// snapshot while leaving it claiming it had not changed.
+/// [`mutate_snapshot`]. A copy of the line in every arm would leave a new event
+/// handler one forgotten line away from changing the snapshot while leaving it
+/// claiming it had not changed.
 pub(super) fn apply_to_snapshot(snapshot: &mut ObsSnapshot, event: ObsEvent) -> bool {
     let changed = mutate_snapshot(snapshot, event);
     if changed {
