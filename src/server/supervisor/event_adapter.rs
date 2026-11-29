@@ -1,3 +1,15 @@
+//! What an OBS event means to clients: the public `events` payload, the log
+//! line, and whether it calls for a full refresh.
+//!
+//! A new OBS event is a closed-set change made in five places, on purpose (a
+//! match per question keeps each answer exhaustive):
+//! 1. `obs::events::ObsEvent` gets the variant;
+//! 2. `obs::events::decode::translate_event` decodes it;
+//! 3. `server::state::reducer` applies it to the snapshot (or not);
+//! 4. here: `normalize_obs_event`, `describe_obs_event` and `needs_full_refresh`;
+//! 5. `ipc::protocol::ObsEventPayload`, if clients should see it, which is a
+//!    wire change (README IPC table, golden fixtures).
+
 use crate::ipc::broadcast::BroadcastHub;
 use crate::ipc::protocol::{InputMeterLevel, LogEvent, LogLevel, ObsEventPayload};
 use crate::obs::events::ObsEvent;

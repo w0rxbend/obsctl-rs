@@ -1,26 +1,29 @@
+//! The supervisor's loop: connect, serve the connection until it ends, back off,
+//! and try again.
+
 use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use tokio::sync::{Mutex, mpsc, watch};
 use tracing::{info, warn};
 
+use super::outcomes::{ConnectOutcome, ConnectedSession, DisconnectReason, SupervisionEnd};
 use crate::config::model::{Config, ReconnectConfig};
 use crate::domain::errors::ObsctlError;
 use crate::domain::result::Result;
-use crate::ipc::{broadcast::BroadcastHub, protocol::LogLevel};
-use crate::obs::{
-    client::{ObsClient, ObsSession},
-    connection::{ObsConnectionParams, connect},
-    events::ObsEvent,
-};
-use crate::server::connection_scope::ConnectionScope;
+use crate::ipc::broadcast::BroadcastHub;
+use crate::obs::client::{ObsClient, ObsSession};
+use crate::obs::connection::{ObsConnectionParams, connect};
+use crate::obs::events::ObsEvent;
 use crate::server::log_relay::ServerLog;
 use crate::server::shared::obs_link::ObsLink;
-use crate::server::snapshot_refresh::{SnapshotRefresher, spawn_event_pump, spawn_refresh_worker};
 use crate::server::state::{ObsVersions, StateStore};
-use crate::server::stats_poller::spawn_stats_poller;
 use crate::server::supervisor::connection_params::connection_params;
+use crate::server::supervisor::connection_scope::ConnectionScope;
+use crate::server::supervisor::event_pump::spawn_event_pump;
 use crate::server::supervisor::reconnect_policy::ReconnectPolicy;
+use crate::server::supervisor::refresh::{SnapshotRefresher, spawn_refresh_worker};
+use crate::server::supervisor::stats_poller::spawn_stats_poller;
 
 pub struct ObsSupervisor {
     config: Arc<Mutex<Config>>,
@@ -98,7 +101,7 @@ impl ObsSupervisor {
     /// settings are re-read on every pass and the backoff policy rebuilt when
     /// they have changed, so editing them and running `reload-config` changes
     /// the next attempt rather than waiting for the daemon to be restarted.
-    async fn connect_once(
+    pub(super) async fn connect_once(
         &mut self,
         reconnect_cfg: &mut ReconnectConfig,
         policy: &mut ReconnectPolicy,
@@ -155,7 +158,7 @@ impl ObsSupervisor {
     /// using `&self` while the wait needs `&mut`; a clone starts out having
     /// seen exactly what the original has seen, so a shutdown that is already
     /// pending still wins the race.
-    async fn attempt_connect_or_shutdown(
+    pub(super) async fn attempt_connect_or_shutdown(
         &self,
         params: &ObsConnectionParams,
     ) -> Option<Result<ConnectedSession>> {
@@ -170,7 +173,7 @@ impl ObsSupervisor {
 
     /// Record an attempt that never produced a connection, so that clients see
     /// why rather than only seeing `connected: false`.
-    async fn record_connect_failure(&self, error: &ObsctlError) {
+    pub(super) async fn record_connect_failure(&self, error: &ObsctlError) {
         warn!("OBS connection failed: {error}");
         self.log.warn(format!("OBS unavailable: {error}"));
         self.state.mark_disconnected(Some(error.to_string())).await;
@@ -185,7 +188,7 @@ impl ObsSupervisor {
     /// the loop, it was one edit away from leaving the OBS link holding a
     /// client whose socket had already closed — which the executor would then
     /// keep handing to `scene`, `mute` and `vol`.
-    async fn serve(&mut self, session: ConnectedSession) -> DisconnectReason {
+    pub(super) async fn serve(&mut self, session: ConnectedSession) -> DisconnectReason {
         let ConnectedSession {
             client,
             versions,
@@ -231,7 +234,10 @@ impl ObsSupervisor {
     /// policy has run out of attempts, or the daemon is shutting down. The wait
     /// itself ends early when someone asks for a reconnect, so `obsctl
     /// reconnect` does not have to wait out a ten-second backoff.
-    async fn wait_before_retry(&mut self, policy: &mut ReconnectPolicy) -> ControlFlow<()> {
+    pub(super) async fn wait_before_retry(
+        &mut self,
+        policy: &mut ReconnectPolicy,
+    ) -> ControlFlow<()> {
         if !policy.enabled() {
             return self
                 .stop_supervising(SupervisionEnd::ReconnectDisabled)
@@ -276,7 +282,10 @@ impl ObsSupervisor {
         }
     }
 
-    async fn attempt_connect(&self, params: &ObsConnectionParams) -> Result<ConnectedSession> {
+    pub(super) async fn attempt_connect(
+        &self,
+        params: &ObsConnectionParams,
+    ) -> Result<ConnectedSession> {
         let (event_tx, event_rx) = tokio::sync::mpsc::channel::<ObsEvent>(64);
         let ObsSession {
             client,
@@ -313,7 +322,11 @@ impl ObsSupervisor {
         })
     }
 
-    fn snapshot_refresher(&self, client: &ObsClient, versions: &ObsVersions) -> SnapshotRefresher {
+    pub(super) fn snapshot_refresher(
+        &self,
+        client: &ObsClient,
+        versions: &ObsVersions,
+    ) -> SnapshotRefresher {
         SnapshotRefresher::new(
             Arc::clone(&self.config),
             self.state.clone(),
@@ -324,7 +337,7 @@ impl ObsSupervisor {
 
     /// Publish the snapshot a freshly opened connection is supposed to start
     /// life with.
-    async fn publish_initial_snapshot(
+    pub(super) async fn publish_initial_snapshot(
         &self,
         client: &ObsClient,
         versions: &ObsVersions,
@@ -334,7 +347,7 @@ impl ObsSupervisor {
             .await
     }
 
-    async fn wait_for_disconnect(
+    pub(super) async fn wait_for_disconnect(
         &mut self,
         mut disconnect: tokio::sync::oneshot::Receiver<()>,
     ) -> DisconnectReason {
@@ -367,7 +380,7 @@ impl ObsSupervisor {
     ///
     /// [`ControlFlow::Break`] is returned so each of the two endings in
     /// `wait_before_retry` is a single line.
-    async fn stop_supervising(&self, end: SupervisionEnd) -> ControlFlow<()> {
+    pub(super) async fn stop_supervising(&self, end: SupervisionEnd) -> ControlFlow<()> {
         self.obs.set_reconnecting(false);
         self.log.log(end.log_level(), end.announcement());
         self.state
@@ -375,108 +388,4 @@ impl ObsSupervisor {
             .await;
         ControlFlow::Break(())
     }
-}
-
-/// Why the supervisor will not try OBS again.
-///
-/// Both endings are announced to clients and then written into
-/// `ObsSnapshot::last_error`, next to the OBS error strings the connect path
-/// already puts there — so which one happened, how loudly to say it, and what an
-/// operator is left looking at afterwards all live together here rather than
-/// being re-assembled at each of the two call sites.
-enum SupervisionEnd {
-    /// The config says not to reconnect, so the first failure was the last.
-    ReconnectDisabled,
-    /// The backoff policy ran out of attempts.
-    ReconnectExhausted,
-}
-
-impl SupervisionEnd {
-    /// Configured behaviour is not a fault; running out of attempts is.
-    fn log_level(&self) -> LogLevel {
-        match self {
-            Self::ReconnectDisabled => LogLevel::Info,
-            Self::ReconnectExhausted => LogLevel::Warn,
-        }
-    }
-
-    /// What is said on the `logs` topic as supervision ends.
-    fn announcement(&self) -> &'static str {
-        match self {
-            Self::ReconnectDisabled => "OBS reconnect disabled; supervisor stopping",
-            Self::ReconnectExhausted => "OBS reconnect exhausted; supervisor stopping",
-        }
-    }
-
-    /// The operator diagnostic left in `ObsSnapshot::last_error`, which outlives
-    /// the log line.
-    fn reason(&self) -> &'static str {
-        match self {
-            Self::ReconnectDisabled => {
-                "OBS reconnect disabled in config; supervisor stopped (restart the server to retry)"
-            }
-            Self::ReconnectExhausted => {
-                "OBS reconnect attempts exhausted; supervisor stopped (restart the server to retry)"
-            }
-        }
-    }
-}
-
-/// How one pass through the connect step ended.
-///
-/// A shutdown that interrupts an attempt is deliberately not an error: nothing
-/// went wrong with OBS, so there is no failure to report to clients and no
-/// backoff to sit out — the supervisor simply stops.
-enum ConnectOutcome {
-    Connected(ConnectedSession),
-    Failed(ObsctlError),
-    ShutdownRequested,
-}
-
-enum DisconnectReason {
-    Shutdown,
-    ReconnectRequested,
-    ObsDisconnected,
-}
-
-impl DisconnectReason {
-    /// How `serve` should report this ending: at what level, in what words, and
-    /// with which `last_error` (if any) left behind in the snapshot.
-    ///
-    /// A planned shutdown gets `None`: the daemon is going away on purpose, so
-    /// there is nothing for an operator to read about later.
-    fn report(&self) -> (LogLevel, &'static str, Option<&'static str>) {
-        match self {
-            Self::Shutdown => (LogLevel::Info, "OBS disconnected during shutdown", None),
-            Self::ReconnectRequested => (
-                LogLevel::Warn,
-                "OBS disconnected: reconnect requested",
-                Some("reconnect requested"),
-            ),
-            Self::ObsDisconnected => (
-                LogLevel::Warn,
-                "OBS WebSocket closed",
-                Some("OBS disconnected"),
-            ),
-        }
-    }
-}
-
-/// One live OBS connection, everything the supervisor needs to work with it.
-///
-/// This used to be a four-element tuple whose middle two members were bare
-/// `String`s — the OBS Studio version and the obs-websocket version — which
-/// were then carried as two adjacent `&str` parameters through two more
-/// functions before being put back together into the [`ObsVersions`] struct
-/// that already existed. Two adjacent strings of the same type in a positional
-/// list can be swapped without the compiler noticing; naming them once, in the
-/// type that already models them, removes that possibility for the whole path.
-struct ConnectedSession {
-    client: ObsClient,
-    versions: ObsVersions,
-    /// Resolves when the WebSocket task exits, which is how the supervisor
-    /// learns OBS went away rather than the daemon deciding to let go.
-    disconnect_rx: tokio::sync::oneshot::Receiver<()>,
-    /// The connection's background tasks; dropped when the connection ends.
-    scope: ConnectionScope,
 }

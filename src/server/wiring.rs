@@ -19,8 +19,8 @@ use crate::server::shared::reconnect::reconnect_channel;
 use crate::server::{
     command_executor::{CommandExecutor, CommandExecutorConfig},
     command_lanes::ExecutorLanes,
-    obs_supervisor::{ObsSupervisor, ObsSupervisorConfig},
     state::{ConfigProjection, StateStore},
+    supervisor::{ObsSupervisor, ObsSupervisorConfig},
 };
 
 /// What the daemon is built from.

@@ -7,18 +7,13 @@ use crate::config::model::Config;
 use crate::domain::errors::ObsctlError;
 use crate::domain::result::Result;
 use crate::ipc::broadcast::BroadcastHub;
-use crate::obs::{
-    client::{ObsClient, ObsEvent},
-    requests,
-    validation::extract_resource_names,
-};
-use crate::server::connection_scope::ConnectionScope;
+use crate::obs::{client::ObsClient, requests, validation::extract_resource_names};
 use crate::server::log_relay::ServerLog;
-use crate::server::obs_event_adapter::{log_obs_event, needs_full_refresh, normalize_obs_event};
 use crate::server::state::{
     ConfigProjection, Listing, ObsVersions, OutputFlags, RawInputState, RefreshedObsState,
     StateStore,
 };
+use crate::server::supervisor::connection_scope::ConnectionScope;
 use crate::support::validation::{MAX_TARGET_TOKEN_LENGTH, trim_and_validate_token_with_max_len};
 
 /// How many times the connect-path snapshot fetch will retry when events keep
@@ -173,38 +168,6 @@ pub(crate) fn spawn_refresh_worker(
     });
 
     refresh_tx
-}
-
-/// Fold every OBS event into the cached snapshot and fan it out to clients,
-/// asking for a full refresh when an event says a list has changed.
-pub(crate) fn spawn_event_pump(
-    scope: &mut ConnectionScope,
-    mut event_rx: mpsc::Receiver<ObsEvent>,
-    state: StateStore,
-    hub: Arc<BroadcastHub>,
-    refresh_tx: mpsc::Sender<()>,
-) {
-    scope.spawn(async move {
-        while let Some(event) = event_rx.recv().await {
-            let needs_full_refresh = needs_full_refresh(&event);
-
-            // Log notable remote OBS changes before applying them.
-            log_obs_event(&hub, &event);
-            state.apply_event(event.clone()).await;
-            if let Some(payload) = normalize_obs_event(&event) {
-                hub.publish_obs_event(payload);
-            }
-
-            // Refreshing inline would block this loop for a dozen-plus
-            // obs-websocket round-trips, back-pressuring the bounded event
-            // channel and delaying every mute, volume, and scene change
-            // queued behind it. A full channel means a refresh is already
-            // pending, which is all the signal we need.
-            if needs_full_refresh {
-                let _ = refresh_tx.try_send(());
-            }
-        }
-    });
 }
 
 /// Every scene OBS knows, plus the one currently on program.

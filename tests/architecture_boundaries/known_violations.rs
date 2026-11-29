@@ -54,13 +54,13 @@ pub const KNOWN_VIOLATIONS: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "R20",
-        "src/server/snapshot_refresh.rs",
+        "src/server/supervisor/refresh.rs",
         "crate::obs::protocol",
         "T-314",
     ),
     (
         "R20",
-        "src/server/snapshot_refresh.rs",
+        "src/server/supervisor/refresh.rs",
         "crate::obs::validation",
         "T-314",
     ),
@@ -69,24 +69,6 @@ pub const KNOWN_VIOLATIONS: &[(&str, &str, &str, &str)] = &[
         "src/server/command_executor.rs",
         "crate::obs::client",
         "T-311",
-    ),
-    (
-        "R20b",
-        "src/server/obs_supervisor.rs",
-        "crate::obs::client",
-        "T-309",
-    ),
-    (
-        "R20b",
-        "src/server/snapshot_refresh.rs",
-        "crate::obs::client",
-        "T-309",
-    ),
-    (
-        "R20b",
-        "src/server/stats_poller.rs",
-        "crate::obs::client",
-        "T-309",
     ),
     (
         "R22b",

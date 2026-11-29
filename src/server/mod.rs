@@ -1,15 +1,10 @@
 pub mod command_args;
 pub mod command_executor;
 pub mod command_lanes;
-pub(crate) mod connection_scope;
 pub mod daemon;
 pub mod log_relay;
-pub mod obs_event_adapter;
-pub mod obs_supervisor;
 pub mod options;
 pub mod shared;
-pub mod snapshot_refresh;
 pub mod state;
-pub mod stats_poller;
 pub mod supervisor;
 pub mod wiring;
