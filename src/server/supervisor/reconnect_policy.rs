@@ -64,8 +64,10 @@ impl ReconnectPolicy {
             return None;
         }
 
-        let base =
-            self.config.initial_delay_ms as f64 * self.config.multiplier.powi(self.attempts as i32);
+        // Saturating, not `as`: past i32::MAX attempts a cast would wrap the
+        // exponent negative and drop the delay back to its first value.
+        let exponent = i32::try_from(self.attempts).unwrap_or(i32::MAX);
+        let base = self.config.initial_delay_ms as f64 * self.config.multiplier.powi(exponent);
         let ceiling = self.config.max_delay_ms as f64;
         let capped = base.min(ceiling);
 
@@ -247,5 +249,19 @@ mod tests {
         for _ in 0..3 {
             assert_eq!(p.next_delay(), Some(MIN_RECONNECT_DELAY));
         }
+    }
+
+    /// After 2^31 attempts the exponent used to wrap negative and the delay
+    /// fell back to the initial one; it must stay at the ceiling.
+    #[test]
+    fn a_huge_attempt_count_keeps_the_delay_at_the_ceiling() {
+        let config = ReconnectConfig {
+            jitter_ms: 0,
+            ..ReconnectConfig::default()
+        };
+        let ceiling = Duration::from_millis(config.max_delay_ms);
+        let mut p = ReconnectPolicy::new(config);
+        p.attempts = u32::MAX - 1;
+        assert_eq!(p.next_delay(), Some(ceiling));
     }
 }
