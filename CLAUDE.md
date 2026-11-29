@@ -36,6 +36,9 @@ composition root `server::wiring::DaemonServices::build`; do not wire `CommandEx
 
 ## Architecture
 
+Contexts, their relationships, the layering and the deliberate error-variant reuse are recorded in
+[`docs/adr/0001-context-map.md`](docs/adr/0001-context-map.md).
+
 ```
 OBS Studio <── obs-websocket 5.x ──> obsctl server <── Unix socket IPC ──> obsctl tui
                                                     <── Unix socket IPC ──> obsctl CLI
