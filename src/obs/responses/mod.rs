@@ -13,7 +13,7 @@ use tracing::warn;
 
 use crate::domain::names::checked_name;
 use crate::domain::volume::is_valid_multiplier;
-use crate::domain::{errors::ObsctlError, result::Result};
+use crate::error::{ObsctlError, Result};
 
 use self::names::{extract_resource_names, extract_string_array};
 

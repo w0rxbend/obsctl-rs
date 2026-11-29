@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::domain::errors::ObsctlError;
+use crate::error::ObsctlError;
 use crate::support::redaction::redact_message;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -12,7 +12,7 @@ use std::net::SocketAddr;
 use futures_util::StreamExt;
 use tokio::sync::mpsc;
 
-use obsctl_rs::domain::errors::ObsctlError;
+use obsctl_rs::error::ObsctlError;
 use obsctl_rs::obs::client::{ObsEvent, ObsSession, handshake};
 use obsctl_rs::obs::connection::{ObsConnectionParams, connect};
 use obsctl_rs::obs::protocol::RequestData;

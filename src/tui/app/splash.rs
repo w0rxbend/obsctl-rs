@@ -7,7 +7,7 @@ use futures_util::StreamExt;
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 
-use crate::domain::result::Result;
+use crate::error::Result;
 use crate::tui::theme::Theme;
 use crate::tui::widgets;
 

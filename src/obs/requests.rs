@@ -2,9 +2,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::json;
 
-use crate::domain::errors::ObsctlError;
 use crate::domain::names::checked_name;
 use crate::domain::volume::is_valid_multiplier;
+use crate::error::ObsctlError;
 use crate::obs::protocol::RequestData;
 
 static OBS_REQ_COUNTER: AtomicU64 = AtomicU64::new(1);

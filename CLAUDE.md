@@ -54,7 +54,8 @@ Crate layout — package `obsctl-rs`, lib crate `obsctl_rs`, binary `obsctl`. `m
 | `ipc` | Public wire contract: `protocol` (message enums, `PublicErrorCode`, `Topic`), `codec` (newline-framed JSON), `unix_server`/`unix_client`, `broadcast` (`BroadcastHub`), `dispatch` (`CommandDispatch`, `CommandLanes`), `client_registry`, `socket_path` |
 | `server` | Daemon internals: `daemon` (startup/socket lifecycle), `wiring` (composition root: builds the object graph for `daemon` and tests), `commands` (IPC command → OBS request: executor, args, lanes), `state` (cached `ObsSnapshot`: store, projection, reducer, broadcasts), `shared` (`ObsLink`, `ConfigStore`, `ReconnectHandle`), `supervisor` (connect/reconnect loop, refresh, event pump and adapter, stats poller, `connection_params`, `reconnect_policy`) |
 | `obs` | obs-websocket client: `connection`, `auth`, `client` (implementation — *restricted*) with `identify`/`transport`/`pending`, `events` (event decoding), `requests` (typed builders), `responses` (reply decoding; obs-websocket keys stay here), `queries` (request + decode, what the server calls), `state` (`ObsSnapshot`, shared with clients), `protocol` |
-| `domain` | Pure logic: `command`, `parser` (TUI/palette command strings), `aliases` (alias/shortcut resolution), `volume`, `errors` (`ObsctlError`), `result` |
+| `error` | The error kernel: `ObsctlError` and `Result`, shared by every context |
+| `domain` | Pure logic: `command`, `parser` (TUI/palette command strings), `aliases` (alias/shortcut resolution), `names`, `scene_profiles`, `volume` (`errors`/`result` are shims for `error` until T-415) |
 | `tui` | `app` (event loop), `gateway` (everything sent to the daemon; `gateway::session` subscribes to `state`/`events`/`logs`, `SessionForwarder`), `update` (applies `TuiAction`s), `event_applier` (`ServerMessage` → `TuiModel`), `action` (`TuiAction`), `model`, `widgets/*`, `theme`, `layout`, `anim`, `completion`, `input` |
 | `config` | `model`/`schema` (validation, env-var expansion), `loader`, `writer`, `dump` |
 | `platform` | OS location policy: `paths` (config file, locale override directory), `socket_path` (default socket location, which socket paths are acceptable) |
@@ -89,7 +90,7 @@ paths, including paths inside macro calls, to `crate::...` or dependency paths (
   never `obs` or `server`), deny-lists (e.g. no `tokio` in `domain`, `tokio_tungstenite` only in
   `obs/{client,connection,transport}.rs`, raw `std::fs` mutation only in the hardened helpers), and
   exempt files. Rows for modules that do not exist yet match nothing until the module appears.
-  `domain::errors`/`domain::result` count as the `crate::error` kernel until they move there.
+  `domain::errors`/`domain::result` are shims for the `crate::error` kernel and count as it until T-415.
 - `known_violations.rs` is the ratchet: today's violations, each with the plan task that removes it.
   The top-level module graph and the file graph under `src/tui/` must stay acyclic (hard checks, no
   ratchet). The test fails on a violation that is not listed **and** on a listed one that no longer
@@ -105,11 +106,11 @@ Blind spots: names reached only through a glob import (`use x::*`), and paths as
 ## Conventions
 
 **Public contracts change as one unit.** Adding or changing an error variant, IPC command, or error
-code means touching all of: `domain::errors::ObsctlError`, `ipc::protocol::PublicErrorCode`, the CLI
+code means touching all of: `error::ObsctlError`, `ipc::protocol::PublicErrorCode`, the CLI
 exit-code mapping in `cli::proxy::report`, the `--json` envelope, the README tables (Exit Codes /
 IPC Error Codes / IPC Protocol), and integration tests — in the same change. `ObsctlError` and
 `PublicErrorCode` each have an `OBSCTL_ERROR_VARIANT_COUNT` assertion (in the test modules of
-`src/domain/errors.rs` and `src/ipc/protocol.rs`) that fails when a variant is added without
+`src/error.rs` and `src/ipc/protocol.rs`) that fails when a variant is added without
 updating the mapping tables.
 
 **Two exit-code mappings, deliberately.** Local failures (init, validate-config, server startup,

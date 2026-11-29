@@ -19,7 +19,7 @@ use ratatui::backend::CrosstermBackend;
 use self::event_loop::run_loop;
 use self::splash::run_splash;
 use self::terminal::TerminalGuard;
-use crate::domain::result::Result;
+use crate::error::Result;
 
 pub async fn run(socket_path: &Path, options: TuiOptions) -> Result<i32> {
     let _terminal_guard = TerminalGuard::acquire(options.mouse)?;

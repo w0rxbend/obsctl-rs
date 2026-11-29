@@ -9,7 +9,7 @@ use tokio::{
 };
 
 use crate::{
-    domain::{errors::ObsctlError, result::Result},
+    error::{ObsctlError, Result},
     ipc::socket_path::ensure_socket_file,
     ipc::socket_path::validate_socket_path,
     ipc::{
@@ -410,7 +410,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn send_command_rejects_malformed_response_id() {
-        use crate::domain::errors::ObsctlError;
+        use crate::error::ObsctlError;
         use crate::ipc::protocol::{CommandPayload, ServerMessage};
         use tokio::io::AsyncWriteExt;
         use tokio::net::UnixListener;
@@ -453,7 +453,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn send_command_rejects_malformed_response_without_newline() {
-        use crate::domain::errors::ObsctlError;
+        use crate::error::ObsctlError;
         use crate::ipc::protocol::{CommandPayload, ServerMessage};
         use tokio::io::AsyncWriteExt;
         use tokio::net::UnixListener;
@@ -546,7 +546,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test(start_paused = true)]
     async fn send_command_gives_up_when_the_daemon_never_replies() {
-        use crate::domain::errors::ObsctlError;
+        use crate::error::ObsctlError;
         use crate::ipc::protocol::CommandPayload;
         use tokio::net::UnixListener;
 

@@ -2,8 +2,8 @@
 //! the auth challenge), wait for Identified.
 
 use super::transport::{WsStream, read_ws_message};
-use crate::domain::errors::ObsctlError;
-use crate::domain::result::Result;
+use crate::error::ObsctlError;
+use crate::error::Result;
 use crate::obs::protocol::{
     HelloData, IdentifyData, OPCODE_HELLO, OPCODE_IDENTIFIED, OPCODE_IDENTIFY, ObsMessage,
 };

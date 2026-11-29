@@ -3,8 +3,8 @@
 use serde_json::{Value, json};
 
 use super::CommandExecutor;
-use crate::domain::errors::ObsctlError;
-use crate::domain::result::Result;
+use crate::error::ObsctlError;
+use crate::error::Result;
 use crate::obs::state::ServerStatus;
 
 impl CommandExecutor {

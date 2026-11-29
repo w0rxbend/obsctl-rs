@@ -5,8 +5,8 @@
 //! Resolving still touches the filesystem through `platform::socket_path`
 //! (an existing parent must be a private directory).
 
-use crate::domain::errors::ObsctlError;
-use crate::domain::result::Result;
+use crate::error::ObsctlError;
+use crate::error::Result;
 use crate::platform::socket_path::resolve_server_socket_path;
 
 /// Resolve the daemon socket path from the `server.socket_path` config field.

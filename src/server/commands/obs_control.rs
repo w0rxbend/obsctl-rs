@@ -5,9 +5,9 @@ use tracing::info;
 
 use super::CommandExecutor;
 use crate::domain::aliases::{resolve, resolve_audio};
-use crate::domain::errors::ObsctlError;
-use crate::domain::result::Result;
 use crate::domain::volume::percent_to_mul;
+use crate::error::ObsctlError;
+use crate::error::Result;
 use crate::obs::client::ObsClient;
 use crate::obs::queries::{self, ListingKind, Output};
 use crate::obs::requests;

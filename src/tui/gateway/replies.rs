@@ -3,7 +3,7 @@
 use rust_i18n::t;
 use serde_json::Value;
 
-use crate::domain::result::Result;
+use crate::error::Result;
 use crate::ipc::protocol::ServerMessage;
 
 /// Split a reply into the payload the daemon sent back, or the status line

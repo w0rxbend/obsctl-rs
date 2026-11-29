@@ -4,7 +4,7 @@
 use rust_i18n::t;
 
 use super::transport::ProxyCtx;
-use crate::domain::errors::ObsctlError;
+use crate::error::ObsctlError;
 use crate::ipc::protocol::{
     ErrorPayload, PublicErrorCode, exit_code_for_public_error_code, public_error_code,
 };

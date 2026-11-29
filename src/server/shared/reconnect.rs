@@ -2,7 +2,7 @@
 
 use tokio::sync::mpsc;
 
-use crate::domain::{errors::ObsctlError, result::Result};
+use crate::error::{ObsctlError, Result};
 
 /// The sending side of reconnect requests.
 ///

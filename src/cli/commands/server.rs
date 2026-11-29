@@ -6,7 +6,7 @@ use rust_i18n::t;
 
 use crate::cli::async_runtime::tokio_runtime;
 use crate::cli::setup_wizard;
-use crate::domain::errors::ObsctlError;
+use crate::error::ObsctlError;
 use crate::server::daemon;
 use crate::server::options::ServerOptions;
 

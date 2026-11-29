@@ -4,7 +4,7 @@ use std::sync::Arc;
 use tracing::error;
 
 use crate::config::loader;
-use crate::domain::errors::ObsctlError;
+use crate::error::ObsctlError;
 use crate::ipc::{
     socket_path,
     unix_server::{AcceptLoopEnd, IpcServer},

@@ -6,8 +6,8 @@ use rust_i18n::t;
 use tokio::runtime::Runtime;
 
 use super::report::print_envelope;
-use crate::domain::errors::ObsctlError;
 use crate::domain::names::checked_target;
+use crate::error::ObsctlError;
 use crate::ipc::protocol::{CommandPayload, ServerMessage, validate_command_name};
 use crate::ipc::unix_client::{IpcClient, send_command_within_timeout};
 use crate::service::hints::{INSTALL_SERVICE, START_DAEMON, SYSTEMCTL_ENABLE};

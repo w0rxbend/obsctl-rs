@@ -9,8 +9,8 @@ use tracing::{info, warn};
 
 use super::outcomes::{ConnectOutcome, ConnectedSession, DisconnectReason, SupervisionEnd};
 use crate::config::model::{Config, ReconnectConfig};
-use crate::domain::errors::ObsctlError;
-use crate::domain::result::Result;
+use crate::error::ObsctlError;
+use crate::error::Result;
 use crate::ipc::broadcast::BroadcastHub;
 use crate::obs::client::{ObsClient, ObsSession};
 use crate::obs::connection::{ObsConnectionParams, connect};

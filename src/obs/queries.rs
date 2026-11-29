@@ -2,7 +2,7 @@
 //! reply. What the daemon does when one fails (fail a refresh, degrade a
 //! field) is the caller's policy; this module only reports what happened.
 
-use crate::domain::result::Result;
+use crate::error::Result;
 use crate::obs::client::ObsClient;
 use crate::obs::requests;
 use crate::obs::responses;

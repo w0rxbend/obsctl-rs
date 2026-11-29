@@ -3,8 +3,8 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use super::systemd_user_service::{CommandRunner, SYSTEMCTL_PROGRAM_NAME, unit_file_content};
-use crate::domain::errors::ObsctlError;
-use crate::domain::result::Result;
+use crate::error::ObsctlError;
+use crate::error::Result;
 use crate::support::fs;
 use crate::support::validation::validate_no_control_characters;
 
@@ -197,11 +197,7 @@ mod tests {
     }
 
     impl CommandRunner for FakeRunner {
-        fn run_output(
-            &self,
-            program: &str,
-            args: &[&str],
-        ) -> crate::domain::result::Result<CommandOutput> {
+        fn run_output(&self, program: &str, args: &[&str]) -> crate::error::Result<CommandOutput> {
             self.calls.borrow_mut().push((
                 program.to_string(),
                 args.iter().map(|s| s.to_string()).collect(),

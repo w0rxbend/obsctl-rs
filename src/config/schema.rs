@@ -2,9 +2,9 @@ use std::collections::HashSet;
 
 use crate::config::secrets::resolve_connection_password_or_config_error;
 use crate::domain::aliases::ensure_unique_aliases_and_shortcuts;
-use crate::domain::errors::ObsctlError;
 use crate::domain::names::{ResourceKind, checked_name, normalized_name};
-use crate::domain::result::Result;
+use crate::error::ObsctlError;
+use crate::error::Result;
 use crate::support::validation::validate_no_control_or_whitespace;
 
 use super::model::{Config, ConnectionConfig};

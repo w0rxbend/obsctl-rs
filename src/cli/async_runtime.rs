@@ -2,7 +2,7 @@
 
 use rust_i18n::t;
 
-use crate::domain::errors::ObsctlError;
+use crate::error::ObsctlError;
 
 /// Build the async runtime the TUI and the daemon both need.
 ///

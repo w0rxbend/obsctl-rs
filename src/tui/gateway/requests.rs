@@ -9,7 +9,7 @@ use serde_json::Value;
 use super::replies::{reply_payload, summarize_json};
 use super::session::send_command;
 use crate::domain::names::checked_name;
-use crate::domain::result::Result;
+use crate::error::Result;
 use crate::ipc::protocol::{CommandPayload, ServerCommand, ServerMessage};
 
 pub(super) fn sanitize_target_arg(value: &str) -> std::result::Result<String, String> {

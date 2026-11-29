@@ -28,7 +28,7 @@ mod tests {
     use serde_json::Value;
     use time::OffsetDateTime;
 
-    use crate::domain::errors::ObsctlError;
+    use crate::error::ObsctlError;
 
     use super::*;
     use crate::obs::state::{AudioState, ObsSnapshot, SceneProfileState, SceneState};
@@ -1153,7 +1153,7 @@ mod tests {
     /// the caller cannot tell "the daemon is wedged" from "the command failed".
     #[test]
     fn the_timeout_error_maps_to_the_ipc_exit_code() {
-        use crate::domain::errors::ObsctlError;
+        use crate::error::ObsctlError;
 
         let error = ObsctlError::IpcTimeout { seconds: 30 };
         assert_eq!(error.exit_code(), 6);

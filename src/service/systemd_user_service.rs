@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use crate::domain::errors::ObsctlError;
-use crate::domain::result::Result;
+use crate::error::ObsctlError;
+use crate::error::Result;
 use crate::support::fs;
 
 pub const SYSTEMCTL_PROGRAM_NAME: &str = "systemctl";

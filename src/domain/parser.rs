@@ -1,9 +1,8 @@
 use super::{
     command::Command,
-    errors::ObsctlError,
     names::{checked_target, normalized_name},
-    result::Result,
 };
+use crate::error::{ObsctlError, Result};
 
 /// Command-line prefixes the TUI palette may open with. Both are stripped
 /// before parsing so `:scene Main`, `/scene Main`, and `scene Main` are the

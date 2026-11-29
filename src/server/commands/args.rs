@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::domain::names::checked_name;
 use crate::domain::scene_profiles::MAX_HIDDEN_SCENES_PER_PROFILE;
-use crate::domain::{errors::ObsctlError, result::Result};
+use crate::error::{ObsctlError, Result};
 use crate::ipc::protocol::ServerCommand;
 
 /// Reject a payload whose shape does not match what the command declares in
@@ -154,7 +154,7 @@ mod tests {
         required_string_array, required_u8_percentage,
     };
     use super::{validate_empty_payload, validate_object_args, validate_payload};
-    use crate::domain::result::Result;
+    use crate::error::Result;
     use crate::support::validation::MAX_TARGET_TOKEN_LENGTH;
     use serde_json::{Value, json};
 

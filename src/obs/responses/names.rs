@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
-use crate::domain::errors::ObsctlError;
 use crate::domain::names::checked_name;
+use crate::error::ObsctlError;
 use serde_json::Value;
 
 /// Extract and validate an array of named OBS resources.

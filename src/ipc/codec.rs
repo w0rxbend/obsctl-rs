@@ -1,7 +1,7 @@
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt};
 
-use crate::domain::errors::ObsctlError;
-use crate::domain::result::Result;
+use crate::error::ObsctlError;
+use crate::error::Result;
 use crate::ipc::protocol::MAX_IPC_LINE_BYTES;
 
 pub fn encode(value: &impl serde::Serialize) -> Result<String> {

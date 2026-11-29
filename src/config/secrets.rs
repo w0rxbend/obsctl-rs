@@ -2,7 +2,7 @@
 //! environment variable `connection.password_env` names. Config vocabulary,
 //! so it lives here and not in `support`.
 
-use crate::domain::errors::ObsctlError;
+use crate::error::ObsctlError;
 use crate::support::validation::{
     ValidationError, read_env_value, validate_env_var_name, validate_no_control_characters,
 };
@@ -265,7 +265,7 @@ mod tests {
     /// `PasswordConfigError::config_field_message` renders each variant into its own
     /// sentence. Adding a variant without extending that match used to be
     /// invisible, because the match ended in a catch-all. This list plus the
-    /// count assertion below is the same guard `domain::errors` and
+    /// count assertion below is the same guard `crate::error` and
     /// `ipc::protocol` use: the compiler rejects a missing arm, and the count
     /// rejects a variant added without a case here.
     const ALL_VALIDATION_ERRORS: &[ValidationError] = &[

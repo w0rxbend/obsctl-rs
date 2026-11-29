@@ -4,7 +4,7 @@ use tokio::sync::{Mutex, mpsc};
 use tracing::{debug, warn};
 
 use crate::config::model::Config;
-use crate::domain::result::Result;
+use crate::error::Result;
 use crate::ipc::broadcast::BroadcastHub;
 use crate::obs::client::ObsClient;
 use crate::obs::queries::{self, ListingKind, Output};

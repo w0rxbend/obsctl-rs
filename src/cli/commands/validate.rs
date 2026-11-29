@@ -2,7 +2,7 @@
 
 use rust_i18n::t;
 
-use crate::domain::errors::ObsctlError;
+use crate::error::ObsctlError;
 
 pub(in crate::cli) fn run_validate_config(config_path: Option<&std::path::Path>) -> i32 {
     let Some(path) = config_path else {

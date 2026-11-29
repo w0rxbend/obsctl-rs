@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use crate::config::{loader, model};
-use crate::domain::errors::ObsctlError;
+use crate::error::ObsctlError;
 use crate::platform::paths;
 
 /// Resolve the config file this launch will use.

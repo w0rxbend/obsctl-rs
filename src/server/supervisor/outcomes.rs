@@ -1,7 +1,7 @@
 //! How a connection attempt, a connection and supervision itself end, and what
 //! each end tells clients.
 
-use crate::domain::errors::ObsctlError;
+use crate::error::ObsctlError;
 use crate::ipc::protocol::LogLevel;
 use crate::obs::client::ObsClient;
 use crate::server::state::ObsVersions;

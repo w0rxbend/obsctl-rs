@@ -1,8 +1,8 @@
 use std::io::Write as _;
 use std::path::Path;
 
-use crate::domain::errors::ObsctlError;
-use crate::domain::result::Result;
+use crate::error::ObsctlError;
+use crate::error::Result;
 use crate::support::fs;
 
 use super::model::Config;

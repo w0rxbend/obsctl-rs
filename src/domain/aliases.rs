@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 
-use super::errors::ObsctlError;
 use super::names::{ResourceKind, normalized_name};
-use super::result::Result;
+use crate::error::ObsctlError;
+use crate::error::Result;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AliasEntry {

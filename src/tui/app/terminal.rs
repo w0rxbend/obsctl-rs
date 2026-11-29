@@ -8,7 +8,7 @@ use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
 
-use crate::domain::result::Result;
+use crate::error::Result;
 
 /// Owns the terminal's alternate screen, raw mode, and mouse reporting for as
 /// long as the TUI is running, and gives them back when it is dropped.

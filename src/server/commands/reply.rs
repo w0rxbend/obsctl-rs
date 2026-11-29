@@ -4,8 +4,8 @@ use serde_json::Value;
 
 use super::CommandExecutor;
 use crate::config::schema::ValidationWarning;
-use crate::domain::errors::ObsctlError;
-use crate::domain::result::Result;
+use crate::error::ObsctlError;
+use crate::error::Result;
 
 impl CommandExecutor {
     pub(super) fn log_config_warnings(&self, warnings: &[ValidationWarning], context: &str) {

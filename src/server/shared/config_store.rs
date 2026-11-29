@@ -13,7 +13,7 @@ use crate::config::{
     schema::{ValidationWarning, validate},
     writer::write_atomic,
 };
-use crate::domain::{errors::ObsctlError, result::Result};
+use crate::error::{ObsctlError, Result};
 use crate::server::state::{ConfigProjection, StateStore};
 
 /// The config the daemon runs on and the file it is read from and written to.

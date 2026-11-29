@@ -9,7 +9,7 @@ use crate::config::dump as dump_config_mod;
 use crate::config::loader::load_with_warnings;
 use crate::config::schema::{ValidationWarning, validate};
 use crate::config::writer::write_atomic;
-use crate::domain::result::Result;
+use crate::error::Result;
 use crate::ipc::protocol::DumpConfigResult;
 use crate::obs::queries;
 use crate::server::shared::config_store::FileLock;

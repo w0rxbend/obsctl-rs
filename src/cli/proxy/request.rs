@@ -3,7 +3,7 @@
 use super::report::{print_result_fields, print_result_message};
 use super::transport::sanitize_target_arg;
 use crate::cli::args::Commands;
-use crate::domain::errors::ObsctlError;
+use crate::error::ObsctlError;
 use crate::ipc::protocol::CommandPayload;
 
 /// What a CLI subcommand turns into on the IPC wire.

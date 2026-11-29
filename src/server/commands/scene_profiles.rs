@@ -7,9 +7,9 @@ use super::CommandExecutor;
 use super::reply::serialize_result;
 use crate::config::model::{Config, SceneProfileConfig};
 use crate::config::schema::ValidationWarning;
-use crate::domain::errors::ObsctlError;
-use crate::domain::result::Result;
 use crate::domain::scene_profiles::{count_scenes_hidden, same_profile_name};
+use crate::error::ObsctlError;
+use crate::error::Result;
 use crate::ipc::protocol::{
     DeleteSceneProfileResult, RENAME_FROM, SaveSceneProfileResult, SceneProfileEntry,
     SceneProfileListing, SetSceneProfileResult,

@@ -10,8 +10,8 @@ use tracing::{debug, warn};
 use super::identify::{await_identified, build_identify, read_hello};
 use super::pending::fail_all_pending;
 use super::transport::{WsSink, WsStream, decode_frame, encode_request};
-use crate::domain::errors::ObsctlError;
-use crate::domain::result::Result;
+use crate::error::ObsctlError;
+use crate::error::Result;
 pub use crate::obs::events::ObsEvent;
 use crate::obs::events::decode::{EventPayload, translate_event};
 use crate::obs::protocol::{

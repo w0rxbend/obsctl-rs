@@ -8,8 +8,8 @@ use serde_json::Value;
 use super::replies::reply_payload;
 use super::requests::{checked_target, sanitize_target_arg};
 use super::session::send_command;
-use crate::domain::result::Result;
 use crate::domain::scene_profiles::MAX_HIDDEN_SCENES_PER_PROFILE;
+use crate::error::Result;
 use crate::ipc::protocol::{CommandPayload, ServerCommand, ServerMessage};
 
 /// Save a scene profile: `name`, the scenes it hides, and — when the editor

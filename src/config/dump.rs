@@ -3,9 +3,9 @@ use std::collections::HashSet;
 
 use crate::config::model::{AudioInputConfig, Config, SceneConfig};
 use crate::domain::aliases::{ensure_unique_aliases_and_shortcuts, normalize_alias_or_shortcut};
-use crate::domain::errors::ObsctlError;
 use crate::domain::names::{ResourceKind, normalized_name};
-use crate::domain::result::Result;
+use crate::error::ObsctlError;
+use crate::error::Result;
 
 /// Names discovered from OBS (scenes and audio inputs).
 pub struct ObsResources {

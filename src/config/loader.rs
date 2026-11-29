@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use crate::domain::errors::ObsctlError;
-use crate::domain::result::Result;
+use crate::error::ObsctlError;
+use crate::error::Result;
 use crate::support::fs;
 
 use super::socket::resolve_configured_socket_path;

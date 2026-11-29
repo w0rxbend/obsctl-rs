@@ -1,6 +1,6 @@
 mod support;
 
-use obsctl_rs::domain::errors::ObsctlError;
+use obsctl_rs::error::ObsctlError;
 use obsctl_rs::ipc::{
     protocol::{
         CommandPayload, LogEvent, LogLevel, PublicErrorCode, ServerMessage, TOPIC_LOGS,

@@ -5,7 +5,7 @@
 use crate::config::model::ConnectionConfig;
 use crate::config::schema::validate_connection_config;
 use crate::config::secrets::resolve_connection_password_or_config_error;
-use crate::domain::result::Result;
+use crate::error::Result;
 use crate::obs::connection::ObsConnectionParams;
 
 /// Validate `config` and derive the connection parameters, resolving the

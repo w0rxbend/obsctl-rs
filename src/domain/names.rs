@@ -10,13 +10,13 @@
 //! others. It is performed here once.
 //!
 //! The functions below return the raw [`ValidationError`] rather than an
-//! [`ObsctlError`](crate::domain::errors::ObsctlError) on purpose. The same
+//! [`ObsctlError`](crate::error::ObsctlError) on purpose. The same
 //! failure means different things depending on where it happened: a bad target
 //! in `:scene <name>` is a command the user mistyped, while a bad name in the
 //! config file is a broken config. Each caller therefore keeps its own
 //! mapping — and its own message prefix — and only the rule itself is shared.
 
-use crate::domain::errors::ObsctlError;
+use crate::error::ObsctlError;
 use crate::support::validation::{
     MAX_TARGET_TOKEN_LENGTH, ValidationError, trim_and_validate_token_with_max_len,
 };

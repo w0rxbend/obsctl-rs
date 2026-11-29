@@ -3,8 +3,8 @@
 use futures_util::StreamExt;
 use tokio_tungstenite::tungstenite::Message;
 
-use crate::domain::errors::ObsctlError;
-use crate::domain::result::Result;
+use crate::error::ObsctlError;
+use crate::error::Result;
 use crate::obs::protocol::{OPCODE_REQUEST, ObsMessage, RequestData};
 
 pub(super) type WsSink = futures_util::stream::SplitSink<

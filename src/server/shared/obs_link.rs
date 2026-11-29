@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 use tokio::sync::Mutex;
 
-use crate::domain::{errors::ObsctlError, result::Result};
+use crate::error::{ObsctlError, Result};
 use crate::obs::client::ObsClient;
 
 /// Where the supervisor is in its connect loop.

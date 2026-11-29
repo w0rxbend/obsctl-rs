@@ -13,7 +13,7 @@ use tokio::sync::mpsc;
 
 use super::options::TuiOptions;
 use super::tasks::spawn_volume_debouncer;
-use crate::domain::result::Result;
+use crate::error::Result;
 use crate::ipc::protocol::{LogLevel, ServerMessage};
 use crate::tui::actions::{ActionCtx, ActionOutcome, handle_action};
 use crate::tui::appearance::AppearancePrefs;

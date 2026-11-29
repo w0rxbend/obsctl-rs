@@ -1,1 +1,3 @@
-pub type Result<T> = std::result::Result<T, super::errors::ObsctlError>;
+//! Compatibility path for the error kernel, removed in T-415.
+
+pub use crate::error::Result;
