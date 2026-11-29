@@ -2,23 +2,54 @@
 //! supervisor share it: the client slot and the "reconnecting" flag.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use tokio::sync::Mutex;
 
 use crate::domain::{errors::ObsctlError, result::Result};
 use crate::obs::client::ObsClient;
 
-/// The OBS client the supervisor installs while connected, and whether it is
-/// currently trying to (re)connect.
+/// Where the supervisor is in its connect loop.
 ///
-/// The supervisor is the only writer; the executor reads. The flag is
+/// Named transitions in place of a `reconnecting` bool written at five
+/// places. `server-status` still reports only `reconnecting`, which is true
+/// while an attempt is in flight and through the backoff that follows a failed
+/// one, exactly as the bool was.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[repr(u8)]
+pub enum SupervisorPhase {
+    /// Not started yet.
+    #[default]
+    Idle = 0,
+    /// An attempt is in flight, or the last one failed and the next is due.
+    Connecting = 1,
+    /// A connection is up.
+    Connected = 2,
+    /// Supervision is over: shutdown, or the reconnect policy gave up.
+    Stopped = 3,
+}
+
+impl SupervisorPhase {
+    fn from_u8(value: u8) -> Self {
+        match value {
+            1 => Self::Connecting,
+            2 => Self::Connected,
+            3 => Self::Stopped,
+            _ => Self::Idle,
+        }
+    }
+}
+
+/// The OBS client the supervisor installs while connected, and the phase of
+/// its connect loop.
+///
+/// The supervisor is the only writer; the executor reads. The phase is
 /// `Relaxed`: it is a status for `server-status` to report, not a lock, and
-/// nothing is ordered against it. Clones share the same slot and flag.
+/// nothing is ordered against it. Clones share the same slot and phase.
 #[derive(Clone, Default)]
 pub struct ObsLink {
     client: Arc<Mutex<Option<ObsClient>>>,
-    reconnecting: Arc<AtomicBool>,
+    phase: Arc<AtomicU8>,
 }
 
 impl ObsLink {
@@ -41,12 +72,17 @@ impl ObsLink {
         *self.client.lock().await = None;
     }
 
-    pub fn set_reconnecting(&self, reconnecting: bool) {
-        self.reconnecting.store(reconnecting, Ordering::Relaxed);
+    pub fn set_phase(&self, phase: SupervisorPhase) {
+        self.phase.store(phase as u8, Ordering::Relaxed);
     }
 
+    pub fn phase(&self) -> SupervisorPhase {
+        SupervisorPhase::from_u8(self.phase.load(Ordering::Relaxed))
+    }
+
+    /// What `server-status` reports as `reconnecting`.
     pub fn is_reconnecting(&self) -> bool {
-        self.reconnecting.load(Ordering::Relaxed)
+        self.phase() == SupervisorPhase::Connecting
     }
 }
 
@@ -64,12 +100,18 @@ mod tests {
     }
 
     #[test]
-    fn clones_share_the_reconnecting_flag() {
+    fn only_an_attempt_in_flight_reads_as_reconnecting() {
         let link = ObsLink::default();
         let other = link.clone();
-        link.set_reconnecting(true);
-        assert!(other.is_reconnecting());
-        link.set_reconnecting(false);
-        assert!(!other.is_reconnecting());
+        for (phase, reconnecting) in [
+            (SupervisorPhase::Idle, false),
+            (SupervisorPhase::Connecting, true),
+            (SupervisorPhase::Connected, false),
+            (SupervisorPhase::Stopped, false),
+        ] {
+            link.set_phase(phase);
+            assert_eq!(other.phase(), phase, "clones share the phase");
+            assert_eq!(other.is_reconnecting(), reconnecting, "{phase:?}");
+        }
     }
 }

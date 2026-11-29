@@ -16,7 +16,7 @@ use crate::obs::client::{ObsClient, ObsSession};
 use crate::obs::connection::{ObsConnectionParams, connect};
 use crate::obs::events::ObsEvent;
 use crate::server::log_relay::ServerLog;
-use crate::server::shared::obs_link::ObsLink;
+use crate::server::shared::obs_link::{ObsLink, SupervisorPhase};
 use crate::server::state::{ObsVersions, StateStore};
 use crate::server::supervisor::connection_params::connection_params;
 use crate::server::supervisor::connection_scope::ConnectionScope;
@@ -84,7 +84,7 @@ impl ObsSupervisor {
                 // The attempt was abandoned rather than failed, so there is
                 // nothing to report and nothing to retry.
                 ConnectOutcome::ShutdownRequested => {
-                    self.obs.set_reconnecting(false);
+                    self.obs.set_phase(SupervisorPhase::Stopped);
                     return;
                 }
             }
@@ -116,7 +116,7 @@ impl ObsSupervisor {
         // all of that time `server-status` used to report
         // `reconnecting: false, obs_connected: false` — the same thing it
         // reports once the supervisor has given up for good.
-        self.obs.set_reconnecting(true);
+        self.obs.set_phase(SupervisorPhase::Connecting);
         let attempt = match params {
             Ok(params) => self.attempt_connect_or_shutdown(&params).await,
             Err(error) => Some(Err(error)),
@@ -140,7 +140,7 @@ impl ObsSupervisor {
         self.log
             .info(format!("OBS connected: studio={studio} ws={websocket}"));
         policy.reset();
-        self.obs.set_reconnecting(false);
+        self.obs.set_phase(SupervisorPhase::Connected);
         ConnectOutcome::Connected(session)
     }
 
@@ -268,7 +268,7 @@ impl ObsSupervisor {
                         // daemon is stopping, so there is nothing an operator
                         // could act on, and `serve`'s shutdown branch already
                         // covers the case where a connection was live.
-                        self.obs.set_reconnecting(false);
+                        self.obs.set_phase(SupervisorPhase::Stopped);
                         return ControlFlow::Break(());
                     }
                 }
@@ -381,7 +381,7 @@ impl ObsSupervisor {
     /// [`ControlFlow::Break`] is returned so each of the two endings in
     /// `wait_before_retry` is a single line.
     pub(super) async fn stop_supervising(&self, end: SupervisionEnd) -> ControlFlow<()> {
-        self.obs.set_reconnecting(false);
+        self.obs.set_phase(SupervisorPhase::Stopped);
         self.log.log(end.log_level(), end.announcement());
         self.state
             .mark_disconnected(Some(end.reason().to_string()))
