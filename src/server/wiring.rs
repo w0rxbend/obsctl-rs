@@ -13,6 +13,7 @@ use crate::ipc::broadcast::BroadcastHub;
 use crate::ipc::client_registry::ClientRegistry;
 use crate::obs::state::ObsSnapshot;
 use crate::runtime::shutdown;
+use crate::server::shared::config_store::ConfigStore;
 use crate::server::shared::obs_link::ObsLink;
 use crate::server::{
     command_executor::{CommandExecutor, CommandExecutorConfig},
@@ -85,8 +86,7 @@ impl DaemonServices {
         let executor = CommandExecutor::new(CommandExecutorConfig {
             state: state.clone(),
             obs: obs.clone(),
-            config: Arc::clone(&config_shared),
-            config_path,
+            config: ConfigStore::new(Arc::clone(&config_shared), config_path),
             socket_path,
             registry: registry.clone(),
             reconnect_tx,

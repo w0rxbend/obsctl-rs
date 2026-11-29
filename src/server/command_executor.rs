@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use serde_json::{Value, json};
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::mpsc;
 use tracing::{debug, info, warn};
 
 use crate::config::{
@@ -38,6 +38,7 @@ use crate::obs::{
     state::{ObsSnapshot, ServerStatus},
     validation::extract_resource_names,
 };
+use crate::server::shared::config_store::{ConfigStore, FileLock};
 use crate::server::shared::obs_link::ObsLink;
 use crate::server::{
     command_args::{
@@ -45,7 +46,7 @@ use crate::server::{
         required_u8_percentage, validate_payload,
     },
     log_relay::ServerLog,
-    state::{ConfigProjection, StateStore},
+    state::StateStore,
 };
 
 /// What happened when a freshly dumped config was read back in.
@@ -57,8 +58,7 @@ struct DumpReloadOutcome {
 pub struct CommandExecutorConfig {
     pub state: StateStore,
     pub obs: ObsLink,
-    pub config: Arc<Mutex<Config>>,
-    pub config_path: Option<PathBuf>,
+    pub config: ConfigStore,
     pub socket_path: PathBuf,
     pub registry: ClientRegistry,
     pub reconnect_tx: mpsc::Sender<()>,
@@ -69,28 +69,13 @@ pub struct CommandExecutorConfig {
 pub struct CommandExecutor {
     state: StateStore,
     obs: ObsLink,
-    config: Arc<Mutex<Config>>,
-    config_path: Option<PathBuf>,
+    config: ConfigStore,
     socket_path: PathBuf,
     registry: ClientRegistry,
     started_at: Instant,
     reconnect_tx: mpsc::Sender<()>,
     shutdown_tx: tokio::sync::watch::Sender<bool>,
     log: ServerLog,
-    /// Held for as long as a command is reading and rewriting the config file.
-    ///
-    /// The commands that touch that file are not safe to interleave: a dump
-    /// reads the file, merges what OBS reports onto it, writes a backup, and
-    /// replaces the file — and two dumps doing that at once could back up a
-    /// half-written file or write a merge built from a config that no longer
-    /// exists. Nothing used to stop that except the accident that the daemon
-    /// ran every command one after another; now that commands from different
-    /// clients run at the same time, the exclusion has to be asked for.
-    ///
-    /// The value is `()` because the thing being guarded is the file on disk,
-    /// which Rust cannot hand out a reference to. The lock is always taken
-    /// before `config`, never the other way round, so the two cannot deadlock.
-    config_file: Mutex<()>,
 }
 
 impl CommandExecutor {
@@ -99,14 +84,12 @@ impl CommandExecutor {
             state: cfg.state,
             obs: cfg.obs,
             config: cfg.config,
-            config_path: cfg.config_path,
             socket_path: cfg.socket_path,
             registry: cfg.registry,
             started_at: Instant::now(),
             reconnect_tx: cfg.reconnect_tx,
             shutdown_tx: cfg.shutdown_tx,
             log: ServerLog::new(cfg.hub, "obsctl_rs::server::command_executor"),
-            config_file: Mutex::new(()),
         }
     }
 
@@ -365,9 +348,9 @@ impl CommandExecutor {
     async fn cmd_dump_config(&self) -> Result<Value> {
         // Checked first: without a path there is nowhere to write, and the OBS
         // round-trips below would be work thrown away.
-        let path = self.config_path.as_ref().ok_or_else(|| {
-            ObsctlError::ConfigInvalid("dump-config requires a config file path".to_string())
-        })?;
+        let path = self
+            .config
+            .require_path("dump-config requires a config file path")?;
 
         let obs_resources = self.fetch_dumpable_obs_resources().await?;
 
@@ -376,10 +359,8 @@ impl CommandExecutor {
         // the config file and must not be interleaved with another one. The OBS
         // requests are left outside it so a dump does not hold the lock while
         // waiting on the network.
-        let _config_file = self.config_file.lock().await;
-
-        let in_memory = self.config.lock().await.clone();
-        let base = config_write_base(path, &in_memory);
+        let file = self.config.lock_file().await;
+        let base = self.config.write_base(&file, path).await;
         let merged = dump_config_mod::merge(&base.config, &obs_resources)?;
 
         let backup = dump_config_mod::write_backup(path)?;
@@ -390,7 +371,7 @@ impl CommandExecutor {
             backup.display()
         );
 
-        let reload = self.reload_after_dump(path).await;
+        let reload = self.reload_after_dump(&file, path).await;
 
         let scene_count = merged.scenes.len();
         let input_count = merged.audio.inputs.len();
@@ -424,17 +405,18 @@ impl CommandExecutor {
     /// A failure here is reported, not returned: the dump itself succeeded and
     /// the file is on disk, so the caller gets `reload_error` in its result
     /// rather than an error that would imply nothing was written.
-    async fn reload_after_dump(&self, path: &std::path::Path) -> DumpReloadOutcome {
+    async fn reload_after_dump(
+        &self,
+        file: &FileLock<'_>,
+        path: &std::path::Path,
+    ) -> DumpReloadOutcome {
         match load_with_warnings(path) {
             Ok((new_config, warnings)) => {
                 self.log_config_warnings(&warnings, "after dump reload");
-                // The reload and the re-projection go together, as in
-                // `reload_config_from_disk`: aliases and hidden flags edited in
+                // Installing re-projects: aliases and hidden flags edited in
                 // the file since startup must reach the snapshot that `scene`
                 // and `mute` resolve against.
-                let projection = ConfigProjection::from_config(&new_config);
-                *self.config.lock().await = new_config;
-                self.state.merge_config(&projection).await;
+                self.config.install(file, new_config, &self.state).await;
                 DumpReloadOutcome {
                     warnings: Self::warning_messages(&warnings),
                     error: None,
@@ -451,90 +433,21 @@ impl CommandExecutor {
         }
     }
 
-    /// Read the config file, apply `edit`, validate the result, write it back,
-    /// and make the daemon and every subscriber agree with what is now on disk.
-    ///
-    /// The ordering is the whole point of the helper. Nothing is applied in
-    /// memory until the file has been written, so a rejected edit or a failed
-    /// write leaves the daemon holding exactly what the file still says
-    /// instead of the two disagreeing until the next reload.
-    ///
-    /// There is deliberately no `.bak` copy. Backups belong to `dump-config`,
-    /// which rewrites the whole file from what OBS reports; a scene-profile
-    /// edit changes two sections, and writing a backup for each one would
-    /// litter the config directory as fast as the user presses save. That is
-    /// also why a file that cannot be read is refused below instead of being
-    /// written over: with no backup, there would be nothing to restore from.
-    ///
-    /// Like `dump-config`, this rewrites the file from the parsed model, so
-    /// comments and key ordering in a hand-written config do not survive it.
+    /// Apply a scene-profile edit through the config store's one
+    /// read-modify-write path, and log what validation warned about.
     async fn edit_config_file<F>(&self, edit: F) -> Result<(Config, Vec<ValidationWarning>)>
     where
         F: FnOnce(&mut Config) -> Result<()>,
     {
-        // Checked first: with nowhere to write, the edit cannot be made
-        // durable, and applying it in memory only would be a change the user
-        // loses at the next restart without being told.
-        let path = self.config_path.as_ref().ok_or_else(|| {
-            ObsctlError::ConfigInvalid("scene profiles require a config file path".to_string())
-        })?;
-
-        // The same lock `dump-config` and `reload-config` take: everything
-        // from the read below to the write is one read-modify-write of the
-        // file and must not interleave with another one.
-        let _config_file = self.config_file.lock().await;
-
-        let in_memory = self.config.lock().await.clone();
-        let base = config_write_base(path, &in_memory);
-        // A config file that exists but cannot be read or parsed is not
-        // something to build a write on. `dump-config` can fall back to the
-        // daemon's in-memory copy because it takes a backup first and its
-        // whole job is to produce a working file out of what OBS reports; a
-        // scene-profile edit takes no backup, so the same fallback here would
-        // replace a file — every hand edit made since the daemon started
-        // included — with a copy that predates them, and report success.
-        // Refusing leaves the file untouched and tells the user what to fix.
-        // A file that is merely *absent* is a different matter: writing it
-        // from memory recreates what the daemon is already running on.
-        if let Some(error) = base.error.filter(|_| !base.missing) {
-            return Err(ObsctlError::ConfigInvalid(format!(
-                "refusing to overwrite {}, which cannot be read: {error}",
-                path.display()
-            )));
-        }
-
-        let before = base.config;
-        let mut edited = before.clone();
-        edit(&mut edited)?;
-
-        let warnings = validate(&edited)?;
-        // An edit that landed on the config the file already holds has
-        // nothing to write. Activating the profile that is already active and
-        // clearing when nothing is active are both legitimate requests — the
-        // caller asked for a state and that state is already reached — but
-        // rewriting the file for them re-serializes it, moves its
-        // modification time, and wakes anything watching it for a change that
-        // did not happen. Everything below still runs: the daemon's in-memory
-        // copy is compared against nothing here, only the file is, so the
-        // swap and the broadcast are what bring memory back in line with disk
-        // after a hand edit.
-        if config_file_would_change(&before, &edited) {
-            write_atomic(&edited, path)?;
-        }
-
-        {
-            let mut guard = self.config.lock().await;
-            *guard = edited.clone();
-        }
-
-        // What turns the edit into something clients can see: the projection
-        // re-resolves which scenes are hidden, and `merge_config` broadcasts
-        // the updated snapshot on the `state` topic.
-        let projection = ConfigProjection::from_config(&edited);
-        self.state.merge_config(&projection).await;
-
+        let (edited, warnings) = self
+            .config
+            .edit(
+                &self.state,
+                "scene profiles require a config file path",
+                edit,
+            )
+            .await?;
         self.log_config_warnings(&warnings, "after scene profile change");
-
         Ok((edited, warnings))
     }
 
@@ -742,7 +655,7 @@ impl CommandExecutor {
     /// nothing, so it neither reads the file nor takes the file lock — a
     /// listing must not queue behind a save that is part-way through writing.
     async fn cmd_list_scene_profiles(&self) -> Result<Value> {
-        let config = self.config.lock().await;
+        let config = self.config.current().await;
         let active = config.active_scene_profile().map(|p| p.name.clone());
         let profiles: Vec<SceneProfileEntry> = config
             .scene_profiles
@@ -761,7 +674,7 @@ impl CommandExecutor {
     }
 
     async fn cmd_validate_config(&self) -> Result<Value> {
-        let config = self.config.lock().await;
+        let config = self.config.current().await;
         let warnings = validate(&config)?;
         let warning_msgs: Vec<String> = warnings.iter().map(|w| w.0.clone()).collect();
         Ok(json!({ "valid": true, "warnings": warning_msgs }))
@@ -792,29 +705,11 @@ impl CommandExecutor {
     }
 
     async fn reload_config_from_disk(&self) -> Result<Vec<ValidationWarning>> {
-        let path = self.config_path.as_ref().ok_or_else(|| {
-            ObsctlError::ConfigInvalid("no config path configured for reload".to_string())
-        })?;
-
-        // The same lock a dump takes: a reload reads the file, so it must not
-        // read it while a dump is part-way through replacing it.
-        let _config_file = self.config_file.lock().await;
-
-        let (new_config, warnings) = load_with_warnings(path)?;
-        self.log_config_warnings(&warnings, "on reload");
-
-        let projection = ConfigProjection::from_config(&new_config);
-
-        {
-            let mut guard = self.config.lock().await;
-            *guard = new_config;
-        }
-
-        // `merge_config` broadcasts the updated metadata itself. That includes
+        // `install` broadcasts the updated metadata itself. That includes
         // which scenes are hidden, so hand-editing `active_scene_profile:` and
         // running `reload-config` re-hides the scene list without a restart.
-        self.state.merge_config(&projection).await;
-
+        let warnings = self.config.reload(&self.state).await?;
+        self.log_config_warnings(&warnings, "on reload");
         Ok(warnings)
     }
 
@@ -837,7 +732,7 @@ impl CommandExecutor {
     }
 
     async fn cmd_shutdown_server(&self) -> Result<Value> {
-        let config = self.config.lock().await;
+        let config = self.config.current().await;
         if !config.server.allow_remote_shutdown {
             return Err(ObsctlError::ShutdownDisabled);
         }
@@ -868,73 +763,6 @@ impl CommandExecutor {
 
     async fn require_obs(&self) -> Result<ObsClient> {
         self.obs.require().await
-    }
-}
-
-/// The config a command about to rewrite the config file starts from, and why
-/// it might not be the one on disk.
-struct ConfigWriteBase {
-    config: Config,
-    /// `None` when the file was read. Otherwise why it was not, so the caller
-    /// can say the write was built from a possibly-stale in-memory copy.
-    error: Option<String>,
-    /// Whether the reason was that there is no file there yet, as opposed to
-    /// one that is there but unusable. `dump-config` treats the two the same;
-    /// `edit_config_file` does not, because only one of them means a write
-    /// would destroy something.
-    missing: bool,
-}
-
-/// Choose the config that a command rewriting the config file should build on.
-///
-/// The file, not the daemon's in-memory copy. The daemon loads the config at
-/// startup and on `reload-config`; a user who hand-edits the file and then runs
-/// `dump-config` — which the README's quick start puts one line apart — would
-/// otherwise have their edits overwritten by a copy that predates them. Saving
-/// a scene profile has the same hazard for the same reason.
-///
-/// A file that cannot be read or does not parse falls back to the in-memory
-/// copy rather than failing. A dump's job is to record what OBS has, and
-/// refusing to do it because the file on disk is currently broken would take
-/// away the command most likely to produce a working one. The caller reports
-/// the fallback.
-fn config_write_base(path: &std::path::Path, in_memory: &Config) -> ConfigWriteBase {
-    match load_with_warnings(path) {
-        Ok((config, _)) => ConfigWriteBase {
-            config,
-            error: None,
-            missing: false,
-        },
-        Err(error) => {
-            warn!(
-                "Writing onto the in-memory config; {} is unusable: {error}",
-                path.display()
-            );
-            ConfigWriteBase {
-                config: in_memory.clone(),
-                missing: matches!(error, ObsctlError::ConfigNotFound(_)),
-                error: Some(error.to_string()),
-            }
-        }
-    }
-}
-
-/// Whether writing `after` would leave a config file different from the one
-/// `before` was read out of.
-///
-/// The comparison is made on the YAML the writer would produce rather than on
-/// the two models, for two reasons. `Config` holds the connection secrets and
-/// deliberately derives neither `Debug` nor `PartialEq`, so there is no field
-/// comparison to make; and the rendered text is the thing a write would
-/// actually replace, which is exactly the question being asked.
-///
-/// A model that will not serialize answers `true`: the write then runs and
-/// fails with the real error, instead of this helper swallowing the edit and
-/// reporting success.
-fn config_file_would_change(before: &Config, after: &Config) -> bool {
-    match (serde_yaml::to_string(before), serde_yaml::to_string(after)) {
-        (Ok(before), Ok(after)) => before != after,
-        _ => true,
     }
 }
 
@@ -1052,66 +880,6 @@ impl NamedSelection {
 
 #[cfg(test)]
 mod tests {
-
-    /// `dump-config` must merge onto the file, not onto the copy the daemon
-    /// loaded at startup — otherwise a hand-edit made since then is silently
-    /// overwritten by the dump.
-    #[test]
-    fn config_write_base_prefers_the_file_over_the_in_memory_copy() {
-        use crate::config::model::{Config, SceneConfig};
-
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("config.yml");
-
-        // What the user just wrote by hand.
-        let on_disk = Config {
-            scenes: vec![SceneConfig {
-                name: "Main".to_string(),
-                alias: Some("edited-by-hand".to_string()),
-                ..SceneConfig::default()
-            }],
-            ..Config::default()
-        };
-        crate::config::writer::write_atomic(&on_disk, &path).unwrap();
-
-        // What the daemon still holds from startup.
-        let in_memory = Config::default();
-
-        let base = super::config_write_base(&path, &in_memory);
-        assert!(base.error.is_none(), "the file was readable");
-        assert_eq!(
-            base.config.scenes.first().and_then(|s| s.alias.as_deref()),
-            Some("edited-by-hand"),
-            "the dump must build on what is on disk"
-        );
-    }
-
-    /// A config file that is missing or unparseable does not fail the dump:
-    /// recording what OBS has is exactly what someone with a broken config
-    /// needs. The caller is told which copy was used.
-    #[test]
-    fn config_write_base_falls_back_to_memory_when_the_file_is_unusable() {
-        use crate::config::model::{Config, SceneConfig};
-
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("not-valid.yml");
-        std::fs::write(&path, "this: [is not: valid yaml").unwrap();
-
-        let in_memory = Config {
-            scenes: vec![SceneConfig {
-                name: "FromMemory".to_string(),
-                ..SceneConfig::default()
-            }],
-            ..Config::default()
-        };
-
-        let base = super::config_write_base(&path, &in_memory);
-        assert!(base.error.is_some(), "the fallback must be reported");
-        assert_eq!(
-            base.config.scenes.first().map(|s| s.name.as_str()),
-            Some("FromMemory")
-        );
-    }
 
     // --- the daemon's hidden count, pinned beside the TUI's (T-012) ---
     //

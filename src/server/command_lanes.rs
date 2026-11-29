@@ -131,8 +131,10 @@ mod tests {
         ExecutorLanes::new(CommandExecutor::new(CommandExecutorConfig {
             state,
             obs: crate::server::shared::obs_link::ObsLink::default(),
-            config: Arc::new(AsyncMutex::new(Config::default())),
-            config_path: None,
+            config: crate::server::shared::config_store::ConfigStore::new(
+                Arc::new(AsyncMutex::new(Config::default())),
+                None,
+            ),
             socket_path: PathBuf::from("/tmp/obsctl-lanes-test.sock"),
             registry: ClientRegistry::new(),
             reconnect_tx,
