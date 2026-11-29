@@ -36,6 +36,9 @@ const TRACK_MIX: f32 = 0.16;
 /// picks for it.
 const ON_COLOR_LUMA_THRESHOLD: f32 = 145.0;
 
+/// WCAG AA contrast for body text, the floor for [`Theme::muted_text`].
+const MUTED_TEXT_MIN_CONTRAST: f64 = 4.5;
+
 mod palette;
 
 pub use palette::Theme;
@@ -179,6 +182,19 @@ impl Theme {
     /// custom one).
     pub fn index(self) -> Option<usize> {
         ALL.iter().position(|t| t.id == self.id)
+    }
+
+    /// Secondary text (hints, placeholders, captions) that stays readable:
+    /// `muted`, moved toward black on a light fill or white on a dark one
+    /// until it reaches WCAG AA 4.5:1 contrast on the panel fill. Several
+    /// palettes' own `muted` (and solarized-light's `fg`) fall short of that.
+    pub fn muted_text(self) -> Color {
+        let surface = self.surface();
+        let toward = match color::luminance(surface) {
+            Some(light) if light > 0.5 => Color::Rgb(0, 0, 0),
+            _ => Color::Rgb(255, 255, 255),
+        };
+        color::with_min_contrast(self.muted, toward, surface, MUTED_TEXT_MIN_CONTRAST)
     }
 
     /// Panel interior fill: the background lifted a few percent toward the
@@ -617,5 +633,15 @@ mod tests {
         let theme = Theme::default_theme();
         assert_eq!(theme.gradient(0.0), theme.accent);
         assert_eq!(theme.gradient(1.0), theme.accent_alt);
+    }
+
+    /// Every built-in RGB theme's secondary text is readable on its panels.
+    #[test]
+    fn muted_text_meets_aa_contrast_on_every_theme() {
+        for theme in ALL {
+            if let Some(ratio) = color::contrast_ratio(theme.muted_text(), theme.surface()) {
+                assert!(ratio >= 4.5, "{}: muted text contrast {ratio:.2}", theme.id);
+            }
+        }
     }
 }

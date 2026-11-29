@@ -119,5 +119,8 @@ pub fn placeholder_line(look: impl Into<Appearance>, text: impl Into<String>) ->
 /// bar's throughput slot and its compact single-line fallback.
 pub fn placeholder_span(look: impl Into<Appearance>, text: impl Into<String>) -> Span<'static> {
     let look: Appearance = look.into();
-    Span::styled(text.into(), Style::default().fg(look.prefs.theme.muted))
+    Span::styled(
+        text.into(),
+        Style::default().fg(look.prefs.theme.muted_text()),
+    )
 }
