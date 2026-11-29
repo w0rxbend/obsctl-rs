@@ -8,7 +8,10 @@ use ratatui::{
 
 use rust_i18n::t;
 
-use crate::tui::{model::TuiModel, widgets::chrome};
+use crate::tui::{
+    model::{StatusSeverity, TuiModel},
+    widgets::chrome,
+};
 
 const MAX_VISIBLE_COMPLETIONS: usize = 8;
 /// Reveal speed of the last-result typewriter animation, in characters per
@@ -42,27 +45,30 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
     let mut lines: Vec<Line> = Vec::new();
 
     if let Some(full) = model.last_result() {
-        let style = if full.starts_with("error") {
-            Style::default().fg(theme.danger)
-        } else {
-            Style::default().fg(theme.success)
+        // Colour and icon both carry the severity, so it does not rest on
+        // colour alone.
+        let (style, icon) = match model.status_severity() {
+            Some(StatusSeverity::Error) => {
+                (Style::default().fg(theme.danger), model.symbol("✖", "x"))
+            }
+            _ => (
+                Style::default().fg(theme.success),
+                model.symbol("✉", "msg:"),
+            ),
         };
         let revealed = model
             .revealed_last_result(RESULT_REVEAL_CHARS_PER_TICK)
             .unwrap_or("");
         if revealed.len() < full.len() {
             lines.push(Line::from(vec![
-                Span::styled(format!("{}  {revealed}", model.symbol("✉", "msg:")), style),
+                Span::styled(format!("{icon}  {revealed}"), style),
                 Span::styled(
                     chrome::glyph(model, "▌", "_"),
                     Style::default().fg(theme.accent),
                 ),
             ]));
         } else {
-            lines.push(Line::styled(
-                format!("{}  {revealed}", model.symbol("✉", "msg:")),
-                style,
-            ));
+            lines.push(Line::styled(format!("{icon}  {revealed}"), style));
         }
     } else {
         lines.push(Line::raw(""));

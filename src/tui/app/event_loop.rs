@@ -91,7 +91,7 @@ async fn start_session(options: &TuiOptions, socket_path: &Path) -> (TuiModel, L
 fn report_connect_failure(model: &mut TuiModel, error: impl std::fmt::Display) {
     model.daemon_link.mark_disconnected();
     let msg = t!("tui.session.cannot_connect", error = error.to_string()).into_owned();
-    model.set_last_result(msg.clone());
+    model.set_error(msg.clone());
     model.push_log(TuiLogEntry {
         level: LogLevel::Error,
         message: msg,
@@ -157,7 +157,7 @@ pub(super) async fn run_loop(
                     Ok(msg) => Flow::redraw_if(apply_server_message(&mut model, msg)),
                     Err(e) => {
                         model.daemon_link.mark_disconnected();
-                        model.set_last_result(
+                        model.set_error(
                             t!("tui.session.daemon_disconnected", error = e).into_owned(),
                         );
                         Flow::redraw()
@@ -250,4 +250,19 @@ pub(super) fn draw(
 ) -> Result<()> {
     terminal.draw(|f| *hits = render(f, model))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tui::model::StatusSeverity;
+
+    /// "Cannot connect to daemon: ..." does not start with "error", and no
+    /// uk string does, so a text prefix cannot carry the severity.
+    #[test]
+    fn a_connect_failure_is_an_error_line_whatever_its_wording() {
+        let mut model = TuiModel::default();
+        report_connect_failure(&mut model, "connection refused");
+        assert_eq!(model.status_severity(), Some(StatusSeverity::Error));
+    }
 }

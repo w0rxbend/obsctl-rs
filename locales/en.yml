@@ -264,9 +264,9 @@ tui:
     daemon_disconnected: "Daemon disconnected: %{error}"
 
   # One-line renderings of daemon replies and of the checks that stop a
-  # payload before it reaches the wire (`tui::daemon`). The command palette
-  # colors a status line by its literal "error" prefix, so every failure
-  # line here has to keep that prefix.
+  # payload before it reaches the wire (`tui::gateway`). Until these replies
+  # carry a typed outcome, the status line still classifies a reply line
+  # that starts with "error" as a failure (`TuiModel::set_last_result`).
   daemon:
     help_line: "Commands: %{commands}  —  <space> opens the which-key menu"
     ok: "ok"

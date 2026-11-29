@@ -210,8 +210,37 @@ impl TuiModel {
 
     /// Set `last_result` and mark the current tick as its reveal start, so
     /// the command palette can replay it with a typewriter animation.
+    ///
+    /// Interim for producers that only have text (daemon reply lines): an
+    /// English `error` prefix still classifies the line as a failure. Callers
+    /// that know the outcome use [`set_ok`](Self::set_ok) /
+    /// [`set_error`](Self::set_error).
     pub fn set_last_result(&mut self, message: impl Into<String>) {
-        self.status_line.set(message.into(), self.anim.frame);
+        let message = message.into();
+        let severity = if message.starts_with("error") {
+            StatusSeverity::Error
+        } else {
+            StatusSeverity::Ok
+        };
+        self.status_line.set(message, severity, self.anim.frame);
+    }
+
+    /// Show a success on the status line.
+    pub fn set_ok(&mut self, message: impl Into<String>) {
+        self.status_line
+            .set(message.into(), StatusSeverity::Ok, self.anim.frame);
+    }
+
+    /// Show a failure on the status line.
+    pub fn set_error(&mut self, message: impl Into<String>) {
+        self.status_line
+            .set(message.into(), StatusSeverity::Error, self.anim.frame);
+    }
+
+    /// Whether the status line shows a success or a failure; `None` when it
+    /// is empty.
+    pub fn status_severity(&self) -> Option<StatusSeverity> {
+        self.status_line.severity()
     }
 
     /// The last command result, if any.

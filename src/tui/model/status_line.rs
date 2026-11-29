@@ -1,9 +1,19 @@
 //! The result line under the command palette and its typewriter reveal.
 
+/// Whether a status line reports a success or a failure. Carried beside the
+/// text, because translated text cannot be inspected for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StatusSeverity {
+    #[default]
+    Ok,
+    Error,
+}
+
 /// The last command result and the animation tick it arrived on.
 #[derive(Debug, Clone, Default)]
 pub struct StatusLine {
     text: Option<String>,
+    severity: StatusSeverity,
     /// Tick at which `text` was last set; drives the reveal animation.
     since_tick: u64,
 }
@@ -13,9 +23,14 @@ impl StatusLine {
         self.text.as_deref()
     }
 
-    /// Show `message`, revealing it from `tick` on.
-    pub fn set(&mut self, message: String, tick: u64) {
+    pub fn severity(&self) -> Option<StatusSeverity> {
+        self.text.as_ref().map(|_| self.severity)
+    }
+
+    /// Show `message` with `severity`, revealing it from `tick` on.
+    pub fn set(&mut self, message: String, severity: StatusSeverity, tick: u64) {
         self.text = Some(message);
+        self.severity = severity;
         self.since_tick = tick;
     }
 
