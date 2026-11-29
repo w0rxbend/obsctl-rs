@@ -1,3 +1,16 @@
+//! The daemon's cached snapshot: the store that owns it, broadcasts every
+//! change and fences refreshes against events. The pure rules it applies live
+//! in `projection`, `reducer`, `refresh_model` and `metrics`.
+
+mod metrics;
+mod projection;
+mod reducer;
+mod refresh_model;
+
+pub use metrics::*;
+pub use projection::*;
+pub use refresh_model::*;
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -5,78 +18,12 @@ use time::OffsetDateTime;
 use tokio::sync::{RwLock, RwLockWriteGuard};
 use tracing::debug;
 
-use crate::config::model::{AudioInputConfig, Config, SceneConfig};
+use self::reducer::apply_to_snapshot;
 use crate::domain::aliases::AliasEntry;
-use crate::domain::scene_profiles::SceneVisibility;
-use crate::ipc::{
-    broadcast::BroadcastHub,
-    protocol::{ServerMessage, Topic},
-};
+use crate::ipc::broadcast::BroadcastHub;
+use crate::ipc::protocol::{ServerMessage, Topic};
 use crate::obs::client::ObsEvent;
-use crate::obs::state::{AudioState, ObsSnapshot, ObsStats, SceneProfileState, SceneState};
-
-/// Everything the config contributes to a snapshot, resolved once.
-///
-/// The store used to take `&[SceneConfig]` and `&[AudioInputConfig]` side by
-/// side in three signatures, which meant every caller re-derived "what does the
-/// config say about this snapshot" for itself. Scene visibility is not a field
-/// that can be read off a `SceneConfig` any more — it depends on which scene
-/// profile is active — so it has to be resolved somewhere, once, and this is
-/// that place. Building the projection is also the only moment a `Config` is
-/// looked at on this path, so a caller cannot forget half of it.
-#[derive(Debug, Clone, Default)]
-pub struct ConfigProjection {
-    pub scenes: Vec<SceneConfig>,
-    pub audio_inputs: Vec<AudioInputConfig>,
-    pub visibility: SceneVisibility,
-    pub scene_profiles: Vec<SceneProfileState>,
-    pub active_scene_profile: Option<String>,
-}
-
-impl ConfigProjection {
-    /// The only place a `Config` becomes snapshot input.
-    ///
-    /// `active_scene_profile` is normalized to the spelling the matching
-    /// profile is stored under, and to `None` when the config names a profile
-    /// that is not defined (or has since been deleted). Publishing the raw
-    /// field would have the snapshot advertise an active profile that is
-    /// missing from the `scene_profiles` list beside it, and a client drawing
-    /// an "active" marker from that would have nothing to mark.
-    pub fn from_config(config: &Config) -> Self {
-        Self {
-            scenes: config.scenes.clone(),
-            audio_inputs: config.audio.inputs.clone(),
-            visibility: config.scene_visibility(),
-            scene_profiles: config
-                .scene_profiles
-                .iter()
-                .map(|profile| SceneProfileState {
-                    name: profile.name.clone(),
-                    hidden: profile.hidden.clone(),
-                })
-                .collect(),
-            active_scene_profile: config.active_scene_profile().map(|p| p.name.clone()),
-        }
-    }
-
-    /// Config entry for a scene OBS reported, matched by exact name.
-    ///
-    /// The rule is byte-for-byte equality with the name as OBS reports it: the
-    /// config is written by hand against scene names copied out of OBS, and a
-    /// looser match would silently attach one scene's aliases to another. Four
-    /// call sites used to spell this scan out, so if the rule should ever move
-    /// to `domain::names::normalized_name`, this is the single place to change.
-    pub(crate) fn scene_config(&self, name: &str) -> Option<&SceneConfig> {
-        self.scenes.iter().find(|c| c.name == name)
-    }
-
-    /// Config entry for an audio input OBS reported, matched by exact name.
-    ///
-    /// Same rule, and the same single point of change, as `scene_config`.
-    pub(crate) fn audio_config(&self, name: &str) -> Option<&AudioInputConfig> {
-        self.audio_inputs.iter().find(|c| c.name == name)
-    }
-}
+use crate::obs::state::ObsSnapshot;
 
 #[derive(Clone)]
 pub struct StateStore {
@@ -321,361 +268,6 @@ impl StateStore {
     }
 }
 
-/// The snapshot fields the stats poller owns, as one value.
-///
-/// They are written by `spawn_stats_poller` on its own schedule and must
-/// survive a full refresh, which knows nothing about them. Before this type
-/// they were four fields listed by hand in `update_stats` and again in
-/// `apply_full_refresh`; that has already gone wrong once (9a22423 added the
-/// carry-over because a refresh was blanking them mid-stream), and the two
-/// `Option<u64>` durations sat adjacent in a positional argument list where
-/// swapping them would have compiled.
-///
-/// `read_from` is written as an exhaustive struct literal on purpose: adding a
-/// field to this type without teaching it how to be read is a compile error
-/// there rather than a metric that silently stops surviving refreshes.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct PolledMetrics {
-    pub stats: Option<ObsStats>,
-    pub stream_bitrate_kbps: Option<f64>,
-    pub stream_duration_ms: Option<u64>,
-    pub record_duration_ms: Option<u64>,
-}
-
-impl PolledMetrics {
-    /// A fresh reading. `stats` is not optional here: the poller only reports
-    /// when it has one, so there is no way to pass `None` by accident.
-    pub fn new(
-        stats: ObsStats,
-        stream_bitrate_kbps: Option<f64>,
-        stream_duration_ms: Option<u64>,
-        record_duration_ms: Option<u64>,
-    ) -> Self {
-        Self {
-            stats: Some(stats),
-            stream_bitrate_kbps,
-            stream_duration_ms,
-            record_duration_ms,
-        }
-    }
-
-    fn read_from(snapshot: &ObsSnapshot) -> Self {
-        Self {
-            stats: snapshot.stats,
-            stream_bitrate_kbps: snapshot.stream_bitrate_kbps,
-            stream_duration_ms: snapshot.stream_duration_ms,
-            record_duration_ms: snapshot.record_duration_ms,
-        }
-    }
-
-    fn write_into(self, snapshot: &mut ObsSnapshot) {
-        snapshot.stats = self.stats;
-        snapshot.stream_bitrate_kbps = self.stream_bitrate_kbps;
-        snapshot.stream_duration_ms = self.stream_duration_ms;
-        snapshot.record_duration_ms = self.record_duration_ms;
-    }
-}
-
-/// Project a scene's config entry onto its snapshot state.
-///
-/// `None` means the config does not mention this scene, and must clear the
-/// metadata rather than leave it: an alias the user deleted has to stop
-/// resolving, and the alias tables the executor searches are built from this
-/// snapshot. Both the full-refresh path (`build_snapshot`) and the reload path
-/// (`merge_config`) go through here so they cannot disagree about that.
-///
-/// Only config-derived fields are touched. `active` belongs to OBS.
-///
-/// `hidden` comes from `visibility`, not from `cfg.hidden`, and this line is
-/// the single point where hidden-ness enters a snapshot. Reading the per-scene
-/// flag here instead would ignore the active scene profile, which is allowed to
-/// both hide a scene the flag leaves visible and reveal one the flag hides.
-fn apply_scene_config(
-    scene: &mut SceneState,
-    cfg: Option<&SceneConfig>,
-    visibility: &SceneVisibility,
-) {
-    scene.alias = cfg.and_then(|c| c.alias.clone());
-    scene.shortcut = cfg.and_then(|c| c.shortcut.clone());
-    scene.group = cfg.and_then(|c| c.group.clone());
-    scene.hidden = visibility.is_hidden(&scene.name);
-}
-
-/// Project an audio input's config entry onto its snapshot state, with the
-/// same rule as [`apply_scene_config`]. `muted`, the volumes, and `kind`
-/// belong to OBS and are left alone.
-fn apply_audio_config(input: &mut AudioState, cfg: Option<&AudioInputConfig>) {
-    input.alias = cfg.and_then(|c| c.alias.clone());
-    input.shortcut = cfg.and_then(|c| c.shortcut.clone());
-}
-
-/// Fold one OBS event into the cached snapshot, reporting whether anything
-/// actually changed.
-///
-/// `false` means "identical snapshot" and stops a redundant broadcast: OBS
-/// re-announces state the daemon already holds (a scene switched to the one
-/// already live, a mute set to the value already set), and every client is
-/// woken by a broadcast.
-///
-/// The `updated_at` stamp is applied here, once, rather than in each arm of
-/// [`mutate_snapshot`]. It used to be eight hand-written copies of the same
-/// line, so a new event handler was one forgotten line away from changing the
-/// snapshot while leaving it claiming it had not changed.
-fn apply_to_snapshot(snapshot: &mut ObsSnapshot, event: ObsEvent) -> bool {
-    let changed = mutate_snapshot(snapshot, event);
-    if changed {
-        snapshot.updated_at = OffsetDateTime::now_utc();
-    }
-    changed
-}
-
-/// Write `next` into `slot` unless it is already there, answering "did this
-/// change anything?".
-///
-/// Most of [`mutate_snapshot`]'s arms are that same compare-then-assign, and
-/// each one written out by hand was a chance to compare one field and assign
-/// another, or to answer `true` for a write that changed nothing — which would
-/// broadcast an identical snapshot to every connected client.
-fn set_if_changed<T: PartialEq>(slot: &mut T, next: T) -> bool {
-    if *slot == next {
-        return false;
-    }
-    *slot = next;
-    true
-}
-
-/// Apply `event` to `snapshot`, answering only "did this change anything?".
-/// Callers get the timestamp handling from [`apply_to_snapshot`].
-fn mutate_snapshot(snapshot: &mut ObsSnapshot, event: ObsEvent) -> bool {
-    match event {
-        ObsEvent::CurrentProgramSceneChanged { scene_name } => {
-            program_scene_changed(snapshot, scene_name)
-        }
-        // The supervisor answers these with a full refresh, which broadcasts
-        // the new snapshot itself. Reporting "changed" here would publish a
-        // byte-identical snapshot before the refresh has fetched anything.
-        ObsEvent::SceneListChanged => false,
-        ObsEvent::InputCreated { input_name } => input_created(snapshot, input_name),
-        ObsEvent::InputRemoved { input_name } => input_removed(snapshot, input_name),
-        ObsEvent::InputMuteStateChanged { input_name, muted } => {
-            input_mute_changed(snapshot, &input_name, muted)
-        }
-        ObsEvent::InputVolumeChanged {
-            input_name,
-            volume_mul,
-            volume_db,
-        } => input_volume_changed(snapshot, &input_name, volume_mul, volume_db),
-        ObsEvent::StreamStateChanged { active } => set_if_changed(&mut snapshot.streaming, active),
-        ObsEvent::RecordStateChanged { active } => set_if_changed(&mut snapshot.recording, active),
-        ObsEvent::CurrentProfileChanged { profile_name } => {
-            set_if_changed(&mut snapshot.current_profile, Some(profile_name))
-        }
-        ObsEvent::ProfileListChanged => false,
-        ObsEvent::CurrentSceneCollectionChanged {
-            scene_collection_name,
-        } => set_if_changed(
-            &mut snapshot.current_scene_collection,
-            Some(scene_collection_name),
-        ),
-        ObsEvent::SceneCollectionListChanged => false,
-        // High-frequency; don't update the snapshot or broadcast.
-        ObsEvent::InputVolumeMeters { .. } => false,
-        ObsEvent::Other { .. } => false,
-    }
-}
-
-/// A scene switch: record the new current scene, and only then re-derive the
-/// per-scene `active` flags — they are already correct when the scene did not
-/// actually change.
-fn program_scene_changed(snapshot: &mut ObsSnapshot, scene_name: String) -> bool {
-    if !set_if_changed(&mut snapshot.current_scene, Some(scene_name.clone())) {
-        return false;
-    }
-    for s in snapshot.scenes.iter_mut() {
-        s.active = s.name == scene_name;
-    }
-    true
-}
-
-/// A new audio input is appended unless the snapshot already lists it.
-fn input_created(snapshot: &mut ObsSnapshot, input_name: String) -> bool {
-    if snapshot.audio_inputs.iter().any(|a| a.name == input_name) {
-        return false;
-    }
-    snapshot.audio_inputs.push(AudioState {
-        name: input_name,
-        ..AudioState::default()
-    });
-    true
-}
-
-/// An input going away drops it from the list; absence is not a change.
-fn input_removed(snapshot: &mut ObsSnapshot, input_name: String) -> bool {
-    let before = snapshot.audio_inputs.len();
-    snapshot.audio_inputs.retain(|a| a.name != input_name);
-    snapshot.audio_inputs.len() != before
-}
-
-/// A mute event for an input the snapshot knows, unless it re-states the mute
-/// it already holds.
-fn input_mute_changed(snapshot: &mut ObsSnapshot, input_name: &str, muted: bool) -> bool {
-    let Some(input) = snapshot
-        .audio_inputs
-        .iter_mut()
-        .find(|a| a.name == input_name)
-    else {
-        return false;
-    };
-    set_if_changed(&mut input.muted, Some(muted))
-}
-
-/// A volume event for an input the snapshot knows. OBS reported both forms,
-/// and its dB is rounded rather than exactly `mul_to_db` of its multiplier;
-/// keep what it sent.
-fn input_volume_changed(
-    snapshot: &mut ObsSnapshot,
-    input_name: &str,
-    volume_mul: f64,
-    volume_db: f64,
-) -> bool {
-    let Some(input) = snapshot
-        .audio_inputs
-        .iter_mut()
-        .find(|a| a.name == input_name)
-    else {
-        return false;
-    };
-    input.set_level_with_db(volume_mul, volume_db);
-    true
-}
-
-/// The obs-websocket versions reported during the handshake.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ObsVersions {
-    pub studio: String,
-    pub websocket: String,
-}
-
-/// A set of things OBS can switch between, plus whichever one is currently
-/// selected. Scenes, profiles, and scene collections all have this shape, and
-/// keeping them as one type stops the three "current" strings from being
-/// interchangeable at a call site.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Listing {
-    pub names: Vec<String>,
-    /// Empty when OBS did not report a selection; becomes `None` in the snapshot.
-    pub current: String,
-}
-
-impl Listing {
-    pub fn new(names: Vec<String>, current: impl Into<String>) -> Self {
-        Self {
-            names,
-            current: current.into(),
-        }
-    }
-
-    fn current_or_none(&self) -> Option<String> {
-        (!self.current.is_empty()).then(|| self.current.clone())
-    }
-}
-
-/// One audio input as OBS reports it, before config metadata is attached.
-/// `volume_mul` is a linear multiplier (obs-websocket's `inputVolumeMul`), not
-/// a percentage or a dB value — the snapshot derives both of those from it.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct RawInputState {
-    pub name: String,
-    pub muted: Option<bool>,
-    pub volume_mul: Option<f64>,
-}
-
-/// Whether the stream and recording outputs are running.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct OutputFlags {
-    pub streaming: bool,
-    pub recording: bool,
-}
-
-/// Everything one full OBS refresh learns from obs-websocket.
-///
-/// Deliberately does not carry the live metrics (`stats`, bitrate, durations):
-/// those belong to the stats poller, and
-/// [`StateStore::apply_full_refresh`] preserves them rather than asking each
-/// caller to remember to copy them across.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct RefreshedObsState {
-    pub versions: ObsVersions,
-    pub scenes: Listing,
-    pub inputs: Vec<RawInputState>,
-    pub profiles: Listing,
-    pub collections: Listing,
-    pub outputs: OutputFlags,
-}
-
-/// Build a full `ObsSnapshot` from a refresh plus the config metadata
-/// (aliases, shortcuts, groups) that OBS itself knows nothing about.
-pub fn build_snapshot(refreshed: &RefreshedObsState, projection: &ConfigProjection) -> ObsSnapshot {
-    let current_scene = &refreshed.scenes.current;
-
-    let scenes: Vec<SceneState> = refreshed
-        .scenes
-        .names
-        .iter()
-        .map(|name| {
-            let mut scene = SceneState {
-                name: name.clone(),
-                active: name == current_scene,
-                ..SceneState::default()
-            };
-            apply_scene_config(
-                &mut scene,
-                projection.scene_config(name),
-                &projection.visibility,
-            );
-            scene
-        })
-        .collect();
-
-    let audio_inputs: Vec<AudioState> = refreshed
-        .inputs
-        .iter()
-        .map(|input| {
-            let mut state = AudioState {
-                name: input.name.clone(),
-                kind: None,
-                muted: input.muted,
-                ..AudioState::default()
-            };
-            match input.volume_mul {
-                Some(volume_mul) => state.set_level(volume_mul),
-                None => state.clear_level(),
-            }
-            apply_audio_config(&mut state, projection.audio_config(&input.name));
-            state
-        })
-        .collect();
-
-    ObsSnapshot {
-        connected: true,
-        obs_studio_version: Some(refreshed.versions.studio.clone()),
-        obs_websocket_version: Some(refreshed.versions.websocket.clone()),
-        current_scene: Some(current_scene.clone()),
-        scenes,
-        audio_inputs,
-        streaming: refreshed.outputs.streaming,
-        recording: refreshed.outputs.recording,
-        profiles: refreshed.profiles.names.clone(),
-        current_profile: refreshed.profiles.current_or_none(),
-        scene_collections: refreshed.collections.names.clone(),
-        current_scene_collection: refreshed.collections.current_or_none(),
-        scene_profiles: projection.scene_profiles.clone(),
-        active_scene_profile: projection.active_scene_profile.clone(),
-        updated_at: OffsetDateTime::now_utc(),
-        ..ObsSnapshot::default()
-    }
-}
-
 /// `resolve` works off `AliasEntry`, so both snapshot lists are projected into
 /// it the same way.
 fn alias_entries<'a>(
@@ -694,6 +286,13 @@ fn alias_entries<'a>(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use crate::config::model::{AudioInputConfig, Config, SceneConfig};
+    use crate::ipc::protocol::{ServerMessage, Topic};
+    use crate::obs::client::ObsEvent;
+    use crate::obs::state::{AudioState, ObsSnapshot, ObsStats, SceneState};
+
     use super::*;
     use crate::config::model::{AudioConfig, SceneProfileConfig};
     use crate::ipc::broadcast::BroadcastHub;
