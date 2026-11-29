@@ -3169,7 +3169,7 @@ mod tests {
     // --- the picker's hidden count, pinned beside the daemon's (T-012) ---
     //
     // The picker counts *entries* that match a scene; the daemon counts
-    // *scenes* (`server::command_executor::scenes_hidden_by`).
+    // *scenes* (`server::commands::scenes_hidden_by`).
 
     fn names(list: &[&str]) -> Vec<String> {
         list.iter().map(|name| name.to_string()).collect()

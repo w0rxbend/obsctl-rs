@@ -14,7 +14,7 @@ use obsctl_rs::{
     ipc::{broadcast::BroadcastHub, unix_client::IpcClient, unix_server::IpcServer},
     obs::{client::ObsClient, state::ObsSnapshot},
     server::{
-        command_lanes::ExecutorLanes,
+        commands::lanes::ExecutorLanes,
         state::StateStore,
         wiring::{DaemonInputs, DaemonServices},
     },

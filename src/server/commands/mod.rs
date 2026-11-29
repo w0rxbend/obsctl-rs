@@ -1,3 +1,6 @@
+pub mod args;
+pub mod lanes;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -42,7 +45,7 @@ use crate::server::shared::config_store::{ConfigStore, FileLock};
 use crate::server::shared::obs_link::ObsLink;
 use crate::server::shared::reconnect::ReconnectHandle;
 use crate::server::{
-    command_args::{
+    commands::args::{
         optional_string, parse_server_command, required_string, required_string_array,
         required_u8_percentage, validate_payload,
     },

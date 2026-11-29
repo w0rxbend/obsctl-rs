@@ -5,7 +5,7 @@ use tokio::task::JoinSet;
 use tracing::warn;
 
 use crate::ipc::dispatch::{CommandDispatch, CommandLanes};
-use crate::server::command_executor::CommandExecutor;
+use crate::server::commands::CommandExecutor;
 
 /// How many commands one connection may have waiting behind the command of
 /// its own that is currently running.
@@ -117,7 +117,7 @@ mod tests {
     use crate::ipc::broadcast::BroadcastHub;
     use crate::ipc::client_registry::ClientRegistry;
     use crate::ipc::protocol::{CommandPayload, ServerMessage};
-    use crate::server::command_executor::CommandExecutorConfig;
+    use crate::server::commands::CommandExecutorConfig;
     use crate::server::state::StateStore;
 
     use super::*;

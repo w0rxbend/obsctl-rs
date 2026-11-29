@@ -42,13 +42,13 @@ pub const KNOWN_VIOLATIONS: &[(&str, &str, &str, &str)] = &[
     ("R18e", "src/tui/actions.rs", "crate::tui::app", "T-321"),
     (
         "R20",
-        "src/server/command_executor.rs",
+        "src/server/commands/mod.rs",
         "crate::obs::protocol",
         "T-314",
     ),
     (
         "R20",
-        "src/server/command_executor.rs",
+        "src/server/commands/mod.rs",
         "crate::obs::validation",
         "T-314",
     ),
@@ -63,12 +63,6 @@ pub const KNOWN_VIOLATIONS: &[(&str, &str, &str, &str)] = &[
         "src/server/supervisor/refresh.rs",
         "crate::obs::validation",
         "T-314",
-    ),
-    (
-        "R20b",
-        "src/server/command_executor.rs",
-        "crate::obs::client",
-        "T-311",
     ),
     (
         "R22b",

@@ -1,6 +1,4 @@
-pub mod command_args;
-pub mod command_executor;
-pub mod command_lanes;
+pub mod commands;
 pub mod daemon;
 pub mod log_relay;
 pub mod options;

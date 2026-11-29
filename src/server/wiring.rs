@@ -17,8 +17,8 @@ use crate::server::shared::config_store::ConfigStore;
 use crate::server::shared::obs_link::ObsLink;
 use crate::server::shared::reconnect::reconnect_channel;
 use crate::server::{
-    command_executor::{CommandExecutor, CommandExecutorConfig},
-    command_lanes::ExecutorLanes,
+    commands::lanes::ExecutorLanes,
+    commands::{CommandExecutor, CommandExecutorConfig},
     state::{ConfigProjection, StateStore},
     supervisor::{ObsSupervisor, ObsSupervisorConfig},
 };

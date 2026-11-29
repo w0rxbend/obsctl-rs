@@ -52,7 +52,7 @@ Crate layout — package `obsctl-rs`, lib crate `obsctl_rs`, binary `obsctl`. `m
 |---|---|
 | `cli` | `args` (clap derive), `router` (mode dispatch + logger init), `client_commands` (proxy commands → IPC → exit code) |
 | `ipc` | Public wire contract: `protocol` (message enums, `PublicErrorCode`, `Topic`), `codec` (newline-framed JSON), `unix_server`/`unix_client`, `broadcast` (`BroadcastHub`), `dispatch` (`CommandDispatch`, `CommandLanes`), `client_registry`, `socket_path` |
-| `server` | Daemon internals: `daemon` (startup/socket lifecycle), `wiring` (composition root: builds the object graph for `daemon` and tests), `command_executor` (IPC command → OBS request), `state` (cached `ObsSnapshot`: store, projection, reducer, broadcasts), `shared` (`ObsLink`, `ConfigStore`, `ReconnectHandle`), `supervisor` (connect/reconnect loop, refresh, event pump and adapter, stats poller, `connection_params`, `reconnect_policy`) |
+| `server` | Daemon internals: `daemon` (startup/socket lifecycle), `wiring` (composition root: builds the object graph for `daemon` and tests), `commands` (IPC command → OBS request: executor, args, lanes), `state` (cached `ObsSnapshot`: store, projection, reducer, broadcasts), `shared` (`ObsLink`, `ConfigStore`, `ReconnectHandle`), `supervisor` (connect/reconnect loop, refresh, event pump and adapter, stats poller, `connection_params`, `reconnect_policy`) |
 | `obs` | obs-websocket client: `connection`, `auth`, `client` (implementation — *restricted*), `requests` (typed builders), `state` (`ObsSnapshot`, shared with clients), `protocol` |
 | `domain` | Pure logic: `command`, `parser` (TUI/palette command strings), `aliases` (alias/shortcut resolution), `volume`, `errors` (`ObsctlError`), `result` |
 | `tui` | `app` (event loop), `session` (subscribes to `state`/`events`/`logs`), `event_applier` (`ServerMessage` → `TuiModel`), `model`, `widgets/*`, `theme`, `layout`, `anim`, `completion`, `input` |
@@ -65,7 +65,7 @@ Crate layout — package `obsctl-rs`, lib crate `obsctl_rs`, binary `obsctl`. `m
 ### Two data paths
 
 **Command (request/response):** CLI/TUI opens a short-lived connection → `ClientMessage::Command`
-with a correlation `id` → `IpcServer` → `CommandDispatch` → `CommandExecutor` (the wire name is
+with a correlation `id` → `IpcServer` → `CommandDispatch` → `commands::CommandExecutor` (the wire name is
 parsed into a `ServerCommand` via `ipc::protocol::COMMANDS`, then dispatched by an exhaustive
 match) → `obs::requests` → `ServerMessage::Response` matched back by `id`.
 

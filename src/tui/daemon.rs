@@ -612,7 +612,7 @@ mod tests {
         assert!(command_to_payload(cmd).is_err());
     }
 
-    /// The exact payload `server::command_executor::cmd_save_scene_profile`
+    /// The exact payload `server::commands::cmd_save_scene_profile`
     /// answers a creating save with.
     fn created_save_reply() -> serde_json::Value {
         json!({
