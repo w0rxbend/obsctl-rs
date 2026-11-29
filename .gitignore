@@ -2,3 +2,6 @@
 
 # Agent Loop runtime
 .agent-loop/
+
+# Claude Code agent worktrees
+.claude/worktrees/
