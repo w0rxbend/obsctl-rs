@@ -147,18 +147,16 @@ pub(super) async fn run_loop(
                 Flow::redraw()
             }
 
-            maybe_ipc = channels.ipc_rx.recv() => {
-                match maybe_ipc {
-                    Some(Ok(msg)) => Flow::redraw_if(apply_server_message(&mut model, msg)),
-                    Some(Err(e)) => {
+            // `channels.forwarder` holds the sender for as long as this loop
+            // runs, so the channel never closes; the pattern only says so.
+            Some(forwarded) = channels.ipc_rx.recv() => {
+                match forwarded {
+                    Ok(msg) => Flow::redraw_if(apply_server_message(&mut model, msg)),
+                    Err(e) => {
                         model.daemon_link.mark_disconnected();
                         model.set_last_result(
                             t!("tui.session.daemon_disconnected", error = e).into_owned(),
                         );
-                        Flow::redraw()
-                    }
-                    None => {
-                        model.daemon_link.mark_disconnected();
                         Flow::redraw()
                     }
                 }
