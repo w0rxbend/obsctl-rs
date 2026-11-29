@@ -163,7 +163,6 @@ fn audio_scrolls_sideways_to_keep_the_selected_strip_visible() {
             })
             .collect();
     });
-    model.clamp_cursors();
 
     // Only three strips fit in 38 columns of pane interior.
     let first = audio_lines(&model, 40, 12).join("\n");

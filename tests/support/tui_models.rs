@@ -91,7 +91,6 @@ pub fn model_connected() -> TuiModel {
         log_entry(LogLevel::Warn, "reconnect attempt"),
     ];
     model.connected_to_daemon = true;
-    model.clamp_cursors();
     model
 }
 
@@ -128,7 +127,6 @@ pub fn healthy_stats() -> ObsStats {
 pub fn model_streaming(stats: ObsStats) -> TuiModel {
     let mut model = model_connected();
     model.set_snapshot(snap_streaming(stats));
-    model.clamp_cursors();
     model.record_metric_sample();
     model
 }

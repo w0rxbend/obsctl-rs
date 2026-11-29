@@ -399,7 +399,6 @@ mod tests {
             scene_collections: vec!["Podcast".into()],
             ..ObsSnapshot::default()
         });
-        model.clamp_cursors();
         model
     }
 

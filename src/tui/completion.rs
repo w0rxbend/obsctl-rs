@@ -154,7 +154,6 @@ mod tests {
             audio_inputs: audio,
             ..Default::default()
         });
-        model.clamp_cursors();
         model
     }
 

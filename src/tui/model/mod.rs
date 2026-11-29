@@ -7,6 +7,7 @@ mod keys;
 mod logs;
 mod meters;
 mod metrics;
+mod obs_mirror;
 mod palette;
 mod resource_index;
 mod text_field;
@@ -16,6 +17,7 @@ pub use keys::*;
 pub use logs::*;
 pub use meters::*;
 pub use metrics::*;
+use obs_mirror::ObsMirror;
 pub use palette::*;
 pub(crate) use resource_index::{LogResourceKind, ResourceIndex};
 pub use text_field::*;
@@ -204,16 +206,8 @@ pub enum SceneProfileCycle {
 
 #[derive(Debug, Clone)]
 pub struct TuiModel {
-    /// The daemon's view of OBS, or `None` before the first snapshot arrives.
-    ///
-    /// Private because `cached_visible_scenes` is derived from it and is what
-    /// `scenes()` and `focused_scene()` actually read. Assigning this directly
-    /// left that cache describing the previous snapshot — so `focused_scene()`
-    /// could hand back a scene OBS no longer has, and acting on it would fire
-    /// `set_scene` for a name that is gone. Go through [`TuiModel::set_snapshot`],
-    /// [`TuiModel::update_snapshot`], or [`TuiModel::clear_snapshot`], which
-    /// re-derive it.
-    snapshot: Option<ObsSnapshot>,
+    /// The daemon's view of OBS and what is derived from it; see [`ObsMirror`].
+    obs: ObsMirror,
     pub server_status: Option<ServerStatus>,
     pub logs: Vec<TuiLogEntry>,
     pub command_palette: CommandPaletteState,
@@ -286,17 +280,12 @@ pub struct TuiModel {
     /// written through the `scene_profile_*` methods below, each of which
     /// clamps the cursor of the stage it leaves the editor in.
     pub scene_profile: Option<SceneProfileEditor>,
-    /// Cached visible (non-hidden) scenes; rebuilt in `clamp_cursors` after each snapshot update.
-    cached_visible_scenes: Vec<SceneState>,
-    /// Cached resource names the log pane highlights; rebuilt in
-    /// `clamp_cursors` alongside `cached_visible_scenes`.
-    cached_resource_index: ResourceIndex,
 }
 
 impl Default for TuiModel {
     fn default() -> Self {
         Self {
-            snapshot: None,
+            obs: ObsMirror::default(),
             server_status: None,
             logs: Vec::new(),
             command_palette: CommandPaletteState::default(),
@@ -325,8 +314,6 @@ impl Default for TuiModel {
             palette_prefix: DEFAULT_PALETTE_PREFIX,
             log_scroll: 0,
             scene_profile: None,
-            cached_visible_scenes: Vec::new(),
-            cached_resource_index: ResourceIndex::default(),
         }
     }
 }
@@ -511,18 +498,18 @@ impl TuiModel {
 
     /// The daemon's latest view of OBS, if one has arrived.
     pub fn snapshot(&self) -> Option<&ObsSnapshot> {
-        self.snapshot.as_ref()
+        self.obs.snapshot()
     }
 
     /// Read one field off the snapshot, or `default` while none has arrived —
     /// the shape of every trivial accessor below.
     fn snap<'a, T>(&'a self, f: impl FnOnce(&'a ObsSnapshot) -> T, default: T) -> T {
-        self.snapshot.as_ref().map(f).unwrap_or(default)
+        self.obs.snapshot().map(f).unwrap_or(default)
     }
 
     /// Replace the snapshot and bring everything derived from it up to date.
     pub fn set_snapshot(&mut self, snapshot: ObsSnapshot) {
-        self.snapshot = Some(snapshot);
+        self.obs.set(snapshot);
         self.clamp_cursors();
     }
 
@@ -534,11 +521,11 @@ impl TuiModel {
     /// merely seed a model with state (tests, fixtures) should not light up the
     /// scenes panel as though OBS had just switched scenes.
     pub fn apply_snapshot(&mut self, snapshot: ObsSnapshot) {
-        // The comparison borrows `self.snapshot`, so decide the flash first and
-        // assign only once that borrow has ended.
+        // The comparison borrows the current snapshot, so decide the flash
+        // first and assign only once that borrow has ended.
         let flash = match (
-            self.snapshot
-                .as_ref()
+            self.obs
+                .snapshot()
                 .and_then(|current| current.current_scene.as_deref()),
             snapshot.current_scene.as_deref(),
         ) {
@@ -555,15 +542,14 @@ impl TuiModel {
     /// Forget the snapshot — the daemon has gone away, or has no OBS to
     /// describe — and clear what was derived from it.
     pub fn clear_snapshot(&mut self) {
-        self.snapshot = None;
+        self.obs.clear();
         self.clamp_cursors();
     }
 
     /// Change the snapshot in place, re-deriving afterwards. Does nothing if
     /// no snapshot has arrived yet.
     pub fn update_snapshot(&mut self, edit: impl FnOnce(&mut ObsSnapshot)) {
-        if let Some(snapshot) = self.snapshot.as_mut() {
-            edit(snapshot);
+        if self.obs.update(edit) {
             self.clamp_cursors();
         }
     }
@@ -571,12 +557,12 @@ impl TuiModel {
     /// The names the log pane highlights, derived from the current snapshot.
     /// Returns the cached index; no allocation per frame.
     pub(crate) fn resource_index(&self) -> &ResourceIndex {
-        &self.cached_resource_index
+        self.obs.resource_index()
     }
 
     /// Visible (non-hidden) scenes, in snapshot order. Returns the cached slice; no allocation per call.
     pub fn scenes(&self) -> &[SceneState] {
-        &self.cached_visible_scenes
+        self.obs.visible_scenes()
     }
 
     pub fn audio_inputs(&self) -> &[AudioState] {
@@ -775,14 +761,8 @@ impl TuiModel {
         self.theme = theme::at(self.settings_cursor);
     }
 
-    /// Keep cursors within valid list bounds; call after snapshot updates.
-    pub fn clamp_cursors(&mut self) {
-        self.cached_visible_scenes = self
-            .snapshot
-            .as_ref()
-            .map(|s| s.scenes.iter().filter(|sc| !sc.hidden).cloned().collect())
-            .unwrap_or_default();
-        self.cached_resource_index = ResourceIndex::from_snapshot(self.snapshot.as_ref());
+    /// Keep cursors within valid list bounds. Runs after every snapshot change.
+    fn clamp_cursors(&mut self) {
         for panel in FocusPanel::ALL {
             let max = self.panel_len(panel).saturating_sub(1);
             self.cursors[panel] = self.cursors[panel].min(max);
@@ -800,7 +780,8 @@ impl TuiModel {
     }
 
     pub fn focused_scene(&self) -> Option<&SceneState> {
-        self.cached_visible_scenes
+        self.obs
+            .visible_scenes()
             .get(self.cursors[FocusPanel::Scenes])
     }
 
@@ -845,12 +826,11 @@ impl TuiModel {
     /// confirms it. The authoritative value arrives shortly after via an
     /// `InputVolumeChanged` event (which resolves to the same value).
     pub fn set_audio_volume_local(&mut self, name: &str, percent: u8) {
-        if let Some(snapshot) = self.snapshot.as_mut()
-            && let Some(a) = snapshot.audio_inputs.iter_mut().find(|a| a.name == name)
-        {
-            let mul = crate::domain::volume::percent_to_mul(percent);
-            a.set_level(mul);
-        }
+        self.update_snapshot(|snapshot| {
+            if let Some(a) = snapshot.audio_inputs.iter_mut().find(|a| a.name == name) {
+                a.set_level(crate::domain::volume::percent_to_mul(percent));
+            }
+        });
     }
 
     pub fn focused_profile(&self) -> Option<&str> {
@@ -1678,7 +1658,7 @@ mod tests {
     }
 
     fn set_stats(model: &mut TuiModel, stats: ObsStats) {
-        model.snapshot.as_mut().unwrap().stats = Some(stats);
+        model.update_snapshot(|snapshot| snapshot.stats = Some(stats));
         model.record_metric_sample();
     }
 
@@ -1711,14 +1691,14 @@ mod tests {
         let mut model = model_with_stats(true, stats(60.0, 0, 1_000));
         assert!(model.stream_frame_baseline.is_some());
 
-        model.snapshot.as_mut().unwrap().streaming = false;
+        model.update_snapshot(|snapshot| snapshot.streaming = false);
         model.record_metric_sample();
         assert_eq!(model.stream_frame_baseline, None);
         assert_eq!(model.stream_frame_drops(), None);
 
         // Starting a second stream re-baselines against the counters as of
         // that moment rather than reusing the first stream's.
-        model.snapshot.as_mut().unwrap().streaming = true;
+        model.update_snapshot(|snapshot| snapshot.streaming = true);
         set_stats(&mut model, stats(60.0, 7, 9_000));
         assert_eq!(
             model.stream_frame_baseline.map(|b| b.render_total),

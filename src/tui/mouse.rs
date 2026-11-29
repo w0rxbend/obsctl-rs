@@ -462,7 +462,6 @@ mod tests {
             scenes: (0..count).map(|i| scene(&format!("scene{i}"))).collect(),
             ..Default::default()
         });
-        model.clamp_cursors();
         model
     }
 
@@ -515,7 +514,6 @@ mod tests {
             ],
             ..Default::default()
         });
-        model.clamp_cursors();
 
         // The audio pane is 40 columns starting at x=40, so its interior is
         // 41..=78. Two strips cap out at 16 columns each and the pair is

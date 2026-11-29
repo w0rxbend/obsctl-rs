@@ -20,6 +20,12 @@ pub const KNOWN_VIOLATIONS: &[(&str, &str, &str, &str)] = &[
     ("R13", "src/tui/model/mod.rs", "crate::obs::state", "T-403"),
     (
         "R13",
+        "src/tui/model/obs_mirror.rs",
+        "crate::obs::state",
+        "T-403",
+    ),
+    (
+        "R13",
         "src/tui/widgets/audio.rs",
         "crate::obs::state",
         "T-403",
