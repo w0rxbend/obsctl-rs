@@ -76,7 +76,7 @@ fn scene_profile_key(editor: &SceneProfileEditor, key: KeyEvent) -> Option<TuiAc
     // Nothing else on the picker may run while the footer is asking a yes/no
     // question — an `a` typed at it would activate a profile the user believes
     // they are being asked about deleting.
-    if editor.pending_delete.is_some() {
+    if editor.pending_delete().is_some() {
         return match key.code {
             KeyCode::Char('y') | KeyCode::Enter if !ctrl => {
                 Some(TuiAction::SceneProfile(SceneProfileAction::DeleteConfirm))
@@ -93,7 +93,7 @@ fn scene_profile_key(editor: &SceneProfileEditor, key: KeyEvent) -> Option<TuiAc
         };
     }
 
-    match editor.stage {
+    match editor.stage() {
         SceneProfileStage::Picker => match key.code {
             KeyCode::Down | KeyCode::Char('j') if !ctrl => {
                 Some(TuiAction::SceneProfile(SceneProfileAction::NavDown(1)))
@@ -762,7 +762,7 @@ mod tests {
             model.scene_profile_edit_name(|name| name.push('a'));
             assert!(model.scene_profile_commit_name().is_ok());
         }
-        assert_eq!(model.scene_profile.as_ref().unwrap().stage, stage);
+        assert_eq!(model.scene_profile.as_ref().unwrap().stage(), stage);
         model
     }
 
@@ -868,10 +868,19 @@ mod tests {
     /// profile on.
     #[test]
     fn a_pending_delete_takes_every_key_until_it_is_answered() {
-        let mut model = editor_on(SceneProfileStage::Picker);
-        // Set straight onto the editor: which profile is armed is the model's
-        // business, and this layer only asks whether a question is up.
-        model.scene_profile.as_mut().unwrap().pending_delete = Some("streaming".to_string());
+        let mut model = TuiModel::default();
+        model.set_snapshot(crate::obs::state::ObsSnapshot {
+            scene_profiles: vec![crate::obs::state::SceneProfileState {
+                name: "streaming".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        model.open_scene_profiles();
+        assert_eq!(
+            model.scene_profile_request_delete().as_deref(),
+            Some("streaming")
+        );
 
         assert_eq!(
             handle_key(&model, ch('y')),

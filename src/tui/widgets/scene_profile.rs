@@ -60,7 +60,7 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) -> (Rect, usize) {
             .style(Style::default().bg(theme.surface_hi()))
             .title(chrome::heading(
                 model,
-                title(model, editor.stage, editor.editing.as_deref()),
+                title(model, editor.stage(), editor.editing()),
                 theme.accent,
                 theme.accent_alt,
             )),
@@ -78,7 +78,7 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) -> (Rect, usize) {
     // The name is shown on the toggle stage too, not only while it is being
     // typed: it is what Enter is about to save under, and on a brand-new
     // profile the title says "New Scene Profile" rather than the name.
-    let naming_rows = match editor.stage {
+    let naming_rows = match editor.stage() {
         SceneProfileStage::Picker => 0,
         SceneProfileStage::Scenes | SceneProfileStage::Naming => 1,
     };
@@ -161,7 +161,7 @@ fn title(model: &TuiModel, stage: SceneProfileStage, editing: Option<&str>) -> S
 /// go somewhere else.
 fn name_line(model: &TuiModel, editor: &SceneProfileEditor) -> Line<'static> {
     let theme = model.appearance.theme;
-    let name = editor.name.value.clone();
+    let name = editor.name().to_string();
     let mut spans = vec![
         Span::styled(
             format!(" {}", t!("tui.panels.scene_profiles.name_prompt")),
@@ -172,7 +172,7 @@ fn name_line(model: &TuiModel, editor: &SceneProfileEditor) -> Line<'static> {
             Style::default().fg(theme.fg).add_modifier(Modifier::BOLD),
         ),
     ];
-    if editor.stage == SceneProfileStage::Naming {
+    if editor.stage() == SceneProfileStage::Naming {
         spans.push(Span::styled(
             model.symbol("█", "_"),
             Style::default().fg(theme.accent),
@@ -188,7 +188,7 @@ fn name_line(model: &TuiModel, editor: &SceneProfileEditor) -> Line<'static> {
 /// cursor sits on a highlighted row, but "the highlighted row" is not what a
 /// user wants to be trusting when the answer destroys a profile with no undo.
 fn hint_line(model: &TuiModel, editor: &SceneProfileEditor) -> Line<'static> {
-    if let Some(name) = editor.pending_delete.as_deref() {
+    if let Some(name) = editor.pending_delete() {
         let key = chrome::glyph(
             model,
             "tui.panels.scene_profiles.hint_confirm_delete",
@@ -201,7 +201,7 @@ fn hint_line(model: &TuiModel, editor: &SceneProfileEditor) -> Line<'static> {
                 .add_modifier(Modifier::BOLD),
         ));
     }
-    let key = match editor.stage {
+    let key = match editor.stage() {
         SceneProfileStage::Picker => chrome::glyph(
             model,
             "tui.panels.scene_profiles.hint_picker",
@@ -240,7 +240,7 @@ fn render_rows(f: &mut Frame, area: Rect, model: &TuiModel) -> usize {
     let on_picker = model
         .scene_profile
         .as_ref()
-        .is_some_and(|editor| editor.stage == SceneProfileStage::Picker);
+        .is_some_and(|editor| editor.stage() == SceneProfileStage::Picker);
     if on_picker && model.scene_profiles().is_empty() {
         items.push(ListItem::new(chrome::placeholder_line(
             model,

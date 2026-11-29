@@ -623,15 +623,15 @@ fn save_scene_profile(model: &mut TuiModel) -> Dispatched {
     let Some(editor) = model.scene_profile.as_ref() else {
         return done();
     };
-    if editor.name.value.trim().is_empty() {
+    let Some(save) = editor.save_request() else {
         model.scene_profile_begin_naming();
         return done();
-    }
+    };
 
     let work = DaemonWork::SceneProfileSave {
-        name: editor.name.value.clone(),
-        hidden: editor.hidden.iter().cloned().collect(),
-        editing: editor.editing.clone(),
+        name: save.name,
+        hidden: save.hidden,
+        editing: save.editing,
     };
     model.close_scene_profiles();
     daemon(work)
@@ -1255,7 +1255,7 @@ mod tests {
             Dispatched::Done(ActionOutcome::Continue)
         ));
         assert_eq!(
-            model.scene_profile.as_ref().map(|editor| editor.stage),
+            model.scene_profile.as_ref().map(|editor| editor.stage()),
             Some(SceneProfileStage::Naming),
             "the editor stays open, asking for a name"
         );

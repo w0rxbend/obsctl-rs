@@ -221,7 +221,7 @@ fn scene_profile_mouse(
     event: MouseEvent,
     pos: Position,
 ) -> Option<TuiAction> {
-    let stage = model.scene_profile.as_ref()?.stage;
+    let stage = model.scene_profile.as_ref()?.stage();
 
     // A delete waiting to be confirmed is a question, and the mouse cannot
     // answer it: `y` is the only yes there is. Any click while it is up means
