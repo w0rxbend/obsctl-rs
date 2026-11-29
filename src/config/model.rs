@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::domain::names::normalized_name;
-use crate::domain::scene_profiles::{ActiveSceneProfile, SceneVisibility};
+use crate::domain::scene_profiles::{ActiveSceneProfile, SceneVisibility, same_profile_name};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(from = "ConfigDocument")]
@@ -108,10 +107,10 @@ impl Config {
     /// the per-scene `hidden` flags. Validation is what tells the user about
     /// the second case, so nothing here needs to distinguish them.
     pub fn active_scene_profile(&self) -> Option<&SceneProfileConfig> {
-        let wanted = normalized_name(self.active_scene_profile.as_deref()?).ok()?;
+        let wanted = self.active_scene_profile.as_deref()?;
         self.scene_profiles
             .iter()
-            .find(|profile| normalized_name(&profile.name).is_ok_and(|name| name == wanted))
+            .find(|profile| same_profile_name(&profile.name, wanted))
     }
 
     /// Which scenes this config hides right now.

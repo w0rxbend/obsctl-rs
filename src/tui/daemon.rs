@@ -13,7 +13,10 @@ use rust_i18n::t;
 use serde_json::Value;
 
 use crate::{
-    domain::{command::Command, names::checked_name, parser, result::Result},
+    domain::{
+        command::Command, names::checked_name, parser, result::Result,
+        scene_profiles::MAX_HIDDEN_SCENES_PER_PROFILE,
+    },
     ipc::protocol::{CommandPayload, ServerCommand, ServerMessage},
     tui::session::send_command,
 };
@@ -253,14 +256,6 @@ fn checked_volume(percent: u8) -> std::result::Result<u8, String> {
     }
     Ok(percent)
 }
-
-/// Most scenes one scene profile may hide.
-///
-/// Mirrors the cap the daemon enforces in `server::command_executor`, which is
-/// the authority: it rejects a longer list outright. Checking here as well
-/// turns that rejection into a message the user can act on without spending a
-/// round-trip on a payload that cannot be accepted.
-const MAX_HIDDEN_SCENES_PER_PROFILE: usize = 128;
 
 /// Save a scene profile: `name`, the scenes it hides, and — when the editor
 /// was opened on an existing profile — which entry this is replacing.

@@ -10,6 +10,7 @@ use std::collections::HashSet;
 use serde_json::Value;
 
 use crate::domain::names::checked_name;
+use crate::domain::scene_profiles::MAX_HIDDEN_SCENES_PER_PROFILE;
 use crate::domain::{errors::ObsctlError, result::Result};
 use crate::ipc::protocol::ServerCommand;
 
@@ -49,15 +50,6 @@ pub(super) fn optional_string(args: &Value, key: &str) -> Result<Option<String>>
         Some(_) => required_string(args, key).map(Some),
     }
 }
-
-/// Most scenes one scene profile may hide.
-///
-/// 128 names of at most `MAX_TARGET_TOKEN_LENGTH` (256) bytes each, plus JSON
-/// quoting and commas, stays well inside the 64 KiB
-/// [`MAX_IPC_LINE_BYTES`](crate::ipc::protocol::MAX_IPC_LINE_BYTES) frame the
-/// request has to fit in — and so does the snapshot that later carries the
-/// saved list back out to every subscriber.
-pub(super) const MAX_HIDDEN_SCENES_PER_PROFILE: usize = 128;
 
 /// The list of scene names under `key`, checked the same way a single `target`
 /// is.

@@ -22,6 +22,45 @@ use std::collections::HashSet;
 
 use crate::domain::names::normalized_name;
 
+/// The most scenes one scene profile may hide.
+///
+/// 128 names of at most 256 bytes each, plus JSON quoting and commas, stays
+/// well inside the 64 KiB IPC frame the request has to fit in, and so does the
+/// snapshot that later carries the saved list to every subscriber. The daemon
+/// refuses a longer list; the TUI checks it too, so the user gets a message
+/// instead of a round-trip that cannot succeed. The IPC protocol re-exports it.
+pub const MAX_HIDDEN_SCENES_PER_PROFILE: usize = 128;
+
+/// Whether two spellings name the same scene profile.
+///
+/// Case- and whitespace-insensitive, the same rule the config matches the
+/// active profile by, so `obsctl scene-profile STREAMING` finds the profile
+/// written as `streaming`. A name that is not usable at all matches nothing,
+/// including another unusable one: there is no profile it could be naming.
+pub fn same_profile_name(left: &str, right: &str) -> bool {
+    match (normalized_name(left), normalized_name(right)) {
+        (Ok(left), Ok(right)) => left == right,
+        _ => false,
+    }
+}
+
+/// How many of `scenes` a profile hiding `hidden` takes off the list.
+///
+/// Counts scenes, not entries: two spellings of one scene hide it once, and an
+/// entry naming no scene hides nothing. With no scene list to count against,
+/// callers decide what to report (the daemon reports `hidden.len()`).
+pub fn count_scenes_hidden<'a>(
+    scenes: impl IntoIterator<Item = &'a str>,
+    hidden: &[String],
+) -> usize {
+    let visibility =
+        SceneVisibility::resolve(std::iter::empty(), ActiveSceneProfile::Named(hidden));
+    scenes
+        .into_iter()
+        .filter(|scene| visibility.is_hidden(scene))
+        .count()
+}
+
 /// Which scenes are hidden right now, resolved once from the config.
 ///
 /// Cheap to clone and to query; a resolved value is passed around rather than

@@ -8,9 +8,8 @@ use super::reply::serialize_result;
 use crate::config::model::{Config, SceneProfileConfig};
 use crate::config::schema::ValidationWarning;
 use crate::domain::errors::ObsctlError;
-use crate::domain::names::normalized_name;
 use crate::domain::result::Result;
-use crate::domain::scene_profiles::{ActiveSceneProfile, SceneVisibility};
+use crate::domain::scene_profiles::{count_scenes_hidden, same_profile_name};
 use crate::ipc::protocol::{
     DeleteSceneProfileResult, RENAME_FROM, SaveSceneProfileResult, SceneProfileEntry,
     SceneProfileListing, SetSceneProfileResult,
@@ -136,11 +135,11 @@ impl CommandExecutor {
                     }
                     (Some(from), _) => {
                         let previous = config.scene_profiles[from].name.clone();
-                        renamed = !same_scene_profile_name(&previous, &name);
+                        renamed = !same_profile_name(&previous, &name);
                         let was_active = config
                             .active_scene_profile
                             .as_deref()
-                            .is_some_and(|active| same_scene_profile_name(active, &previous));
+                            .is_some_and(|active| same_profile_name(active, &previous));
                         config.scene_profiles[from] = profile;
                         // `active_scene_profile` points by name, so renaming
                         // the profile in effect has to move the pointer with
@@ -176,7 +175,7 @@ impl CommandExecutor {
         let active = config
             .active_scene_profile
             .as_deref()
-            .is_some_and(|active| same_scene_profile_name(active, &name));
+            .is_some_and(|active| same_profile_name(active, &name));
         // The scenes that will really disappear, not the entries the file
         // lists — see [`scenes_hidden_by`].
         let effective = scenes_hidden_by(&self.state.snapshot().await, &hidden);
@@ -216,7 +215,7 @@ impl CommandExecutor {
             let was_active = config
                 .active_scene_profile
                 .as_deref()
-                .is_some_and(|active| same_scene_profile_name(active, &removed.name));
+                .is_some_and(|active| same_profile_name(active, &removed.name));
             if was_active {
                 config.active_scene_profile = None;
                 deactivated = true;
@@ -264,26 +263,10 @@ pub(super) fn scenes_hidden_by(snapshot: &ObsSnapshot, hidden: &[String]) -> usi
     if snapshot.scenes.is_empty() {
         return hidden.len();
     }
-    let visibility =
-        SceneVisibility::resolve(std::iter::empty(), ActiveSceneProfile::Named(hidden));
-    snapshot
-        .scenes
-        .iter()
-        .filter(|scene| visibility.is_hidden(&scene.name))
-        .count()
-}
-
-/// Whether two spellings name the same scene profile.
-///
-/// Case- and whitespace-insensitive, the same rule
-/// [`Config::active_scene_profile`] matches by, so `obsctl scene-profile
-/// STREAMING` finds the profile the user wrote as `streaming`. A name that is
-/// not usable at all matches nothing, including another unusable one.
-fn same_scene_profile_name(left: &str, right: &str) -> bool {
-    match (normalized_name(left), normalized_name(right)) {
-        (Ok(left), Ok(right)) => left == right,
-        _ => false,
-    }
+    count_scenes_hidden(
+        snapshot.scenes.iter().map(|scene| scene.name.as_str()),
+        hidden,
+    )
 }
 
 /// The scene profile in `config` that `target` names.
@@ -291,7 +274,7 @@ fn find_scene_profile<'a>(config: &'a Config, target: &str) -> Option<&'a SceneP
     config
         .scene_profiles
         .iter()
-        .find(|profile| same_scene_profile_name(&profile.name, target))
+        .find(|profile| same_profile_name(&profile.name, target))
 }
 
 /// Where the scene profile `target` names sits in `config.scene_profiles`.
@@ -299,7 +282,7 @@ fn scene_profile_position(config: &Config, target: &str) -> Option<usize> {
     config
         .scene_profiles
         .iter()
-        .position(|profile| same_scene_profile_name(&profile.name, target))
+        .position(|profile| same_profile_name(&profile.name, target))
 }
 
 /// A scene profile the config does not define.

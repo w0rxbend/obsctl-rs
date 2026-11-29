@@ -3,7 +3,7 @@ use std::collections::{BTreeSet, HashMap};
 use time::OffsetDateTime;
 
 use crate::{
-    domain::names::{checked_name, normalized_name},
+    domain::{names::checked_name, scene_profiles::same_profile_name},
     ipc::protocol::{LogEvent, LogLevel},
     obs::state::{AudioState, ObsSnapshot, ObsStats, SceneProfileState, SceneState, ServerStatus},
     tui::{
@@ -294,7 +294,7 @@ impl SceneProfileEditor {
     pub fn hides(&self, scene: &str) -> bool {
         self.hidden
             .iter()
-            .any(|hidden| same_scene_profile_name(hidden, scene))
+            .any(|hidden| same_profile_name(hidden, scene))
     }
 }
 
@@ -362,17 +362,6 @@ pub enum SceneProfileCycle {
     /// Switch scene-profile filtering off, leaving each scene's own `hidden:`
     /// setting to decide again.
     Baseline,
-}
-
-/// Whether two names mean the same scene profile. Differences of case or of
-/// surrounding whitespace do not, matching how the daemon looks a profile up.
-fn same_scene_profile_name(a: &str, b: &str) -> bool {
-    match (normalized_name(a), normalized_name(b)) {
-        (Ok(a), Ok(b)) => a == b,
-        // A name that is not usable at all matches nothing, not even another
-        // unusable one: there is no profile it could be naming.
-        _ => false,
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -1206,7 +1195,7 @@ impl TuiModel {
         let position = self.active_scene_profile().and_then(|active| {
             profiles
                 .iter()
-                .position(|profile| same_scene_profile_name(&profile.name, active))
+                .position(|profile| same_profile_name(&profile.name, active))
         });
         match position {
             // Past the last profile is the baseline, not a wrap straight back
@@ -1241,7 +1230,7 @@ impl TuiModel {
         let active = self.active_scene_profile().and_then(|active| {
             self.scene_profiles()
                 .iter()
-                .position(|profile| same_scene_profile_name(&profile.name, active))
+                .position(|profile| same_profile_name(&profile.name, active))
         });
         // Row n of the profile list is picker row n + 1; row 0 is the only row
         // left to open on when the config defines no profiles at all.
@@ -1284,7 +1273,7 @@ impl TuiModel {
                                 selected: editor.picker_cursor == i + 1,
                                 kind: SceneProfileRowKind::Profile {
                                     active: active
-                                        .is_some_and(|a| same_scene_profile_name(a, &profile.name)),
+                                        .is_some_and(|a| same_profile_name(a, &profile.name)),
                                     hidden_count: self.scenes_matching(&profile.hidden),
                                     listed_count: profile.hidden.len(),
                                 },
@@ -1410,7 +1399,7 @@ impl TuiModel {
             .filter(|name| {
                 self.all_scenes()
                     .iter()
-                    .any(|scene| same_scene_profile_name(&scene.name, name))
+                    .any(|scene| same_profile_name(&scene.name, name))
             })
             .count()
     }
@@ -1441,7 +1430,7 @@ impl TuiModel {
                 !self
                     .all_scenes()
                     .iter()
-                    .any(|scene| same_scene_profile_name(&scene.name, hidden))
+                    .any(|scene| same_profile_name(&scene.name, hidden))
             })
             .map(String::as_str)
             .collect()
@@ -1596,10 +1585,10 @@ impl TuiModel {
         // for a collision with itself.
         let editing = editor.editing.clone();
         let taken = self.scene_profiles().iter().any(|profile| {
-            same_scene_profile_name(&profile.name, &name)
+            same_profile_name(&profile.name, &name)
                 && !editing
                     .as_deref()
-                    .is_some_and(|opened_on| same_scene_profile_name(opened_on, &profile.name))
+                    .is_some_and(|opened_on| same_profile_name(opened_on, &profile.name))
         });
         if taken {
             return Err(SceneProfileNameError::Taken);
@@ -1669,7 +1658,7 @@ impl TuiModel {
             match editor
                 .hidden
                 .iter()
-                .find(|hidden| same_scene_profile_name(hidden, &name))
+                .find(|hidden| same_profile_name(hidden, &name))
                 .cloned()
             {
                 Some(stored) => {
