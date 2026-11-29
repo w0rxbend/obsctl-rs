@@ -2,6 +2,16 @@ use std::sync::Arc;
 
 use tracing::{info, warn};
 
+/// The wire log targets the daemon's lines carry in [`LogEvent::target`].
+/// Clients filter on these strings, so they are part of the contract: each
+/// keeps the module name it was published under before the code moved, and
+/// the pin test below fails if one changes.
+pub mod targets {
+    pub const DAEMON: &str = "obsctl_rs::server::daemon";
+    pub const SUPERVISOR: &str = "obsctl_rs::server::obs_supervisor";
+    pub const COMMANDS: &str = "obsctl_rs::server::command_executor";
+}
+
 use crate::ipc::{
     broadcast::BroadcastHub,
     protocol::{LogEvent, LogLevel},
@@ -65,8 +75,27 @@ impl ServerLog {
         }
     }
 
+    /// A notice for watching clients only. OBS change notices arrive at the
+    /// rate a user clicks around OBS, so they go to the `logs` topic but not
+    /// to the process log, exactly as before they went through this type.
+    pub fn notify(&self, message: impl Into<String>) {
+        self.publish(LogLevel::Info, message.into());
+    }
+
     fn publish(&self, level: LogLevel, message: String) {
         self.hub
             .publish_log(LogEvent::new(level, message).with_target(self.target));
+    }
+}
+
+#[cfg(test)]
+mod target_pins {
+    use super::targets;
+
+    #[test]
+    fn wire_log_targets_are_unchanged() {
+        assert_eq!(targets::DAEMON, "obsctl_rs::server::daemon");
+        assert_eq!(targets::SUPERVISOR, "obsctl_rs::server::obs_supervisor");
+        assert_eq!(targets::COMMANDS, "obsctl_rs::server::command_executor");
     }
 }

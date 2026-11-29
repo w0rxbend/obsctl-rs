@@ -8,7 +8,7 @@ use crate::error::Result;
 use crate::ipc::broadcast::BroadcastHub;
 use crate::obs::client::ObsClient;
 use crate::obs::queries::{self, ListingKind, Output};
-use crate::server::log_relay::ServerLog;
+use crate::server::log_relay::{ServerLog, targets};
 use crate::server::state::{
     ConfigProjection, Listing, ObsVersions, OutputFlags, RawInputState, RefreshedObsState,
     StateStore,
@@ -134,7 +134,7 @@ pub(crate) fn spawn_refresh_worker(
 ) -> mpsc::Sender<()> {
     let (refresh_tx, mut refresh_rx) = tokio::sync::mpsc::channel::<()>(1);
     let refresh_self_tx = refresh_tx.downgrade();
-    let log = ServerLog::new(hub, "obsctl_rs::server::obs_supervisor");
+    let log = ServerLog::new(hub, targets::SUPERVISOR);
 
     scope.spawn(async move {
         while refresh_rx.recv().await.is_some() {

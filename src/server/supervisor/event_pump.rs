@@ -7,6 +7,7 @@ use tokio::sync::mpsc;
 
 use crate::ipc::broadcast::BroadcastHub;
 use crate::obs::events::ObsEvent;
+use crate::server::log_relay::{ServerLog, targets};
 use crate::server::state::StateStore;
 use crate::server::supervisor::connection_scope::ConnectionScope;
 use crate::server::supervisor::event_adapter::{
@@ -22,12 +23,13 @@ pub(crate) fn spawn_event_pump(
     hub: Arc<BroadcastHub>,
     refresh_tx: mpsc::Sender<()>,
 ) {
+    let log = ServerLog::new(Arc::clone(&hub), targets::SUPERVISOR);
     scope.spawn(async move {
         while let Some(event) = event_rx.recv().await {
             let needs_full_refresh = needs_full_refresh(&event);
 
             // Log notable remote OBS changes before applying them.
-            log_obs_event(&hub, &event);
+            log_obs_event(&log, &event);
             state.apply_event(event.clone()).await;
             if let Some(payload) = normalize_obs_event(&event) {
                 hub.publish_obs_event(payload);

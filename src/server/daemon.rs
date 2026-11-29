@@ -11,7 +11,7 @@ use crate::ipc::{
 };
 use crate::runtime::shutdown;
 use crate::server::{
-    log_relay::ServerLog,
+    log_relay::{ServerLog, targets},
     options::ServerOptions,
     wiring::{DaemonInputs, DaemonServices},
 };
@@ -69,7 +69,7 @@ pub async fn run(options: ServerOptions) -> i32 {
             );
         }
     };
-    let log = ServerLog::new(Arc::clone(&hub), "obsctl_rs::server::daemon");
+    let log = ServerLog::new(Arc::clone(&hub), targets::DAEMON);
     log.info(format!("IPC server listening at {}", socket_path.display()));
 
     // Install OS signal handlers

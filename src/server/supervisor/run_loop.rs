@@ -15,7 +15,7 @@ use crate::ipc::broadcast::BroadcastHub;
 use crate::obs::client::{ObsClient, ObsSession};
 use crate::obs::connection::{ObsConnectionParams, connect};
 use crate::obs::events::ObsEvent;
-use crate::server::log_relay::ServerLog;
+use crate::server::log_relay::{ServerLog, targets};
 use crate::server::shared::obs_link::{ObsLink, SupervisorPhase};
 use crate::server::state::{ObsVersions, StateStore};
 use crate::server::supervisor::connection_params::connection_params;
@@ -59,7 +59,7 @@ impl ObsSupervisor {
             obs: cfg.obs,
             reconnect_rx: cfg.reconnect_rx,
             shutdown: cfg.shutdown,
-            log: ServerLog::new(Arc::clone(&cfg.hub), "obsctl_rs::server::obs_supervisor"),
+            log: ServerLog::new(Arc::clone(&cfg.hub), targets::SUPERVISOR),
             hub: cfg.hub,
         }
     }

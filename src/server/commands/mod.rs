@@ -23,7 +23,7 @@ use crate::ipc::client_registry::ClientRegistry;
 use crate::ipc::dispatch::{CommandDispatch, CommandOutcome};
 use crate::ipc::protocol::{CommandPayload, ErrorPayload, ServerCommand, public_error_code};
 use crate::server::commands::args::{parse_server_command, validate_payload};
-use crate::server::log_relay::ServerLog;
+use crate::server::log_relay::{ServerLog, targets};
 use crate::server::shared::config_store::ConfigStore;
 use crate::server::shared::obs_link::ObsLink;
 use crate::server::shared::reconnect::ReconnectHandle;
@@ -40,7 +40,7 @@ impl CommandExecutor {
             started_at: Instant::now(),
             reconnect: cfg.reconnect,
             shutdown_tx: cfg.shutdown_tx,
-            log: ServerLog::new(cfg.hub, "obsctl_rs::server::command_executor"),
+            log: ServerLog::new(cfg.hub, targets::COMMANDS),
         }
     }
 

@@ -10,9 +10,9 @@
 //! 5. `ipc::protocol::ObsEventPayload`, if clients should see it, which is a
 //!    wire change (README IPC table, golden fixtures).
 
-use crate::ipc::broadcast::BroadcastHub;
-use crate::ipc::protocol::{InputMeterLevel, LogEvent, LogLevel, ObsEventPayload};
+use crate::ipc::protocol::{InputMeterLevel, ObsEventPayload};
 use crate::obs::events::ObsEvent;
+use crate::server::log_relay::ServerLog;
 
 pub fn normalize_obs_event(event: &ObsEvent) -> Option<ObsEventPayload> {
     match event {
@@ -168,16 +168,11 @@ pub fn describe_obs_event(event: &ObsEvent) -> Option<String> {
     }
 }
 
-/// Publish [`describe_obs_event`]'s line on the `logs` topic.
-pub fn log_obs_event(hub: &BroadcastHub, event: &ObsEvent) {
+/// Publish [`describe_obs_event`]'s line on the `logs` topic, through a
+/// relay that carries the supervisor's wire target.
+pub fn log_obs_event(log: &ServerLog, event: &ObsEvent) {
     if let Some(message) = describe_obs_event(event) {
-        hub.publish_log(
-            // Still named for the supervisor, which is where these events are
-            // received and where this used to be written. The target travels
-            // to clients inside the log payload, so it is renamed when the
-            // thing producing the events moves, not when the formatting does.
-            LogEvent::new(LogLevel::Info, message).with_target("obsctl_rs::server::obs_supervisor"),
-        );
+        log.notify(message);
     }
 }
 
