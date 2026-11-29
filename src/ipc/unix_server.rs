@@ -19,9 +19,8 @@ use crate::ipc::{
         ServerCommand, ServerMessage, Topic, normalize_subscribe_topics, validate_command_name,
         validate_ipc_request_id,
     },
-    socket_path::ensure_socket_file,
+    socket_path::bind_private_listener,
 };
-use crate::support::fs;
 
 pub struct IpcServer {
     listener: UnixListener,
@@ -42,20 +41,6 @@ enum SessionControl {
     Close,
 }
 
-/// Reject a socket path that is not safe to bind.
-///
-/// `stage` is the prefix of the error message, which says which of the two
-/// checks in `bind_with_registry` refused the path.
-fn check_socket_path(path: &Path, stage: &str) -> std::io::Result<()> {
-    match crate::ipc::socket_path::validate_socket_path(path) {
-        Ok(()) => Ok(()),
-        Err(error) => Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            format!("{stage}: {error}"),
-        )),
-    }
-}
-
 impl IpcServer {
     pub fn bind(path: &Path, hub: Arc<BroadcastHub>) -> std::io::Result<Self> {
         Self::bind_with_registry(path, hub, ClientRegistry::new())
@@ -66,16 +51,7 @@ impl IpcServer {
         hub: Arc<BroadcastHub>,
         registry: ClientRegistry,
     ) -> std::io::Result<Self> {
-        // Checked twice on purpose: preparing the parent directory can change
-        // what the path resolves to, so the second check covers the path the
-        // listener is about to bind rather than the one that was asked for.
-        check_socket_path(path, "unsafe socket path")?;
-        crate::ipc::socket_path::ensure_private_socket_parent(path)?;
-        check_socket_path(path, "unsafe socket path after directory preparation")?;
-
-        let listener = UnixListener::bind(path)?;
-        ensure_socket_file(path)?;
-        fs::secure_permissions(path, 0o600)?;
+        let listener = bind_private_listener(path)?;
         Ok(Self {
             listener,
             hub,

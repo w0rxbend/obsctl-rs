@@ -35,7 +35,8 @@ pub async fn run(options: ServerOptions) -> i32 {
     };
     let (config, socket_path) = (rt.config, rt.socket_path);
 
-    if let Err(message) = socket_path::prepare(&socket_path).await {
+    if let Err(error) = socket_path::prepare(&socket_path).await {
+        let message = error.to_string();
         return startup_failure(&message, ObsctlError::IpcConnectionFailed(message.clone()));
     }
 

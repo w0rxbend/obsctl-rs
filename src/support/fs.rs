@@ -1,7 +1,7 @@
 use std::fs::{self as stdfs, File, OpenOptions};
 use std::io::{self, Read, Write};
 #[cfg(unix)]
-use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -127,17 +127,6 @@ pub fn ensure_regular_file_with_metadata(path: &Path) -> io::Result<std::fs::Met
         return Err(not_regular_file());
     }
     Ok(metadata)
-}
-
-pub fn ensure_socket_file(path: &Path) -> io::Result<()> {
-    let metadata = std::fs::symlink_metadata(path)?;
-    if !metadata.file_type().is_socket() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("path exists and is not a socket: {path:?}"),
-        ));
-    }
-    Ok(())
 }
 
 pub fn read_file_no_follow(path: &Path) -> io::Result<String> {
@@ -446,6 +435,8 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    use std::os::unix::fs::FileTypeExt as _;
     use tempfile::tempdir;
 
     #[test]
@@ -681,34 +672,6 @@ mod tests {
 
         let err = ensure_regular_file_with_metadata(dir.path()).unwrap_err();
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn ensure_socket_file_rejects_invalid_paths() {
-        use std::os::unix::fs::symlink;
-        use std::os::unix::net::UnixListener;
-
-        let dir = tempdir().unwrap();
-
-        let socket_path = dir.path().join("socket");
-        let listener = UnixListener::bind(&socket_path).unwrap();
-        assert!(ensure_socket_file(&socket_path).is_ok());
-        drop(listener);
-
-        let regular_path = dir.path().join("regular");
-        std::fs::write(&regular_path, "payload").unwrap();
-        assert_eq!(
-            ensure_socket_file(&regular_path).unwrap_err().kind(),
-            std::io::ErrorKind::InvalidInput
-        );
-
-        let link = dir.path().join("socket-link");
-        symlink(&socket_path, &link).unwrap();
-        assert_eq!(
-            ensure_socket_file(&link).unwrap_err().kind(),
-            std::io::ErrorKind::InvalidInput
-        );
     }
 
     #[cfg(unix)]

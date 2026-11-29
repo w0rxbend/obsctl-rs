@@ -1,47 +1,66 @@
+//! The socket file's life: made ready before the daemon binds, and removed
+//! after it stops, never taking one a live daemon still owns.
+
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[cfg(unix)]
 use std::os::unix::fs::FileTypeExt as _;
 
-use crate::platform::socket_path::require_absolute;
-pub use crate::platform::socket_path::{
-    SocketPathValidationError, default_socket_path, parse_optional_server_socket_path,
-    parse_server_socket_path, resolve_server_socket_path, validate_socket_path,
-};
+use super::policy::{ensure_private_socket_parent, ensure_socket_file, socket_parent_is_private};
+use crate::platform::socket_path::{require_absolute, validate_socket_path};
 use crate::support;
 
-pub fn ensure_private_socket_parent(path: &Path) -> io::Result<()> {
-    require_absolute(path)?;
-    support::fs::ensure_private_parent(path)
+/// Why a socket path could not be made ready for the daemon to bind.
+///
+/// `Display` is the line the daemon logs before exiting; the wording is part
+/// of what operators search their logs for, so keep it.
+#[derive(Debug)]
+pub enum SocketPrepareError {
+    /// The parent directory is missing and could not be created private, or
+    /// exists and is not private.
+    UnsafeParent { path: PathBuf, error: io::Error },
+    /// The path itself fails the socket-path policy.
+    InvalidPath { path: PathBuf, error: io::Error },
+    /// A daemon is already listening there, or the file there cannot be
+    /// cleared.
+    Occupied(String),
 }
 
-pub fn ensure_socket_file(path: &Path) -> io::Result<()> {
-    crate::support::fs::ensure_socket_file(path)
+impl std::fmt::Display for SocketPrepareError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::UnsafeParent { path, error } => {
+                write!(f, "Refusing to use socket path {}: {error}", path.display())
+            }
+            Self::InvalidPath { path, error } => {
+                write!(f, "Invalid socket path {}: {error}", path.display())
+            }
+            Self::Occupied(error) => write!(f, "Socket path occupied by live server: {error}"),
+        }
+    }
 }
 
 /// Get `socket_path` ready for a daemon to bind: a private parent directory
 /// exists, the path itself is one this process is willing to use, and nothing
 /// is left over from a previous run.
 ///
-/// The error is the message to log, already written out. That is unusual, and
-/// it is deliberate: the three ways this can fail are three different pieces of
-/// socket-file policy, and the wording that explains each of them belongs
-/// beside the rule it explains rather than in the daemon's startup code, where
-/// it used to sit two hundred lines away from anything that could change it.
-pub async fn prepare(socket_path: &Path) -> Result<(), String> {
+/// The three ways this can fail are three different pieces of socket-file
+/// policy; [`SocketPrepareError`]'s `Display` words each one beside the rule it
+/// explains rather than in the daemon's startup code.
+pub async fn prepare(socket_path: &Path) -> Result<(), SocketPrepareError> {
     if let Err(error) = ensure_private_socket_parent(socket_path) {
-        return Err(format!(
-            "Refusing to use socket path {}: {error}",
-            socket_path.display()
-        ));
+        return Err(SocketPrepareError::UnsafeParent {
+            path: socket_path.to_path_buf(),
+            error,
+        });
     }
 
     if let Err(error) = validate_socket_path(socket_path) {
-        return Err(format!(
-            "Invalid socket path {}: {error}",
-            socket_path.display()
-        ));
+        return Err(SocketPrepareError::InvalidPath {
+            path: socket_path.to_path_buf(),
+            error,
+        });
     }
 
     // A socket file left behind by a crashed daemon must be cleared, but one
@@ -49,7 +68,7 @@ pub async fn prepare(socket_path: &Path) -> Result<(), String> {
     if socket_path.exists()
         && let Err(error) = try_remove_stale_socket(socket_path).await
     {
-        return Err(format!("Socket path occupied by live server: {error}"));
+        return Err(SocketPrepareError::Occupied(error));
     }
 
     Ok(())
@@ -75,22 +94,6 @@ pub fn cleanup(path: &Path) -> io::Result<()> {
     remove_socket_file_if_stale(path)
 }
 
-/// Whether the directory that would hold `path` is one only this user can
-/// write to.
-///
-/// A typed answer to a question the daemon used to ask by searching an
-/// `io::Error`'s message for the words "not a private directory". That wording
-/// belongs to `support::fs::ensure_private_dir`, two modules away, and no test
-/// pinned it, so rewording it would silently have changed whether the daemon
-/// was willing to delete a socket file sitting in a world-writable directory.
-///
-/// A path with no parent at all (`/`) counts as not private: there is no
-/// directory to judge, and refusing is the safe answer.
-fn socket_parent_is_private(path: &Path) -> bool {
-    path.parent()
-        .is_some_and(|parent| support::fs::ensure_private_dir(parent).is_ok())
-}
-
 /// Clear a socket file left behind by a daemon that is no longer running.
 ///
 /// The liveness probe is the whole point: a socket file on disk says nothing
@@ -109,7 +112,7 @@ async fn try_remove_stale_socket(path: &Path) -> Result<(), String> {
         return Err("socket parent is not private".to_string());
     }
 
-    validate_socket_path(path).map_err(|error| error.to_string())?;
+    // Validates the path as well as the file: one check, not two.
     validate_socket_file_for_cleanup(path).map_err(|error| error.to_string())?;
 
     const LIVENESS_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(500);
@@ -194,77 +197,36 @@ fn validate_socket_file_for_cleanup(path: &Path) -> Result<(), SocketFileValidat
 
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
-    use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
-    use tempfile::TempDir;
 
-    #[cfg(unix)]
+    /// The daemon logs these lines verbatim; they are pinned.
     #[test]
-    fn ensure_private_socket_parent_creates_private_directory() {
-        use std::os::unix::fs::PermissionsExt;
+    fn prepare_errors_read_as_before() {
+        use super::SocketPrepareError;
+        use std::io;
 
-        let base = private_tmp_dir();
-        let dir = base.path().join("parent");
-        let socket_path = dir.join("obsctl.sock");
-
-        super::ensure_private_socket_parent(&socket_path).unwrap();
-        let metadata = std::fs::symlink_metadata(&dir).unwrap();
-        assert!(metadata.is_dir());
-        assert_eq!(metadata.permissions().mode() & 0o777, 0o700);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn ensure_private_socket_parent_rejects_missing_unsafe_ancestor_symlink() {
-        use std::os::unix::fs::symlink;
-
-        let tmp = private_tmp_dir();
-        let base = tmp.path();
-        let real_base = base.join("real");
-        let linked_parent = base.join("linked-parent");
-        std::fs::create_dir(&real_base).unwrap();
-        symlink(&real_base, &linked_parent).unwrap();
-        let socket_path = base
-            .join("linked-parent")
-            .join("does-not-exist")
-            .join("obsctl.sock");
-
-        let result = super::ensure_private_socket_parent(&socket_path);
-        assert!(result.is_err());
-    }
-
-    /// A fresh 0700 directory directly under `/tmp`, removed on drop.
-    #[cfg(unix)]
-    fn private_tmp_dir() -> TempDir {
-        let dir = tempfile::Builder::new()
-            .prefix("obsctl-")
-            .tempdir_in("/tmp")
-            .unwrap();
-        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
-        dir
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn ensure_socket_file_rejects_non_socket_path() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("not-a-socket.txt");
-        std::fs::write(&path, b"payload").unwrap();
-
-        let error = super::ensure_socket_file(&path).unwrap_err();
-        let message = format!("{error}");
-        assert!(message.contains("not a socket"));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn ensure_socket_file_rejects_missing_path() {
-        let dir = tempfile::tempdir().unwrap();
-        let missing = dir.path().join("missing.sock");
-
-        let error = super::ensure_socket_file(&missing).unwrap_err();
-        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+        let path = PathBuf::from("/run/obsctl/obsctl.sock");
+        let error = || io::Error::other("not private");
+        assert_eq!(
+            SocketPrepareError::UnsafeParent {
+                path: path.clone(),
+                error: error()
+            }
+            .to_string(),
+            "Refusing to use socket path /run/obsctl/obsctl.sock: not private"
+        );
+        assert_eq!(
+            SocketPrepareError::InvalidPath {
+                path,
+                error: error()
+            }
+            .to_string(),
+            "Invalid socket path /run/obsctl/obsctl.sock: not private"
+        );
+        assert_eq!(
+            SocketPrepareError::Occupied("live server is already running".to_string()).to_string(),
+            "Socket path occupied by live server: live server is already running"
+        );
     }
 
     // ---- Socket file lifecycle ----
