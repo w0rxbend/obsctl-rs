@@ -3,12 +3,14 @@
 
 mod atomic;
 mod executable;
+mod lock;
 mod path;
 mod private_dir;
 
 pub use crate::support::process::current_uid;
 pub use atomic::*;
 pub use executable::*;
+pub use lock::{ExclusiveLock, lock_exclusive};
 pub use path::*;
 pub use private_dir::*;
 

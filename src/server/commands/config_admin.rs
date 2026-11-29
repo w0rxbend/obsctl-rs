@@ -31,7 +31,7 @@ impl CommandExecutor {
         // the config file and must not be interleaved with another one. The OBS
         // requests are left outside it so a dump does not hold the lock while
         // waiting on the network.
-        let file = self.config.lock_file().await;
+        let file = self.config.lock_file().await?;
         let base = self.config.write_base(&file, path).await;
         let merged = dump_config_mod::merge(&base.config, &obs_resources)?;
 

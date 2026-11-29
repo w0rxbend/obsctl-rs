@@ -7,6 +7,7 @@ use std::sync::Arc;
 use tokio::sync::{Mutex, MutexGuard};
 use tracing::warn;
 
+use crate::config::store;
 use crate::config::{
     loader::load_with_warnings,
     model::Config,
@@ -15,6 +16,7 @@ use crate::config::{
 };
 use crate::error::{ObsctlError, Result};
 use crate::server::state::{ConfigProjection, StateStore};
+use crate::support::fs::ExclusiveLock;
 
 /// The config the daemon runs on and the file it is read from and written to.
 ///
@@ -32,9 +34,13 @@ pub struct ConfigStore {
     file: Mutex<()>,
 }
 
-/// Proof that the caller holds the config file lock.
+/// Proof that the caller holds the config file lock: the in-process mutex
+/// and, when there is a config file, the cross-process lock beside it
+/// (`config::store`), so a TUI saving a theme cannot interleave with a daemon
+/// edit.
 pub struct FileLock<'a> {
     _guard: MutexGuard<'a, ()>,
+    _cross_process: Option<ExclusiveLock>,
 }
 
 /// The config a command about to rewrite the config file starts from, and why
@@ -76,10 +82,23 @@ impl ConfigStore {
     }
 
     /// Start a read-modify-write of the config file.
-    pub async fn lock_file(&self) -> FileLock<'_> {
-        FileLock {
-            _guard: self.file.lock().await,
-        }
+    ///
+    /// The in-process mutex is taken first, so at most one task per daemon
+    /// waits on the cross-process lock, and it waits on a blocking thread.
+    pub async fn lock_file(&self) -> Result<FileLock<'_>> {
+        let guard = self.file.lock().await;
+        let cross_process = match self.path.clone() {
+            Some(path) => Some(
+                tokio::task::spawn_blocking(move || store::lock_config_file(&path))
+                    .await
+                    .map_err(|error| ObsctlError::Io(std::io::Error::other(error)))??,
+            ),
+            None => None,
+        };
+        Ok(FileLock {
+            _guard: guard,
+            _cross_process: cross_process,
+        })
     }
 
     /// Choose the config that a command rewriting the config file should build
@@ -103,7 +122,7 @@ impl ConfigStore {
         let path = self.require_path("no config path configured for reload")?;
         // The same lock a dump takes: a reload reads the file, so it must not
         // read it while a dump is part-way through replacing it.
-        let file = self.lock_file().await;
+        let file = self.lock_file().await?;
         let (new_config, warnings) = load_with_warnings(path)?;
         self.install(&file, new_config, state).await;
         Ok(warnings)
@@ -139,7 +158,7 @@ impl ConfigStore {
         // durable, and applying it in memory only would be a change the user
         // loses at the next restart without being told.
         let path = self.require_path(missing_path_message)?;
-        let file = self.lock_file().await;
+        let file = self.lock_file().await?;
         let base = self.write_base(&file, path).await;
         // A config file that exists but cannot be read or parsed is not
         // something to build a write on. `dump-config` can fall back to the
