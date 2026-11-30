@@ -3,10 +3,13 @@
 //!
 //! Scene names, audio-input names, aliases, shortcuts and the target of a
 //! palette command are all the same shape of value — a short piece of text a
-//! user typed or OBS reported — and they all have to pass the same check:
-//! trimmed of surrounding whitespace, no control characters, not blank, and no
-//! longer than [`MAX_TARGET_TOKEN_LENGTH`]. The check is performed here once,
-//! so no call site can drift from the others.
+//! user typed — and they all have to pass the same check: trimmed of
+//! surrounding whitespace, no control characters, not blank, and no longer
+//! than [`MAX_TARGET_TOKEN_LENGTH`]. The check is performed here once, so no
+//! call site can drift from the others.
+//!
+//! Names OBS itself reports are not checked here. Trimming those would rename
+//! the resource before it was sent back.
 //!
 //! The functions below return the raw [`ValidationError`] rather than an
 //! [`ObsctlError`](crate::error::ObsctlError) on purpose. The same

@@ -2,10 +2,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::json;
 
-use crate::domain::names::checked_name;
 use crate::domain::volume::is_valid_multiplier;
 use crate::error::ObsctlError;
 use crate::obs::protocol::RequestData;
+use crate::obs::validation::validate_obs_name;
 
 static OBS_REQ_COUNTER: AtomicU64 = AtomicU64::new(1);
 
@@ -33,7 +33,8 @@ fn req_with(type_: &str, data: serde_json::Value) -> RequestData {
 type RequestResult<T> = Result<T, ObsctlError>;
 
 fn validate_name(name: &str, field: &str) -> RequestResult<String> {
-    checked_name(name)
+    validate_obs_name(name)
+        .map(str::to_owned)
         .map_err(|error| ObsctlError::ObsRequestFailed(format!("{field} must be valid: {error}")))
 }
 
@@ -192,10 +193,14 @@ mod tests {
     }
 
     #[test]
-    fn request_name_is_trimmed_and_validated() {
+    fn request_name_keeps_surrounding_spaces() {
         let r = set_current_program_scene("  Main Scene  ").unwrap();
-        assert_eq!(r.request_data.as_ref().unwrap()["sceneName"], "Main Scene");
+        assert_eq!(
+            r.request_data.as_ref().unwrap()["sceneName"],
+            "  Main Scene  "
+        );
 
         assert!(set_current_program_scene("bad\nname").is_err());
+        assert!(set_current_program_scene("   ").is_err());
     }
 }

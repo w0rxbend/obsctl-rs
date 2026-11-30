@@ -9,3 +9,4 @@ pub mod queries;
 pub mod requests;
 pub mod responses;
 mod transport;
+pub(crate) mod validation;

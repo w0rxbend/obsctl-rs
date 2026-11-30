@@ -431,3 +431,7 @@ ipc:
     occupied: "Socket path occupied by live server: %{error}"
     already_running: "live server is already running at %{path}"
     replacing_listener: "socket %{path} accepted a connection; replacing it under the instance lock"
+
+obs:
+  names:
+    skipped: "skipped %{count} unusable OBS name(s) in '%{list}'"

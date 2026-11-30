@@ -4,13 +4,14 @@
 //! whether a payload is well-formed enough to act on lives here, so that
 //! `client.rs` only has to route a decoded event onto its channel.
 
+use std::collections::HashSet;
+
 use serde_json::Value;
 use tracing::warn;
 
-use crate::domain::names::checked_name;
 use crate::domain::volume::is_valid_multiplier;
 use crate::obs::events::ObsEvent;
-use crate::obs::responses::names::extract_resource_names;
+use crate::obs::validation::validate_obs_name;
 use crate::support::validation::{MAX_TARGET_TOKEN_LENGTH, trim_and_validate_token_with_max_len};
 
 /// One OBS event payload, with the field lookups that every arm of the event
@@ -66,7 +67,8 @@ impl EventPayload {
             );
             None
         })?;
-        checked_name(raw)
+        validate_obs_name(raw)
+            .map(str::to_owned)
             .map_err(|error| {
                 warn!(
                     event_type = %self.event_type,
@@ -199,18 +201,11 @@ pub(crate) fn translate_event(payload: EventPayload) -> Option<ObsEvent> {
 /// capture callback — is a valid silent reading, not a malformed entry.
 ///
 /// Any genuinely invalid entry discards the whole event rather than reporting a
-/// partial set of levels that would look like some inputs went silent.
+/// partial set of levels that would look like some inputs went silent. Scene
+/// and input lists do the opposite and keep every usable name.
 fn parse_volume_meters(payload: &EventPayload) -> Option<Vec<(String, f32)>> {
     let inputs = payload.required_array("inputs")?;
-    let input_names = extract_resource_names(&payload.data, "inputs", "inputName")
-        .map_err(|error| {
-            warn!(
-                event_type = %payload.event_type,
-                error = %error,
-                "Malformed OBS InputVolumeMeters payload: invalid inputName list"
-            );
-        })
-        .ok()?;
+    let input_names = strict_meter_names(payload, inputs)?;
 
     let mut had_invalid_entry = false;
     let mut levels_by_input: Vec<(String, f32)> = Vec::new();
@@ -260,6 +255,40 @@ fn parse_volume_meters(payload: &EventPayload) -> Option<Vec<(String, f32)>> {
         return None;
     }
     Some(levels_by_input)
+}
+
+/// Every name in a meter payload, or `None` when one of them is unusable or
+/// repeats. Names are not trimmed.
+fn strict_meter_names(payload: &EventPayload, inputs: &[Value]) -> Option<Vec<String>> {
+    let mut names = Vec::with_capacity(inputs.len());
+    let mut seen = HashSet::new();
+    for input in inputs {
+        let raw = input.get("inputName").and_then(Value::as_str).or_else(|| {
+            warn!(
+                event_type = %payload.event_type,
+                "Malformed OBS InputVolumeMeters payload: missing inputName"
+            );
+            None
+        })?;
+        let name = validate_obs_name(raw)
+            .map_err(|error| {
+                warn!(
+                    event_type = %payload.event_type,
+                    error = %error,
+                    "Malformed OBS InputVolumeMeters payload: invalid inputName"
+                );
+            })
+            .ok()?;
+        if !seen.insert(name.to_string()) {
+            warn!(
+                event_type = %payload.event_type,
+                "Malformed OBS InputVolumeMeters payload: duplicate inputName"
+            );
+            return None;
+        }
+        names.push(name.to_string());
+    }
+    Some(names)
 }
 
 #[cfg(test)]
@@ -407,6 +436,20 @@ mod tests {
             }
         });
         assert_eq!(dispatched(data), None);
+    }
+
+    #[test]
+    fn obs_event_keeps_a_scene_name_with_surrounding_space() {
+        let data = serde_json::json!({
+            "eventType": "CurrentProgramSceneChanged",
+            "eventData": { "sceneName": "Intro " }
+        });
+        assert_eq!(
+            dispatched(data),
+            Some(ObsEvent::CurrentProgramSceneChanged {
+                scene_name: "Intro ".to_string(),
+            })
+        );
     }
 
     #[test]

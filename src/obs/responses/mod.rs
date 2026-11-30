@@ -11,9 +11,9 @@ pub mod stats;
 use serde_json::Value;
 use tracing::warn;
 
-use crate::domain::names::checked_name;
 use crate::domain::volume::is_valid_multiplier;
 use crate::error::{ObsctlError, Result};
+use crate::obs::validation::validate_obs_name;
 
 use self::names::{extract_resource_names, extract_string_array};
 
@@ -39,7 +39,8 @@ pub fn current_program_scene(response: &Value) -> Result<String> {
                 "GetCurrentProgramScene response missing `currentProgramSceneName`".to_string(),
             )
         })?;
-    checked_name(current_scene)
+    validate_obs_name(current_scene)
+        .map(str::to_owned)
         .map_err(|error| ObsctlError::ObsRequestFailed(format!("currentProgramSceneName {error}")))
 }
 
@@ -87,18 +88,26 @@ pub fn named_listing(response: &Value, kind: ListingKind) -> (Vec<String>, Strin
         );
         Vec::new()
     });
-    let current = response
-        .get(kind.current_key())
-        .and_then(|s| s.as_str())
-        .unwrap_or_else(|| {
+    let current = match response.get(kind.current_key()).and_then(|s| s.as_str()) {
+        None => {
             warn!(
                 "Malformed {} response: missing `{}`",
                 kind.request_name(),
                 kind.current_key()
             );
-            ""
-        })
-        .to_string();
+            String::new()
+        }
+        Some(raw) => match validate_obs_name(raw) {
+            Ok(name) => name.to_string(),
+            Err(error) => {
+                warn!(
+                    "{} ({error})",
+                    rust_i18n::t!("obs.names.skipped", count = 1, list = kind.current_key())
+                );
+                String::new()
+            }
+        },
+    };
     (names, current)
 }
 
@@ -215,5 +224,27 @@ mod tests {
         );
         assert_eq!(names, ["A", "B"]);
         assert_eq!(current, "B");
+    }
+
+    #[test]
+    fn a_listing_keeps_surrounding_space_on_the_current_name() {
+        let (names, current) = named_listing(
+            &json!({
+                "profiles": ["Default", "Intro "],
+                "currentProfileName": "Intro "
+            }),
+            ListingKind::Profiles,
+        );
+        assert_eq!(names, ["Default", "Intro "]);
+        assert_eq!(current, "Intro ");
+    }
+
+    #[test]
+    fn current_program_scene_keeps_surrounding_space() {
+        let name = current_program_scene(&json!({
+            "currentProgramSceneName": "Intro "
+        }))
+        .unwrap();
+        assert_eq!(name, "Intro ");
     }
 }
