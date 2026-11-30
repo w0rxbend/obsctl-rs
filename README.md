@@ -1005,6 +1005,8 @@ Compatibility note: `INVALID_TOPIC` is not a public wire code in this release. C
 
 Default log path: `~/.local/state/obsctl/obsctl.log`
 
+On server start, a log larger than 10 MiB is renamed to `obsctl.log.1`, replacing the previous rotated file, and a new log is opened. The open file is not capped again until the next start.
+
 Control level with `--log-level debug|info|warn|error` in server mode.
 
 Passwords and authentication strings are never logged.

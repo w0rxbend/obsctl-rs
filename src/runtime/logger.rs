@@ -1,5 +1,5 @@
 use std::io::{self, IsTerminal, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use tracing_subscriber::fmt::writer::MakeWriter;
@@ -14,6 +14,11 @@ use crate::support::validation::{MAX_TARGET_TOKEN_LENGTH, trim_and_validate_toke
 /// tail after the key has already been consumed would leak the part of a
 /// secret that no longer sits next to `password=`.
 const MAX_PENDING_LOG_LINE_BYTES: usize = 64 * 1024;
+
+/// Active server log kept from the previous process. On the next open, a
+/// larger file is renamed to `<name>.1` so one run cannot make every later
+/// start append to an ever-growing file. One previous generation is kept.
+const MAX_LOG_FILE_BYTES: u64 = 10 * 1024 * 1024;
 
 /// The five log verbosities `obsctl` accepts on `--log-level` and `RUST_LOG`.
 ///
@@ -74,7 +79,7 @@ pub fn init_server(level: LogFilterLevel, log_file: Option<PathBuf>) {
     // `warn!` emitted before a subscriber exists is silently dropped.
     let mut open_error = None;
     let mut group_writable_log_dir = None;
-    let file = log_file.and_then(|path| match fs::open_append_private_no_follow(&path) {
+    let file = log_file.and_then(|path| match open_server_log(&path) {
         Ok(file) => {
             group_writable_log_dir = path.parent().and_then(|parent| {
                 matches!(
@@ -109,6 +114,13 @@ pub fn init_server(level: LogFilterLevel, log_file: Option<PathBuf>) {
             rust_i18n::t!("fs.dir.group_writable", path = path.display())
         );
     }
+}
+
+/// Open the server log, rotating it first when the previous process left
+/// a file larger than [`MAX_LOG_FILE_BYTES`].
+fn open_server_log(path: &Path) -> io::Result<std::fs::File> {
+    fs::rotate_regular_file_if_larger(path, MAX_LOG_FILE_BYTES)?;
+    fs::open_append_private_no_follow(path)
 }
 
 /// Minimal tracing init for CLI/TUI mode (stderr only).
@@ -424,6 +436,191 @@ mod tests {
         let text = String::from_utf8(output).unwrap();
         assert_eq!(text, "password=[REDACTED]\n");
         assert!(!text.contains("hunter2"));
+    }
+
+    fn write_log_of_len(path: &std::path::Path, prefix: &[u8], len: u64) {
+        let mut file = std::fs::File::create(path).unwrap();
+        file.write_all(prefix).unwrap();
+        file.set_len(len).unwrap();
+    }
+
+    fn file_prefix(path: &std::path::Path, len: usize) -> Vec<u8> {
+        use std::io::Read;
+        let mut file = std::fs::File::open(path).unwrap();
+        let mut buf = vec![0; len];
+        file.read_exact(&mut buf).unwrap();
+        buf
+    }
+
+    #[test]
+    fn open_server_log_rotates_a_file_over_the_cap_and_starts_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("obsctl.log");
+        let previous = dir.path().join("obsctl.log.1");
+        std::fs::write(&previous, b"previous-generation").unwrap();
+        write_log_of_len(&path, b"active-log", MAX_LOG_FILE_BYTES + 1);
+
+        let mut file = open_server_log(&path).unwrap();
+        file.write_all(b"next").unwrap();
+        drop(file);
+
+        assert_eq!(file_prefix(&previous, b"active-log".len()), b"active-log");
+        assert_eq!(
+            std::fs::metadata(&previous).unwrap().len(),
+            MAX_LOG_FILE_BYTES + 1
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"next");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
+    }
+
+    #[test]
+    fn open_server_log_keeps_a_file_exactly_at_the_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("obsctl.log");
+        write_log_of_len(&path, b"keep", MAX_LOG_FILE_BYTES);
+
+        let file = open_server_log(&path).unwrap();
+        drop(file);
+
+        assert!(!dir.path().join("obsctl.log.1").exists());
+        assert_eq!(file_prefix(&path, b"keep".len()), b"keep");
+        assert_eq!(std::fs::metadata(&path).unwrap().len(), MAX_LOG_FILE_BYTES);
+    }
+
+    #[test]
+    fn open_server_log_appends_when_the_file_is_under_the_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("obsctl.log");
+        std::fs::write(&path, b"kept").unwrap();
+
+        let mut file = open_server_log(&path).unwrap();
+        file.write_all(b"+more").unwrap();
+        drop(file);
+
+        assert_eq!(std::fs::read(&path).unwrap(), b"kept+more");
+        assert!(!dir.path().join("obsctl.log.1").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn open_server_log_refuses_a_symlink_without_moving_its_target() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("real.log");
+        let link = dir.path().join("obsctl.log");
+        write_log_of_len(&real, b"secret-log", MAX_LOG_FILE_BYTES + 1);
+        symlink(&real, &link).unwrap();
+
+        assert!(open_server_log(&link).is_err());
+        assert_eq!(
+            std::fs::metadata(&real).unwrap().len(),
+            MAX_LOG_FILE_BYTES + 1
+        );
+        assert!(!dir.path().join("obsctl.log.1").exists());
+        assert!(!dir.path().join("real.log.1").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn open_server_log_rotates_when_the_previous_generation_is_a_hard_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("obsctl.log");
+        let previous = dir.path().join("obsctl.log.1");
+        write_log_of_len(&path, b"active-log", MAX_LOG_FILE_BYTES + 1);
+        std::fs::hard_link(&path, &previous).unwrap();
+
+        let mut file = open_server_log(&path).unwrap();
+        file.write_all(b"next").unwrap();
+        drop(file);
+
+        assert_eq!(file_prefix(&previous, b"active-log".len()), b"active-log");
+        assert_eq!(std::fs::read(&path).unwrap(), b"next");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn open_server_log_refuses_to_replace_a_symlink_at_the_rotated_name() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("obsctl.log");
+        let rotated = dir.path().join("obsctl.log.1");
+        let elsewhere = dir.path().join("elsewhere.log");
+        write_log_of_len(&path, b"active-log", MAX_LOG_FILE_BYTES + 1);
+        std::fs::write(&elsewhere, b"do-not-touch").unwrap();
+        symlink(&elsewhere, &rotated).unwrap();
+
+        assert!(open_server_log(&path).is_err());
+        assert_eq!(std::fs::read(&elsewhere).unwrap(), b"do-not-touch");
+        assert!(
+            std::fs::symlink_metadata(&rotated)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(file_prefix(&path, b"active-log".len()), b"active-log");
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().len(),
+            MAX_LOG_FILE_BYTES + 1
+        );
+    }
+
+    #[test]
+    fn open_server_log_refuses_to_replace_a_directory_at_the_rotated_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("obsctl.log");
+        let rotated = dir.path().join("obsctl.log.1");
+        write_log_of_len(&path, b"active-log", MAX_LOG_FILE_BYTES + 1);
+        std::fs::create_dir(&rotated).unwrap();
+
+        assert!(open_server_log(&path).is_err());
+        assert!(rotated.is_dir());
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().len(),
+            MAX_LOG_FILE_BYTES + 1
+        );
+    }
+
+    #[test]
+    fn open_server_log_rotates_in_a_group_writable_directory() {
+        let dir = crate::test_support::fs::private_tempdir();
+        let parent = dir.path().join("shared");
+        std::fs::create_dir(&parent).unwrap();
+        crate::test_support::fs::set_permissions_for_test(&parent, 0o775);
+        let path = parent.join("obsctl.log");
+        write_log_of_len(&path, b"active-log", MAX_LOG_FILE_BYTES + 1);
+
+        let file = open_server_log(&path).unwrap();
+        drop(file);
+
+        let rotated = parent.join("obsctl.log.1");
+        assert_eq!(file_prefix(&rotated, b"active-log".len()), b"active-log");
+        assert_eq!(std::fs::metadata(&path).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn open_server_log_does_not_rotate_in_a_world_writable_directory() {
+        let dir = crate::test_support::fs::private_tempdir();
+        let parent = dir.path().join("shared");
+        std::fs::create_dir(&parent).unwrap();
+        crate::test_support::fs::set_permissions_for_test(&parent, 0o777);
+        let path = parent.join("obsctl.log");
+        write_log_of_len(&path, b"active-log", MAX_LOG_FILE_BYTES + 1);
+
+        assert!(open_server_log(&path).is_err());
+        assert!(!parent.join("obsctl.log.1").exists());
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().len(),
+            MAX_LOG_FILE_BYTES + 1
+        );
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! Writing, reading and removing files without following links: the
+//! Writing, reading, removing and rotating files without following links: the
 //! temp-file-and-rename write, the no-follow read, the type-guarded remove.
 
 use std::fs::{self as stdfs, File, OpenOptions};
@@ -322,6 +322,76 @@ fn sync_parent_dir(parent: &Path) -> io::Result<()> {
     };
     let file = File::open(directory)?;
     file.sync_all()
+}
+
+/// When `path` is a regular file larger than `max_bytes`, rename it to
+/// the same file name plus `.1`, replacing a previous regular file of that
+/// name.
+///
+/// A missing `path` is left missing. A symlink at either name is refused
+/// and nothing is renamed. The parent must already exist and must not be
+/// writable by others; this does not create it.
+pub fn rotate_regular_file_if_larger(path: &Path, max_bytes: u64) -> io::Result<()> {
+    if regular_file_len(path)?.is_none_or(|len| len <= max_bytes) {
+        return Ok(());
+    }
+    let rotated = rotated_sibling(path)?;
+    let parent = nonempty_parent(path)?;
+    // The size check above is not the directory entry `rename` publishes.
+    accept_shared_dir(parent)?;
+    if regular_file_len(path)?.is_none_or(|len| len <= max_bytes) {
+        return Ok(());
+    }
+    ensure_path_not_symlink(&rotated)?;
+    // `rename` of a file onto another link to itself does nothing, which
+    // would leave the oversized log in place. Drop that extra link first.
+    unlink_same_file(path, &rotated)?;
+    stdfs::rename(path, &rotated)?;
+    sync_parent_dir(parent)
+}
+
+fn regular_file_len(path: &Path) -> io::Result<Option<u64>> {
+    ensure_path_not_symlink(path)?;
+    match stdfs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_file() => Ok(Some(metadata.len())),
+        Ok(_) => Err(not_regular_file()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn unlink_same_file(path: &Path, rotated: &Path) -> io::Result<()> {
+    let dest = match stdfs::symlink_metadata(rotated) {
+        Ok(metadata) if metadata.is_file() => metadata,
+        Ok(_) => return Err(not_regular_file()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    let source = stdfs::symlink_metadata(path)?;
+    if same_file(&source, &dest) {
+        stdfs::remove_file(rotated)?;
+    }
+    Ok(())
+}
+
+fn same_file(left: &stdfs::Metadata, right: &stdfs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    left.dev() == right.dev() && left.ino() == right.ino()
+}
+
+fn rotated_sibling(path: &Path) -> io::Result<PathBuf> {
+    let name = path.file_name().ok_or_else(no_parent)?;
+    let mut rotated_name = name.to_os_string();
+    rotated_name.push(".1");
+    Ok(nonempty_parent(path)?.join(rotated_name))
+}
+
+fn nonempty_parent(path: &Path) -> io::Result<&Path> {
+    match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => Ok(parent),
+        Some(_) => Ok(Path::new(".")),
+        None => Err(no_parent()),
+    }
 }
 
 /// Open `path` for appending, creating the file owner-only (`0600`) and
