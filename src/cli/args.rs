@@ -27,17 +27,16 @@ pub struct Cli {
     )]
     pub verbose: bool,
 
-    #[arg(
-        long,
-        global = true,
-        help = "Force overwrite or override safety checks"
-    )]
+    // Global so `obsctl --force init` parses. Only `init` reads it.
+    // Every other command accepts the flag and ignores it.
+    #[arg(long, global = true, help = "Overwrite an existing config (init only)")]
     pub force: bool,
 
+    // Global so `obsctl --json <proxy>` parses. Only proxy commands read it.
     #[arg(
         long,
         global = true,
-        help = "Output raw JSON instead of human-readable text"
+        help = "JSON envelope for proxy commands; other commands ignore it"
     )]
     pub json: bool,
 

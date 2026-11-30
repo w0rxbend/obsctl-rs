@@ -387,7 +387,8 @@ You can also drop an `en.yml` into that same `locales/` directory to override or
 Global options:
 
 - `--config PATH` or `OBSCTL_CONFIG=/path/to/config.yml` selects the config file.
-- `--json` makes proxy command output a stable machine-readable JSON envelope.
+- `--json` prints the proxy-command JSON envelope (see [Observable CLI Contract](#-observable-cli-contract)). `init`, `validate-config`, `server`, `tui` (including a bare `obsctl`), and `service` accept `--json` and ignore it. Their output stays human-readable, and a local failure still goes to stderr.
+- `--force` overwrites an existing config file. Only `init` reads `--force`. Every other command accepts the flag and ignores it.
 
 ### Local (no daemon required)
 
@@ -702,11 +703,13 @@ Ambiguous matches fail without sending any OBS request. A target that is blank, 
 |------|---------|
 | 0 | Success |
 | 1 | Generic failure |
-| 2 | Config error |
+| 2 | Config error. A clap usage error also exits 2; see the note below |
 | 3 | Server/connection/auth error |
 | 4 | OBS request error |
 | 5 | Command parse error. A target that is blank, too long, or contains a control character is this code, not a config error (2) |
 | 6 | IPC error |
+
+A usage error also exits 2. That number is clap's code for a malformed command line, not a separate obsctl code and not a new one. An unknown flag, a missing argument, a value outside its range (such as `vol` percent above 100), or flags that conflict (such as `scene-profile --off --delete NAME`) all exit 2 before the command runs. Stdout is empty. Stderr is clap's usage text, including when `--json` was passed, so there is no JSON envelope. A config error uses the same exit code. Tell them apart by that output, not by the number.
 
 There are two intentional exit-code mappings:
 

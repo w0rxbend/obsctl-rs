@@ -121,7 +121,11 @@ updating the mapping tables.
 
 **Two exit-code mappings, deliberately.** Local failures (init, validate-config, server startup,
 socket setup) use the local `ObsctlError` classification. Proxy commands that got a daemon response
-use `PublicErrorCode::exit_code()` — that table is the stable daemon-reachable contract.
+use `PublicErrorCode::exit_code()` — that table is the stable daemon-reachable contract. Clap usage
+errors (unknown flag, missing argument, out-of-range value, conflicting flags) also exit 2, before
+either mapping runs. That collision is documented in the README Exit Codes section. Do not invent a
+third code for it. `--force` is read only by `init`, and `--json` only by proxy commands; other
+commands accept both flags and ignore them.
 
 **Redaction at the boundary, not the presentation layer.** `redact_message` (keyed on
 `authentication`/`password`/`token`/`auth`) runs in `ServerLog` (one string for the process log and
