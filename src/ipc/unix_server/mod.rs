@@ -364,6 +364,7 @@ mod tests {
 
         let resp = write_rx.recv().await.unwrap();
         assert_ipc_protocol_error(&resp, "sub-1");
+        assert!(resp.contains("topics list must not be empty"), "{resp}");
     }
 
     #[tokio::test]
@@ -393,6 +394,10 @@ mod tests {
 
         let resp = write_rx.recv().await.unwrap();
         assert_ipc_protocol_error(&resp, "sub-2");
+        assert!(
+            resp.contains("too many topics in subscribe request"),
+            "{resp}"
+        );
     }
 
     #[tokio::test]
@@ -467,6 +472,7 @@ mod tests {
 
         let resp = write_rx.recv().await.unwrap();
         assert_ipc_protocol_error(&resp, "oversized-1");
+        assert!(resp.contains("response frame too large"), "{resp}");
         assert!(resp.len() <= MAX_IPC_LINE_BYTES);
     }
 
@@ -542,6 +548,88 @@ mod tests {
 
         let resp = write_rx.recv().await.unwrap();
         assert_ipc_protocol_error(&resp, "cmd-1");
+    }
+
+    #[tokio::test]
+    async fn reject_command_when_handler_is_unavailable() {
+        let (write_tx, mut write_rx) = mpsc::channel::<String>(4);
+        let writer = SessionWriter::new(write_tx);
+        let (command_tx, command_rx) = mpsc::channel::<CommandDispatch>(1);
+        drop(command_rx);
+        let mut subs = SessionSubscriptions::default();
+
+        let handled = handle_line(
+            &serde_json::to_string(&ClientMessage::Command {
+                id: "cmd-2".to_string(),
+                command: CommandPayload {
+                    name: "ping".to_string(),
+                    args: serde_json::json!({}),
+                },
+            })
+            .unwrap(),
+            &mut subs,
+            &SessionContext {
+                command_tx: &command_tx,
+                writer: &writer,
+            },
+        )
+        .await;
+        assert_eq!(handled, SessionControl::Close);
+
+        let resp = write_rx.recv().await.unwrap();
+        let msg = decode::<ServerMessage>(&resp).unwrap();
+        match msg {
+            ServerMessage::Response { id, ok, error, .. } => {
+                assert_eq!(id, "cmd-2");
+                assert!(!ok);
+                let error = error.expect("missing error");
+                assert_eq!(error.code, PublicErrorCode::ServerError.as_str());
+                assert_eq!(error.message, "command handler unavailable");
+            }
+            _ => panic!("expected response"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_dropped_command_handler_answers_with_the_wire_diagnostic() {
+        let (write_tx, mut write_rx) = mpsc::channel::<String>(4);
+        let writer = SessionWriter::new(write_tx);
+        let (command_tx, mut command_rx) = mpsc::channel::<CommandDispatch>(1);
+        let mut subs = SessionSubscriptions::default();
+
+        let handled = handle_line(
+            &serde_json::to_string(&ClientMessage::Command {
+                id: "cmd-3".to_string(),
+                command: CommandPayload {
+                    name: "ping".to_string(),
+                    args: serde_json::json!({}),
+                },
+            })
+            .unwrap(),
+            &mut subs,
+            &SessionContext {
+                command_tx: &command_tx,
+                writer: &writer,
+            },
+        )
+        .await;
+        assert_eq!(handled, SessionControl::Continue);
+
+        let dispatch = command_rx.recv().await.expect("command was dispatched");
+        drop(dispatch.reply);
+
+        let resp = write_rx.recv().await.unwrap();
+        let msg = decode::<ServerMessage>(&resp).unwrap();
+        match msg {
+            ServerMessage::Response { id, ok, error, .. } => {
+                assert_eq!(id, "cmd-3");
+                assert!(!ok);
+                let error = error.expect("missing error");
+                assert_eq!(error.code, PublicErrorCode::ServerError.as_str());
+                assert_eq!(error.message, "command handler dropped");
+            }
+            _ => panic!("expected response"),
+        }
     }
 
     #[cfg(unix)]

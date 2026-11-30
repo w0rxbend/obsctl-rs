@@ -1,11 +1,10 @@
 //! Subscription topics and the validation of a subscribe request.
 
 use std::collections::HashSet;
+use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use super::envelope::ServerMessage;
-use super::error_code::{ErrorPayload, PublicErrorCode};
 use super::limits::MAX_SUBSCRIBE_TOPICS;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,25 +14,17 @@ pub enum SubscribeTopicsError {
     UnknownTopics(Vec<String>),
 }
 
-impl SubscribeTopicsError {
-    pub fn as_protocol_error_message(&self) -> String {
+impl fmt::Display for SubscribeTopicsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::EmptyList => "topics list must not be empty".to_string(),
-            Self::TooManyTopics { .. } => "too many topics in subscribe request".to_string(),
+            Self::EmptyList => f.write_str("topics list must not be empty"),
+            // `provided` and `limit` stay off the wire. Callers that need the
+            // count match the variant; the diagnostic text does not grow with it.
+            Self::TooManyTopics { .. } => f.write_str("too many topics in subscribe request"),
             Self::UnknownTopics(invalid) => {
-                format!("unknown topics: {}", invalid.join(", "))
+                write!(f, "unknown topics: {}", invalid.join(", "))
             }
         }
-    }
-
-    pub fn to_protocol_response(&self, id: String) -> ServerMessage {
-        ServerMessage::failure(
-            id,
-            ErrorPayload::new(
-                PublicErrorCode::IpcProtocolError,
-                self.as_protocol_error_message(),
-            ),
-        )
     }
 }
 

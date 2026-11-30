@@ -14,6 +14,12 @@ use crate::ipc::protocol::{
     Topic, normalize_subscribe_topics, validate_command_name, validate_ipc_request_id,
 };
 
+/// Wire text when the executor task ends before it answers.
+const COMMAND_HANDLER_DROPPED: &str = "command handler dropped";
+
+/// Wire text when the executor channel is already closed.
+const COMMAND_HANDLER_UNAVAILABLE: &str = "command handler unavailable";
+
 /// What every handler of one session needs: where its commands go and where
 /// its replies are written. The subscription set stays a separate `&mut`
 /// argument, since only subscribing changes it.
@@ -50,12 +56,12 @@ async fn handle_command(
     let writer = ctx.writer;
     if let Err(error) = validate_ipc_request_id(&id) {
         return writer
-            .reject(id, PublicErrorCode::IpcProtocolError, &error)
+            .reject(id, PublicErrorCode::IpcProtocolError, &error.to_string())
             .await;
     }
     if let Err(error) = validate_command_name(&command.name) {
         return writer
-            .reject(id, PublicErrorCode::IpcProtocolError, &error)
+            .reject(id, PublicErrorCode::IpcProtocolError, &error.to_string())
             .await;
     }
 
@@ -67,7 +73,7 @@ async fn handle_command(
             None => err_response(
                 request_id.to_string(),
                 PublicErrorCode::ServerError,
-                "command handler dropped",
+                COMMAND_HANDLER_DROPPED,
             ),
         })
     })
@@ -77,7 +83,7 @@ async fn handle_command(
             .reject(
                 request_id,
                 PublicErrorCode::ServerError,
-                "command handler unavailable",
+                COMMAND_HANDLER_UNAVAILABLE,
             )
             .await;
     }
@@ -136,15 +142,16 @@ async fn handle_subscribe(
     let writer = ctx.writer;
     if let Err(error) = validate_ipc_request_id(&id) {
         return writer
-            .reject(id, PublicErrorCode::IpcProtocolError, &error)
+            .reject(id, PublicErrorCode::IpcProtocolError, &error.to_string())
             .await;
     }
 
     let topics = match normalize_subscribe_topics(topics) {
         Ok(topics) => topics,
         Err(error) => {
-            writer.send(&error.to_protocol_response(id)).await;
-            return SessionControl::Close;
+            return writer
+                .reject(id, PublicErrorCode::IpcProtocolError, &error.to_string())
+                .await;
         }
     };
 

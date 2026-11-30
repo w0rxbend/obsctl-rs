@@ -1166,42 +1166,104 @@ mod tests {
     }
 
     #[test]
-    fn subscribe_topics_error_builds_protocol_response() {
-        let err = SubscribeTopicsError::UnknownTopics(vec!["bad-topic".to_string()]);
-        let response = err.to_protocol_response("req-1".to_string());
-
-        match response {
-            ServerMessage::Response {
-                id,
-                ok,
-                result,
-                error,
-            } => {
-                assert_eq!(id, "req-1");
-                assert!(!ok);
-                assert!(result.is_none());
-                let error = error.expect("missing protocol error payload");
-                assert_eq!(error.code, PublicErrorCode::IpcProtocolError.as_str());
-                assert_eq!(error.message, "unknown topics: bad-topic");
+    fn subscribe_topics_error_display_matches_the_wire_text() {
+        assert_eq!(
+            SubscribeTopicsError::EmptyList.to_string(),
+            "topics list must not be empty"
+        );
+        assert_eq!(
+            SubscribeTopicsError::TooManyTopics {
+                provided: MAX_SUBSCRIBE_TOPICS + 1,
+                limit: MAX_SUBSCRIBE_TOPICS,
             }
-            _ => panic!("expected response message"),
-        }
+            .to_string(),
+            "too many topics in subscribe request"
+        );
+        assert_eq!(
+            SubscribeTopicsError::UnknownTopics(vec!["bad-topic".to_string()]).to_string(),
+            "unknown topics: bad-topic"
+        );
+        assert_eq!(
+            SubscribeTopicsError::UnknownTopics(vec!["a".to_string(), "b".to_string()]).to_string(),
+            "unknown topics: a, b"
+        );
     }
 
     #[test]
     fn validate_ipc_request_id_rejects_bad_values() {
+        use crate::support::validation::ValidationError;
+
         assert!(validate_ipc_request_id("ok-id").is_ok());
-        assert!(validate_ipc_request_id("id with space").is_err());
-        assert!(validate_ipc_request_id("").is_err());
-        assert!(validate_ipc_request_id(&"x".repeat(MAX_IPC_REQUEST_ID_BYTES + 1)).is_err());
+
+        let empty = validate_ipc_request_id("").unwrap_err();
+        assert_eq!(empty, TokenError::Empty { what: "request id" });
+        assert_eq!(empty.to_string(), "request id must not be empty");
+
+        let spaced = validate_ipc_request_id("id with space").unwrap_err();
+        assert_eq!(
+            spaced,
+            TokenError::Invalid {
+                what: "request id",
+                source: ValidationError::ContainsWhitespace,
+            }
+        );
+        assert_eq!(spaced.to_string(), "request id must not contain whitespace");
+
+        let control = validate_ipc_request_id("bad\nid").unwrap_err();
+        assert_eq!(
+            control,
+            TokenError::Invalid {
+                what: "request id",
+                source: ValidationError::ControlCharacters,
+            }
+        );
+        assert_eq!(
+            control.to_string(),
+            "request id must not contain control characters"
+        );
+
+        let too_long =
+            validate_ipc_request_id(&"x".repeat(MAX_IPC_REQUEST_ID_BYTES + 1)).unwrap_err();
+        assert_eq!(too_long, TokenError::TooLong { what: "request id" });
+        assert_eq!(too_long.to_string(), "request id is too long");
     }
 
     #[test]
     fn validate_command_name_rejects_bad_values() {
+        use crate::support::validation::ValidationError;
+
         assert!(validate_command_name("set_scene").is_ok());
-        assert!(validate_command_name("name with space").is_err());
-        assert!(validate_command_name("").is_err());
-        assert!(validate_command_name(&"x".repeat(MAX_COMMAND_NAME_BYTES + 1)).is_err());
+
+        let empty = validate_command_name("").unwrap_err();
+        assert_eq!(
+            empty,
+            TokenError::Empty {
+                what: "command name"
+            }
+        );
+        assert_eq!(empty.to_string(), "command name must not be empty");
+
+        let spaced = validate_command_name("name with space").unwrap_err();
+        assert_eq!(
+            spaced,
+            TokenError::Invalid {
+                what: "command name",
+                source: ValidationError::ContainsWhitespace,
+            }
+        );
+        assert_eq!(
+            spaced.to_string(),
+            "command name must not contain whitespace"
+        );
+
+        let too_long = validate_command_name(&"x".repeat(MAX_COMMAND_NAME_BYTES + 1)).unwrap_err();
+        assert_eq!(
+            too_long,
+            TokenError::TooLong {
+                what: "command name"
+            }
+        );
+        assert_eq!(too_long.to_string(), "command name is too long");
     }
 
     /// A timeout has to reach a script as a distinct, non-zero exit code, or

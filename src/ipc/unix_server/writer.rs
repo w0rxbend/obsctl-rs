@@ -15,6 +15,9 @@ use crate::ipc::protocol::{
     ServerMessage, Topic,
 };
 
+/// Wire diagnostic substituted for a response that does not fit in one frame.
+const RESPONSE_FRAME_TOO_LARGE: &str = "response frame too large";
+
 /// Write one frame, and give up if the peer stops reading.
 ///
 /// The session ends on `Err`. A stuck client must not pin a write task, and
@@ -127,10 +130,7 @@ impl SessionWriter {
 
         let fallback = ServerMessage::failure(
             id.clone(),
-            ErrorPayload::new(
-                PublicErrorCode::IpcProtocolError,
-                "response frame too large",
-            ),
+            ErrorPayload::new(PublicErrorCode::IpcProtocolError, RESPONSE_FRAME_TOO_LARGE),
         );
 
         match encode_framed(&fallback) {

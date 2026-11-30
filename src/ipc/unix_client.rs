@@ -115,6 +115,14 @@ fn next_request_id() -> String {
     format!("req-{n:06}")
 }
 
+/// Client diagnostic when a response id fails the token check. The suffix is
+/// the token error's own wire text.
+const MALFORMED_RESPONSE_ID: &str = "malformed response id";
+
+fn malformed_response_id(error: impl std::fmt::Display) -> ObsctlError {
+    ObsctlError::IpcProtocolError(format!("{MALFORMED_RESPONSE_ID}: {error}"))
+}
+
 /// How long a client waits for the daemon's answer before giving up.
 ///
 /// The daemon can legitimately take a while: `dump-config` performs two OBS
@@ -274,9 +282,7 @@ impl IpcClient {
                 id: ref resp_id, ..
             } = msg
             {
-                validate_ipc_request_id(resp_id).map_err(|error| {
-                    ObsctlError::IpcProtocolError(format!("malformed response id: {error}"))
-                })?;
+                validate_ipc_request_id(resp_id).map_err(malformed_response_id)?;
                 if resp_id.as_str() == id {
                     return Ok(msg);
                 }
@@ -306,9 +312,7 @@ impl IpcClient {
         let topics = match normalize_subscribe_topics(topics.iter().map(|topic| topic.as_str())) {
             Ok(topics) => topics,
             Err(error) => {
-                return Err(ObsctlError::IpcProtocolError(
-                    error.as_protocol_error_message(),
-                ));
+                return Err(ObsctlError::IpcProtocolError(error.to_string()));
             }
         };
 
@@ -350,9 +354,7 @@ impl IpcClient {
             match msg {
                 msg @ ServerMessage::Event { .. } => return Ok(msg),
                 ServerMessage::Response { id, .. } => {
-                    validate_ipc_request_id(&id).map_err(|error| {
-                        ObsctlError::IpcProtocolError(format!("malformed response id: {error}"))
-                    })?;
+                    validate_ipc_request_id(&id).map_err(malformed_response_id)?;
                     unmatched.record()?;
                 }
             }
@@ -437,13 +439,14 @@ mod tests {
             })
             .await
             .unwrap_err();
-        let msg = format!("{:?}", err);
-        assert!(msg.contains("malformed response id"), "{msg}");
         match err {
             ObsctlError::IpcProtocolError(message) => {
-                assert!(message.contains("malformed response id"));
+                assert_eq!(
+                    message,
+                    "malformed response id: request id must not contain whitespace"
+                );
             }
-            _ => panic!("expected protocol error"),
+            other => panic!("expected protocol error, got {other:?}"),
         }
 
         server_handle.await.unwrap();
