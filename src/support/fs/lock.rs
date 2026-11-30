@@ -15,10 +15,38 @@ pub struct ExclusiveLock {
     _file: File,
 }
 
+/// Why [`try_lock_exclusive`] did not take the lock.
+#[derive(Debug)]
+pub(crate) enum TryExclusiveLockError {
+    /// Another open file description already holds the exclusive lock.
+    Contended,
+    Io(io::Error),
+}
+
 /// Block until this process holds the exclusive lock on `path`, creating the
 /// lock file owner-only (0600) if it is missing. A symlink at `path` is
 /// refused rather than followed.
 pub fn lock_exclusive(path: &Path) -> io::Result<ExclusiveLock> {
+    let file = open_lock_file(path)?;
+    file.lock()?;
+    Ok(ExclusiveLock { _file: file })
+}
+
+/// Take the exclusive lock without waiting. [`TryExclusiveLockError::Contended`]
+/// is the other holder; the caller decides whether that is fatal.
+pub(crate) fn try_lock_exclusive(path: &Path) -> Result<ExclusiveLock, TryExclusiveLockError> {
+    let file = open_lock_file(path).map_err(TryExclusiveLockError::Io)?;
+    match file.try_lock() {
+        Ok(()) => Ok(ExclusiveLock { _file: file }),
+        Err(std::fs::TryLockError::WouldBlock) => Err(TryExclusiveLockError::Contended),
+        Err(std::fs::TryLockError::Error(error)) => Err(TryExclusiveLockError::Io(error)),
+    }
+}
+
+/// Create or open the lock file without following a symlink, then force mode
+/// 0600. `OpenOptions::mode` only applies when the file is created, and umask
+/// can only clear bits, so an existing file still needs an explicit chmod.
+fn open_lock_file(path: &Path) -> io::Result<File> {
     ensure_path_not_symlink(path)?;
 
     #[cfg(unix)]
@@ -29,8 +57,8 @@ pub fn lock_exclusive(path: &Path) -> io::Result<ExclusiveLock> {
     #[cfg(unix)]
     options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
     let file = options.open(path)?;
-    file.lock()?;
-    Ok(ExclusiveLock { _file: file })
+    super::secure_permissions(path, 0o600)?;
+    Ok(file)
 }
 
 #[cfg(test)]

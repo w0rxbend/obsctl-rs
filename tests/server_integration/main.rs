@@ -11,6 +11,7 @@ mod commands_offline;
 mod config_reload;
 mod event_routing;
 mod golden_daemon_responses;
+mod instance_lock;
 mod scene_profiles;
 mod snapshot_frame;
 mod supervisor_lifecycle;

@@ -402,3 +402,7 @@ config:
 ipc:
   state:
     exceeds_frame: "state snapshot exceeds the frame limit (%{len} bytes > %{max}) and was not delivered"
+  socket:
+    occupied: "Socket path occupied by live server: %{error}"
+    already_running: "live server is already running at %{path}"
+    replacing_listener: "socket %{path} accepted a connection; replacing it under the instance lock"

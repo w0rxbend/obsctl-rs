@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use tracing::error;
@@ -35,10 +35,15 @@ pub async fn run(options: ServerOptions) -> i32 {
     };
     let (config, socket_path) = (rt.config, rt.socket_path);
 
-    if let Err(error) = socket_path::prepare(&socket_path).await {
-        let message = error.to_string();
-        return startup_failure(&message, ObsctlError::IpcConnectionFailed(message.clone()));
-    }
+    // Held until after `shut_down`, which unlinks the socket. Dropping it
+    // earlier lets a second daemon bind during the shutdown window.
+    let instance_lock = match socket_path::prepare(&socket_path).await {
+        Ok(lock) => lock,
+        Err(error) => {
+            let message = error.to_string();
+            return startup_failure(&message, ObsctlError::IpcConnectionFailed(message.clone()));
+        }
+    };
 
     let DaemonServices {
         hub,
@@ -103,7 +108,7 @@ pub async fn run(options: ServerOptions) -> i32 {
     // Whether every step of the shutdown managed to finish does not change
     // the exit code: an incomplete tidy-up is something to read about in the
     // log, not a failed exit that would have systemd restart the service.
-    let _completed = shut_down(&log, &socket_path, lanes_handle, supervisor_handle).await;
+    let _completed = shut_down(&log, &instance_lock, lanes_handle, supervisor_handle).await;
     // An accept loop that failed, though, means the daemon stopped serving
     // without being asked to: exit non-zero so `Restart=on-failure` fires.
     match accept_result {
@@ -152,7 +157,7 @@ const TASK_SHUTDOWN_GRACE: std::time::Duration = std::time::Duration::from_secs(
 /// same closing line as a clean stop.
 async fn shut_down(
     log: &ServerLog,
-    socket_path: &Path,
+    instance_lock: &socket_path::InstanceLock,
     lanes_handle: tokio::task::JoinHandle<()>,
     supervisor_handle: tokio::task::JoinHandle<()>,
 ) -> bool {
@@ -174,12 +179,12 @@ async fn shut_down(
     .await;
     let supervisor_stopped = join_by(log, deadline, "OBS supervisor", supervisor_handle).await;
 
-    let socket_removed = match socket_path::cleanup(socket_path) {
+    let socket_removed = match socket_path::cleanup(instance_lock) {
         Ok(()) => true,
         Err(err) => {
             log.warn(format!(
                 "Failed to remove IPC socket file {}: {err}",
-                socket_path.display()
+                instance_lock.socket_path().display()
             ));
             false
         }
