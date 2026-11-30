@@ -22,6 +22,7 @@ use tracing::debug;
 use self::reducer::{apply_to_snapshot, set_if_changed};
 use crate::domain::aliases::AliasEntry;
 use crate::ipc::broadcast::BroadcastHub;
+use crate::ipc::protocol::Topic;
 use crate::obs::events::ObsEvent;
 use crate::snapshot::ObsSnapshot;
 
@@ -302,17 +303,12 @@ impl StateStore {
     ///
     /// Called after the write guard is dropped, while `publish_order` is still
     /// held: readers are not blocked on serde, and subscriber order matches
-    /// the writes.
+    /// the writes. A snapshot that cannot be serialized is dropped, and the
+    /// hub publishes one warning on `logs`, the same rule as the other topics.
     fn broadcast(hub: &BroadcastHub, snapshot: &ObsSnapshot) {
-        let data = match serde_json::to_value(snapshot) {
-            Ok(v) => v,
-            Err(e) => {
-                tracing::warn!("Failed to serialize snapshot for broadcast: {e}");
-                return;
-            }
-        };
-        hub.publish_state(data);
-        debug!("State broadcast: connected={}", snapshot.connected);
+        if hub.publish_payload(Topic::State, snapshot) {
+            debug!("State broadcast: connected={}", snapshot.connected);
+        }
     }
 
     /// Update the polled performance/bitrate/duration metrics and broadcast.

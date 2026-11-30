@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::broadcast;
 use tracing::{debug_span, warn};
@@ -107,11 +108,40 @@ impl BroadcastHub {
     }
 
     pub fn publish_log(&self, event: LogEvent) {
-        self.publish(Topic::Logs, &ServerMessage::log_event(event));
+        self.publish_payload(Topic::Logs, &event);
     }
 
     pub fn publish_obs_event(&self, event: ObsEventPayload) {
-        self.publish(Topic::Events, &ServerMessage::obs_event(event));
+        self.publish_payload(Topic::Events, &event);
+    }
+
+    /// Publish `payload` on `topic`. `false` means the frame was dropped.
+    ///
+    /// Every topic uses this. A serde failure publishes one warning on `logs`
+    /// and does not invent a payload.
+    pub(crate) fn publish_payload<T: Serialize>(&self, topic: Topic, payload: &T) -> bool {
+        match ServerMessage::try_event(topic, payload) {
+            Some(message) => {
+                self.publish(topic, &message);
+                true
+            }
+            None => {
+                self.publish_drop_warning(topic);
+                false
+            }
+        }
+    }
+
+    fn publish_drop_warning(&self, topic: Topic) {
+        let event = LogEvent::new(
+            LogLevel::Warn,
+            rust_i18n::t!("ipc.broadcast.unserializable", topic = topic.as_str()),
+        );
+        // Not `publish_log`: that calls this again when the warning itself cannot be serialized.
+        let Some(message) = ServerMessage::log_event(event) else {
+            return;
+        };
+        self.publish(Topic::Logs, &message);
     }
 
     /// The session writer reports an oversized state push that did not come
@@ -360,5 +390,48 @@ mod tests {
             message.contains("state snapshot exceeds the frame limit"),
             "{message}"
         );
+    }
+
+    struct RefuseSerialize;
+
+    impl serde::Serialize for RefuseSerialize {
+        fn serialize<S: serde::Serializer>(&self, _serializer: S) -> Result<S::Ok, S::Error> {
+            Err(serde::ser::Error::custom("refuse"))
+        }
+    }
+
+    #[tokio::test]
+    async fn unserializable_payload_is_dropped_and_warns_once_on_every_topic() {
+        for topic in [Topic::State, Topic::Events, Topic::Logs] {
+            let hub = BroadcastHub::new();
+            let mut logs = hub.subscribe(Topic::Logs);
+            let mut other = (topic != Topic::Logs).then(|| hub.subscribe(topic));
+
+            assert!(
+                !hub.publish_payload(topic, &RefuseSerialize),
+                "{topic:?} should be dropped"
+            );
+            if let Some(other) = other.as_mut() {
+                assert!(
+                    other.try_recv().is_err(),
+                    "{topic:?} delivered a frame that could not be serialized"
+                );
+            }
+
+            let frame = logs.try_recv().expect("one warning").decode().unwrap();
+            assert!(logs.try_recv().is_err(), "{topic:?} warned more than once");
+            let ServerMessage::Event { topic: got, data } = frame else {
+                panic!("expected a log event");
+            };
+            assert_eq!(got, Topic::Logs);
+            assert_eq!(data["level"], "warn");
+            assert_eq!(
+                data["message"],
+                format!(
+                    "dropped an IPC frame on the {} topic because it could not be serialized",
+                    topic.as_str()
+                )
+            );
+        }
     }
 }

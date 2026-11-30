@@ -61,28 +61,51 @@ impl ServerMessage {
         }
     }
 
-    pub fn obs_event(event: ObsEventPayload) -> Self {
-        Self::Event {
-            topic: Topic::Events,
-            data: serialize_payload(event, "ObsEventPayload"),
-        }
+    /// `None` when `event` cannot be serialized. Callers drop that frame.
+    pub fn obs_event(event: ObsEventPayload) -> Option<Self> {
+        Self::try_event(Topic::Events, &event)
     }
 
-    pub fn log_event(event: LogEvent) -> Self {
-        Self::Event {
-            topic: Topic::Logs,
-            data: serialize_payload(event, "LogEvent"),
-        }
+    /// `None` when `event` cannot be serialized. Callers drop that frame.
+    pub fn log_event(event: LogEvent) -> Option<Self> {
+        Self::try_event(Topic::Logs, &event)
+    }
+
+    pub(crate) fn try_event<T: Serialize>(topic: Topic, payload: &T) -> Option<Self> {
+        let data = match serde_json::to_value(payload) {
+            Ok(value) => value,
+            Err(error) => {
+                tracing::warn!(
+                    topic = topic.as_str(),
+                    error = %error,
+                    "dropping an IPC frame that could not be serialized"
+                );
+                return None;
+            }
+        };
+        Some(Self::Event { topic, data })
     }
 }
 
-fn serialize_payload<T: Serialize>(payload: T, label: &'static str) -> Value {
-    serde_json::to_value(payload).unwrap_or_else(|error| {
-        tracing::warn!(error = %error, label = %label, "failed to serialize IPC payload");
-        serde_json::json!({
-            "_serialization_error": true,
-            "_payload": label,
-            "_message": error.to_string(),
-        })
-    })
+#[cfg(test)]
+mod tests {
+    use serde::Serialize;
+    use serde::ser::Serializer;
+
+    use super::{ServerMessage, Topic};
+
+    struct RefuseSerialize;
+
+    impl Serialize for RefuseSerialize {
+        fn serialize<S: Serializer>(&self, _serializer: S) -> Result<S::Ok, S::Error> {
+            Err(serde::ser::Error::custom("refuse"))
+        }
+    }
+
+    #[test]
+    fn serialization_failure_returns_no_message() {
+        assert!(ServerMessage::try_event(Topic::Events, &RefuseSerialize).is_none());
+        assert!(ServerMessage::try_event(Topic::Logs, &RefuseSerialize).is_none());
+        assert!(ServerMessage::try_event(Topic::State, &RefuseSerialize).is_none());
+    }
 }

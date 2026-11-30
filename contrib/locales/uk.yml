@@ -439,6 +439,8 @@ config:
     cap_reached: "конфігурація може містити щонайбільше %{max} профілів сцен"
 
 ipc:
+  broadcast:
+    unserializable: "кадр IPC на темі %{topic} відкинуто: його не вдалося серіалізувати"
   state:
     exceeds_frame: "знімок стану перевищує ліміт кадру (%{len} байт > %{max}) і не доставлений"
   socket:

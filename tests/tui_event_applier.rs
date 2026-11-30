@@ -113,7 +113,8 @@ fn scene_change_starts_flash_but_first_snapshot_does_not() {
 fn log_event_appends_to_logs() {
     let mut model = TuiModel::default();
 
-    let msg = ServerMessage::log_event(make_log(LogLevel::Warn, "something happened"));
+    let msg = ServerMessage::log_event(make_log(LogLevel::Warn, "something happened"))
+        .expect("log payload serializes");
 
     apply_server_message(&mut model, msg);
 
@@ -135,7 +136,8 @@ fn log_event_caps_at_200_entries() {
     let mut model = TuiModel::default();
 
     for i in 0..210 {
-        let msg = ServerMessage::log_event(make_log(LogLevel::Info, format!("line {i}")));
+        let msg = ServerMessage::log_event(make_log(LogLevel::Info, format!("line {i}")))
+            .expect("log payload serializes");
         apply_server_message(&mut model, msg);
     }
 

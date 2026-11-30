@@ -447,6 +447,8 @@ config:
     cap_reached: "a config may hold at most %{max} scene profiles"
 
 ipc:
+  broadcast:
+    unserializable: "dropped an IPC frame on the %{topic} topic because it could not be serialized"
   state:
     exceeds_frame: "state snapshot exceeds the frame limit (%{len} bytes > %{max}) and was not delivered"
   socket:

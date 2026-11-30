@@ -728,7 +728,7 @@ mod tests {
         ];
 
         for (payload, expected_data) in cases {
-            let message = ServerMessage::obs_event(payload);
+            let message = ServerMessage::obs_event(payload).expect("event payload serializes");
             let value = serde_json::to_value(&message).unwrap();
 
             assert_eq!(
@@ -744,7 +744,7 @@ mod tests {
 
     #[test]
     fn log_event_wire_json_keeps_generic_event_envelope() {
-        let message = ServerMessage::log_event(fixed_log_event());
+        let message = ServerMessage::log_event(fixed_log_event()).expect("log payload serializes");
         let value = serde_json::to_value(&message).unwrap();
 
         assert_eq!(value["type"], "event");
@@ -777,7 +777,8 @@ mod tests {
             message: "OBS unavailable".to_string(),
             target: None,
             timestamp: OffsetDateTime::UNIX_EPOCH,
-        });
+        })
+        .expect("log payload serializes");
 
         assert_wire_json(
             &message,
@@ -797,7 +798,10 @@ mod tests {
     #[test]
     fn log_event_round_trips_through_server_message_serde() {
         let event = fixed_log_event();
-        let encoded = serde_json::to_string(&ServerMessage::log_event(event.clone())).unwrap();
+        let encoded = serde_json::to_string(
+            &ServerMessage::log_event(event.clone()).expect("log payload serializes"),
+        )
+        .unwrap();
         let decoded: ServerMessage = serde_json::from_str(&encoded).unwrap();
 
         match decoded {

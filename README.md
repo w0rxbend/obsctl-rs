@@ -852,6 +852,7 @@ Transport is newline-delimited JSON over a Unix domain socket.
 Limits, per daemon:
 
 - One frame is at most 64 KiB, including the trailing newline. A `state` frame over that limit is not delivered. The daemon publishes a warning on the `logs` topic (`state snapshot exceeds the frame limit`) so the drop is not silent. Scene-profile caps (8 profiles, 24 hidden names each) are what keep an ordinary snapshot inside the frame.
+- A `state`, `events`, or `logs` payload that cannot be serialized is not delivered either. The daemon publishes one warning on the `logs` topic (`dropped an IPC frame on the <topic> topic because it could not be serialized`). It does not send a substitute object in place of the payload.
 - At most **64** sessions are served at once (`MAX_IPC_SESSIONS`). The next connection is not given a slot. The daemon writes one response and closes:
 
 ```json
