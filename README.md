@@ -267,6 +267,15 @@ pruned by `dump-config` — a scene that is temporarily missing must not cost yo
 `scenes: []`, which is what `obsctl init` writes and what ships above, is not evidence of anything and
 produces no such warnings; run `dump-config` to fill the list in from OBS.
 
+A config may define **at most 8 scene profiles**, and each profile may hide **at most 24 scenes**.
+Those two caps together are what keep the published snapshot inside one 64 KiB IPC frame when
+every name is as long as obsctl allows (256 characters) and OBS is listing a realistic set of
+scenes and inputs. `save_scene_profile` rejects a new profile past 8, and a `hidden` list past
+24, with `COMMAND_PARSE_ERROR`. A file that already exceeds either cap still loads: obsctl warns
+and continues. A later release will reject it. If a snapshot still does not fit — hundreds of
+OBS scenes, for example — that `state` frame is not delivered, and a warning is published on
+the `logs` topic instead of the update disappearing with no signal.
+
 Two caveats about writing this section by hand:
 
 - **Any command that writes the config rewrites it from the parsed model.** That includes `dump-config`
@@ -821,7 +830,7 @@ Transport is newline-delimited JSON over a Unix domain socket.
 
 Limits, per daemon:
 
-- One frame is at most 64 KiB, including the trailing newline.
+- One frame is at most 64 KiB, including the trailing newline. A `state` frame over that limit is not delivered. The daemon publishes a warning on the `logs` topic (`state snapshot exceeds the frame limit`) so the drop is not silent. Scene-profile caps (8 profiles, 24 hidden names each) are what keep an ordinary snapshot inside the frame.
 - At most **64** sessions are served at once (`MAX_IPC_SESSIONS`). The next connection is not given a slot. The daemon writes one response and closes:
 
 ```json
@@ -880,9 +889,13 @@ Scene-profile commands:
 
 `save_scene_profile` is the only command carrying a list, and the only one with an optional argument.
 `target` and `hidden` are mandatory: `hidden` must be present and must be an array, and an empty array
-means "this profile hides nothing". A profile may name **at most 128 scenes**, and each name is subject
-to the same 256-character, no-control-character limit as any other target; a payload that breaks either
-rule is rejected whole with `COMMAND_PARSE_ERROR`, as is one carrying any key other than these three.
+means "this profile hides nothing". A profile may name **at most 24 scenes**, and a config may hold
+**at most 8 scene profiles**. Each name is subject to the same 256-character, no-control-character
+limit as any other target. A payload that breaks the list length, the name rule, or carries any key
+other than `target`, `hidden`, and `rename_from` is rejected whole with `COMMAND_PARSE_ERROR`.
+Creating a 9th profile is the same error. Replacing or renaming one of the existing 8 is not. A
+config file that already exceeds either cap still loads with a warning; see
+[Hiding scenes and scene profiles](#hiding-scenes-and-scene-profiles).
 
 `rename_from` names the profile the save is replacing, and is what makes a rename one command instead
 of a save followed by a delete. Given it, the daemon replaces that entry where it stands — keeping its

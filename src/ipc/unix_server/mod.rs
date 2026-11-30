@@ -343,7 +343,7 @@ mod tests {
     #[tokio::test]
     async fn reject_empty_subscribe() {
         let (write_tx, mut write_rx) = mpsc::channel::<String>(4);
-        let writer = SessionWriter(write_tx);
+        let writer = SessionWriter::new(write_tx);
         let (command_tx, _command_rx) = mpsc::channel::<CommandDispatch>(4);
         let mut subs = SessionSubscriptions::default();
 
@@ -369,7 +369,7 @@ mod tests {
     #[tokio::test]
     async fn reject_too_many_subscribe_topics() {
         let (write_tx, mut write_rx) = mpsc::channel::<String>(4);
-        let writer = SessionWriter(write_tx);
+        let writer = SessionWriter::new(write_tx);
         let (command_tx, _command_rx) = mpsc::channel::<CommandDispatch>(4);
         let mut subs = SessionSubscriptions::default();
 
@@ -398,7 +398,7 @@ mod tests {
     #[tokio::test]
     async fn deduplicate_subscribe_topics_in_ack() {
         let (write_tx, mut write_rx) = mpsc::channel::<String>(4);
-        let writer = SessionWriter(write_tx);
+        let writer = SessionWriter::new(write_tx);
         let (command_tx, _command_rx) = mpsc::channel::<CommandDispatch>(4);
         let mut subs = SessionSubscriptions::default();
 
@@ -453,7 +453,7 @@ mod tests {
     #[tokio::test]
     async fn oversized_response_message_uses_protocol_error_fallback() {
         let (write_tx, mut write_rx) = mpsc::channel::<String>(4);
-        let writer = SessionWriter(write_tx);
+        let writer = SessionWriter::new(write_tx);
 
         let huge = "x".repeat(MAX_IPC_LINE_BYTES);
         writer
@@ -473,7 +473,7 @@ mod tests {
     #[tokio::test]
     async fn oversized_event_is_dropped() {
         let (write_tx, mut write_rx) = mpsc::channel::<String>(4);
-        let writer = SessionWriter(write_tx);
+        let writer = SessionWriter::new(write_tx);
         let huge = "x".repeat(MAX_IPC_LINE_BYTES);
 
         writer
@@ -489,7 +489,7 @@ mod tests {
     #[tokio::test]
     async fn reject_command_with_invalid_request_id() {
         let (write_tx, mut write_rx) = mpsc::channel::<String>(4);
-        let writer = SessionWriter(write_tx);
+        let writer = SessionWriter::new(write_tx);
         let (command_tx, _command_rx) = mpsc::channel::<CommandDispatch>(4);
         let mut subs = SessionSubscriptions::default();
 
@@ -518,7 +518,7 @@ mod tests {
     #[tokio::test]
     async fn reject_command_with_invalid_command_name() {
         let (write_tx, mut write_rx) = mpsc::channel::<String>(4);
-        let writer = SessionWriter(write_tx);
+        let writer = SessionWriter::new(write_tx);
         let (command_tx, _command_rx) = mpsc::channel::<CommandDispatch>(4);
         let mut subs = SessionSubscriptions::default();
 

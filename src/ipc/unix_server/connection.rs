@@ -81,7 +81,7 @@ pub(super) async fn run_session(session: AcceptedSession) {
         }
     });
 
-    let writer = SessionWriter(write_tx);
+    let writer = SessionWriter::with_hub(write_tx, BroadcastHub::clone(&hub));
 
     let mut subs = SessionSubscriptions::default();
     let ctx = SessionContext {

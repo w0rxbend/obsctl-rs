@@ -5,7 +5,7 @@
 //! path, so the rules are tested here without any I/O.
 
 use crate::config::model::{Config, SceneProfileConfig};
-use crate::domain::scene_profiles::same_profile_name;
+use crate::domain::scene_profiles::{MAX_SCENE_PROFILES, same_profile_name};
 use crate::error::{ObsctlError, Result};
 
 /// What a save did besides writing the profile.
@@ -73,15 +73,22 @@ impl Config {
         hidden: Vec<String>,
         rename_from: Option<&str>,
     ) -> Result<SaveOutcome> {
+        // The entry being replaced, when the caller named one, and the entry
+        // the new name would land on. A rename is interesting only when those
+        // are two different entries. A create past the cap is the one case
+        // that would make the published snapshot larger than one IPC frame.
+        let replacing = rename_from.and_then(|previous| self.scene_profile_position(previous));
+        let by_name = self.scene_profile_position(name);
+        if replacing.is_none()
+            && by_name.is_none()
+            && self.scene_profiles.len() >= MAX_SCENE_PROFILES
+        {
+            return Err(scene_profile_cap_reached());
+        }
         let profile = SceneProfileConfig {
             name: name.to_string(),
             hidden,
         };
-        // The entry being replaced, when the caller named one, and the entry
-        // the new name would land on. A rename is interesting only when those
-        // are two different entries.
-        let replacing = rename_from.and_then(|previous| self.scene_profile_position(previous));
-        let by_name = self.scene_profile_position(name);
 
         let mut outcome = SaveOutcome::default();
         match (replacing, by_name) {
@@ -161,9 +168,27 @@ fn scene_profile_name_taken(name: &str) -> ObsctlError {
     ObsctlError::ConfigInvalid(format!("scene profile already exists: {name}"))
 }
 
+/// Adding a profile past the scene-profile cap.
+///
+/// `CommandParseError` rather than a new variant: the save payload is how a
+/// client asks for the extra profile, and that error already maps to a public
+/// code. Loading a file that is already over the cap warns instead, so an
+/// existing config still starts.
+fn scene_profile_cap_reached() -> ObsctlError {
+    ObsctlError::CommandParseError(
+        rust_i18n::t!(
+            "config.scene_profiles.cap_reached",
+            max = MAX_SCENE_PROFILES.to_string()
+        )
+        .into_owned(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::scene_profiles::MAX_SCENE_PROFILES;
+    use crate::error::ObsctlError;
 
     fn config_with(profiles: &[&str], active: Option<&str>) -> Config {
         Config {
@@ -269,5 +294,38 @@ mod tests {
         );
         assert_eq!(config.active_scene_profile, None);
         assert!(config.delete_scene_profile("b").is_err());
+    }
+
+    #[test]
+    fn creating_past_the_profile_cap_is_a_command_parse_error() {
+        let names: Vec<String> = (0..MAX_SCENE_PROFILES)
+            .map(|index| format!("p{index}"))
+            .collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut config = config_with(&refs, None);
+        let err = config
+            .save_scene_profile("extra", vec![], None)
+            .unwrap_err();
+        assert!(matches!(err, ObsctlError::CommandParseError(_)), "{err}");
+        assert!(err.to_string().contains(&MAX_SCENE_PROFILES.to_string()));
+        assert_eq!(config.scene_profiles.len(), MAX_SCENE_PROFILES);
+    }
+
+    #[test]
+    fn replacing_or_renaming_at_the_profile_cap_still_succeeds() {
+        let names: Vec<String> = (0..MAX_SCENE_PROFILES)
+            .map(|index| format!("p{index}"))
+            .collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut config = config_with(&refs, Some("p0"));
+        config
+            .save_scene_profile("p0", vec!["x".into()], None)
+            .unwrap();
+        let renamed = config
+            .save_scene_profile("renamed", vec![], Some("p0"))
+            .unwrap();
+        assert!(renamed.renamed);
+        assert_eq!(config.scene_profiles.len(), MAX_SCENE_PROFILES);
+        assert_eq!(config.active_scene_profile.as_deref(), Some("renamed"));
     }
 }

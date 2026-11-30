@@ -8,9 +8,11 @@ use tracing::warn;
 
 use super::SessionControl;
 use super::handlers::err_response;
+use crate::ipc::broadcast::BroadcastHub;
 use crate::ipc::codec::{FrameEncodeError, encode_framed};
 use crate::ipc::protocol::{
-    ErrorPayload, IPC_WRITE_TIMEOUT, MAX_IPC_LINE_BYTES, PublicErrorCode, ServerMessage,
+    ErrorPayload, IPC_WRITE_TIMEOUT, LogEvent, LogLevel, MAX_IPC_LINE_BYTES, PublicErrorCode,
+    ServerMessage, Topic,
 };
 
 /// Write one frame, and give up if the peer stops reading.
@@ -37,9 +39,23 @@ where
 /// encoding, the size limit and the rejection shape in one place instead of
 /// leaving each handler to remember them.
 #[derive(Clone)]
-pub(super) struct SessionWriter(pub(super) mpsc::Sender<String>);
+pub(super) struct SessionWriter {
+    tx: mpsc::Sender<String>,
+    hub: BroadcastHub,
+}
 
 impl SessionWriter {
+    /// A writer that drops log notices. Unit tests that only check the socket
+    /// queue use this; a live session uses [`Self::with_hub`].
+    #[cfg(test)]
+    pub(super) fn new(tx: mpsc::Sender<String>) -> Self {
+        Self::with_hub(tx, BroadcastHub::new())
+    }
+
+    pub(super) fn with_hub(tx: mpsc::Sender<String>, hub: BroadcastHub) -> Self {
+        Self { tx, hub }
+    }
+
     /// Encode one message and queue it for the client.
     pub(super) async fn send(&self, msg: &ServerMessage) {
         let encoded = match encode_framed(msg) {
@@ -54,7 +70,7 @@ impl SessionWriter {
             }
         };
 
-        if self.0.send(encoded).await.is_err() {
+        if self.tx.send(encoded).await.is_err() {
             warn!("Failed to queue IPC message for client socket");
         }
     }
@@ -85,6 +101,25 @@ impl SessionWriter {
     /// is replaced by a small protocol error carrying the same request id. A
     /// pushed event has nobody waiting on it and is dropped instead.
     pub(super) async fn send_oversized_fallback(&self, msg: &ServerMessage, len: usize) {
+        if let ServerMessage::Event {
+            topic: Topic::State,
+            ..
+        } = msg
+        {
+            warn!("Dropping oversized IPC message ({len} > {MAX_IPC_LINE_BYTES} bytes)");
+            // The state frame cannot be delivered. A warn on the logs topic is
+            // what a subscriber sees instead of a silent stall.
+            self.hub.publish_log(LogEvent::new(
+                LogLevel::Warn,
+                rust_i18n::t!(
+                    "ipc.state.exceeds_frame",
+                    len = len.to_string(),
+                    max = MAX_IPC_LINE_BYTES.to_string()
+                ),
+            ));
+            return;
+        }
+
         let ServerMessage::Response { id, .. } = msg else {
             warn!("Dropping oversized IPC message ({len} > {MAX_IPC_LINE_BYTES} bytes)");
             return;
@@ -100,7 +135,7 @@ impl SessionWriter {
 
         match encode_framed(&fallback) {
             Ok(fallback_encoded) => {
-                let _ = self.0.send(fallback_encoded).await;
+                let _ = self.tx.send(fallback_encoded).await;
             }
             Err(FrameEncodeError::Oversized { len }) => {
                 warn!(
@@ -122,6 +157,7 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWrite, duplex};
 
     use super::*;
+    use crate::ipc::protocol::Topic;
 
     struct StuckWrite;
 
@@ -164,5 +200,58 @@ mod tests {
                 .await;
         let error = result.expect("write did not time out").unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
+    }
+
+    #[tokio::test]
+    async fn an_oversized_state_event_warns_on_the_logs_topic() {
+        let (write_tx, mut write_rx) = tokio::sync::mpsc::channel::<String>(4);
+        let hub = BroadcastHub::new();
+        let mut logs = hub.subscribe(Topic::Logs);
+        let writer = SessionWriter::with_hub(write_tx, hub);
+        let huge = "x".repeat(MAX_IPC_LINE_BYTES);
+
+        writer
+            .send(&ServerMessage::Event {
+                topic: Topic::State,
+                data: serde_json::json!({ "data": huge }),
+            })
+            .await;
+
+        assert!(
+            write_rx.try_recv().is_err(),
+            "the state frame must not be queued"
+        );
+        let ServerMessage::Event { topic, data } = logs.try_recv().expect("a warning log") else {
+            panic!("expected a log event");
+        };
+        assert_eq!(topic, Topic::Logs);
+        assert_eq!(data["level"], "warn");
+        let message = data["message"].as_str().expect("log message");
+        assert!(
+            message.contains("state snapshot exceeds the frame limit"),
+            "{message}"
+        );
+        assert!(
+            message.contains(&MAX_IPC_LINE_BYTES.to_string()),
+            "{message}"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_oversized_non_state_event_is_dropped_without_a_log() {
+        let (write_tx, mut write_rx) = tokio::sync::mpsc::channel::<String>(4);
+        let hub = BroadcastHub::new();
+        let mut logs = hub.subscribe(Topic::Logs);
+        let writer = SessionWriter::with_hub(write_tx, hub);
+
+        writer
+            .send(&ServerMessage::Event {
+                topic: Topic::Logs,
+                data: serde_json::json!({ "data": "x".repeat(MAX_IPC_LINE_BYTES) }),
+            })
+            .await;
+
+        assert!(write_rx.try_recv().is_err());
+        assert!(logs.try_recv().is_err());
     }
 }

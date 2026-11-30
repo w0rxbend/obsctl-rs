@@ -23,6 +23,20 @@ use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 use frames::{Reply, Request, WsSink};
 pub use prepared_response::{PreparedResponse, ResponseGate};
 
+/// Character length of names from [`FakeObsHandle::with_scenes`] and
+/// [`FakeObsHandle::with_inputs`]. The lib frame-budget test uses the same
+/// length for its realistic scene and input list.
+pub const REALISTIC_NAME_CHARS: usize = 40;
+
+fn padded_name(prefix: &str, index: usize, len: usize) -> String {
+    let mut name = format!("{prefix}{index:02}");
+    if name.len() < len {
+        name.push_str(&"x".repeat(len - name.len()));
+    }
+    name.truncate(len);
+    name
+}
+
 /// Whether the fake asks clients to authenticate.
 #[derive(Clone)]
 pub enum FakeObsAuth {
@@ -106,6 +120,55 @@ impl FakeObsHandle {
     /// only sees requests sent from now on.
     pub fn forget_requests(&mut self) {
         while self.requests.try_recv().is_ok() {}
+    }
+
+    /// Replace `GetSceneList` and `GetCurrentProgramScene` with `n` scenes.
+    ///
+    /// Names are 40 characters. `n == 0` leaves the current scene empty, which
+    /// a refresh treats as a scene that is not in the list. The frame-budget
+    /// test uses 32.
+    pub async fn with_scenes(&self, n: usize) {
+        let names: Vec<String> = (0..n)
+            .map(|index| padded_name("Scene", index, REALISTIC_NAME_CHARS))
+            .collect();
+        let current = names.first().cloned().unwrap_or_default();
+        let scenes = names
+            .iter()
+            .enumerate()
+            .map(|(index, name)| json!({ "sceneName": name, "sceneIndex": index }))
+            .collect::<Vec<_>>();
+        self.set_response(
+            "GetSceneList",
+            PreparedResponse::success(json!({
+                "currentProgramSceneName": current,
+                "scenes": scenes,
+            })),
+        )
+        .await;
+        self.set_response(
+            "GetCurrentProgramScene",
+            PreparedResponse::success(json!({ "currentProgramSceneName": current })),
+        )
+        .await;
+    }
+
+    /// Replace `GetInputList` with `n` inputs. Mute and volume stay on the
+    /// default world, so a refresh can still ask for each one. Names are 40
+    /// characters. The frame-budget test uses 16.
+    pub async fn with_inputs(&self, n: usize) {
+        let inputs = (0..n)
+            .map(|index| {
+                json!({
+                    "inputName": padded_name("Input", index, REALISTIC_NAME_CHARS),
+                    "inputKind": "input",
+                })
+            })
+            .collect::<Vec<_>>();
+        self.set_response(
+            "GetInputList",
+            PreparedResponse::success(json!({ "inputs": inputs })),
+        )
+        .await;
     }
 
     /// Clients that finished the handshake and are still connected.

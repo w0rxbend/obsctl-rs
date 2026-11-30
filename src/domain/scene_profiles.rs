@@ -24,12 +24,19 @@ use crate::domain::names::normalized_name;
 
 /// The most scenes one scene profile may hide.
 ///
-/// 128 names of at most 256 bytes each, plus JSON quoting and commas, stays
-/// well inside the 64 KiB IPC frame the request has to fit in, and so does the
-/// snapshot that later carries the saved list to every subscriber. The daemon
-/// refuses a longer list; the TUI checks it too, so the user gets a message
-/// instead of a round-trip that cannot succeed. The IPC protocol re-exports it.
-pub const MAX_HIDDEN_SCENES_PER_PROFILE: usize = 128;
+/// Sized with [`MAX_SCENE_PROFILES`]. A save carries one list, but the
+/// snapshot carries every profile, and that snapshot has to fit in one 64 KiB
+/// IPC frame next to a realistic OBS scene and input list. 8 profiles of 24
+/// names, each name 256 bytes, is inside that frame. The daemon refuses a
+/// longer list on save; a config that already has one warns and still loads.
+/// The IPC protocol re-exports this constant.
+pub const MAX_HIDDEN_SCENES_PER_PROFILE: usize = 24;
+
+/// How many scene profiles one config may define.
+///
+/// See [`MAX_HIDDEN_SCENES_PER_PROFILE`]. Saving a new profile past this is
+/// refused. A file that already has more warns and still loads.
+pub const MAX_SCENE_PROFILES: usize = 8;
 
 /// Whether two spellings name the same scene profile.
 ///

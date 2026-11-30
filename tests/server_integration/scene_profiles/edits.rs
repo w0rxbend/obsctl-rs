@@ -4,6 +4,7 @@
 use serde_json::Value;
 use tempfile::TempDir;
 
+use obsctl_rs::ipc::protocol::MAX_HIDDEN_SCENES_PER_PROFILE;
 use obsctl_rs::snapshot::ObsSnapshot;
 
 use super::commands::{
@@ -327,8 +328,10 @@ async fn save_scene_profile_rejects_an_oversized_hidden_list() {
     let dir = TempDir::new().unwrap();
     let (mut client, config_path, _daemon) = start_scene_profile_server(&dir).await;
 
-    // One past the 128-scene cap the executor enforces.
-    let hidden: Vec<String> = (0..129).map(|index| format!("Scene {index}")).collect();
+    // One past the hidden-scene cap the save path enforces.
+    let hidden: Vec<String> = (0..=MAX_HIDDEN_SCENES_PER_PROFILE)
+        .map(|index| format!("Scene {index}"))
+        .collect();
 
     let resp = client
         .send_command(cmd(

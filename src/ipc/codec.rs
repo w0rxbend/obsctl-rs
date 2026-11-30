@@ -352,4 +352,104 @@ mod tests {
         let decoded: Sample = decode(&frame).unwrap();
         assert_eq!(decoded.value, "hello");
     }
+
+    /// 32 scenes and 16 inputs, 40-character names: the realistic OBS list the
+    /// scene-profile caps were measured against. Same counts as
+    /// `FakeObsHandle::with_scenes` / `with_inputs`.
+    const REALISTIC_SCENES: usize = 32;
+    const REALISTIC_INPUTS: usize = 16;
+    const REALISTIC_NAME_LEN: usize = 40;
+
+    fn padded_name(len: usize, index: usize) -> String {
+        let suffix = index.to_string();
+        let mut name = "n".repeat(len.saturating_sub(suffix.len()));
+        name.push_str(&suffix);
+        name.truncate(len);
+        while name.len() < len {
+            name.push('x');
+        }
+        name
+    }
+
+    /// Every profile the caps allow, each hiding the most names the caps
+    /// allow, each of those names as long as a target may be.
+    fn snapshot_at_scene_profile_caps() -> crate::snapshot::ObsSnapshot {
+        use crate::domain::scene_profiles::{MAX_HIDDEN_SCENES_PER_PROFILE, MAX_SCENE_PROFILES};
+        use crate::snapshot::{AudioState, ObsSnapshot, ObsStats, SceneProfileState, SceneState};
+        use crate::support::validation::MAX_TARGET_TOKEN_LENGTH;
+
+        let scenes = (0..REALISTIC_SCENES)
+            .map(|index| SceneState {
+                name: padded_name(REALISTIC_NAME_LEN, index),
+                active: index == 0,
+                ..SceneState::default()
+            })
+            .collect();
+        let audio_inputs = (0..REALISTIC_INPUTS)
+            .map(|index| {
+                let mut input = AudioState {
+                    name: padded_name(REALISTIC_NAME_LEN, index),
+                    muted: Some(false),
+                    ..AudioState::default()
+                };
+                input.set_level(1.0);
+                input
+            })
+            .collect();
+        let hidden_names: Vec<String> = (0..MAX_HIDDEN_SCENES_PER_PROFILE)
+            .map(|index| padded_name(MAX_TARGET_TOKEN_LENGTH, index))
+            .collect();
+        let scene_profiles = (0..MAX_SCENE_PROFILES)
+            .map(|index| SceneProfileState {
+                name: padded_name(MAX_TARGET_TOKEN_LENGTH, index),
+                hidden: hidden_names.clone(),
+            })
+            .collect();
+        ObsSnapshot {
+            connected: true,
+            obs_studio_version: Some("30.0.0".to_string()),
+            obs_websocket_version: Some("5.0.0".to_string()),
+            current_scene: Some(padded_name(REALISTIC_NAME_LEN, 0)),
+            scenes,
+            audio_inputs,
+            profiles: vec!["Default".to_string(), "Streaming".to_string()],
+            current_profile: Some("Default".to_string()),
+            scene_collections: vec!["Podcast".to_string(), "Gaming".to_string()],
+            current_scene_collection: Some("Podcast".to_string()),
+            scene_profiles,
+            active_scene_profile: Some(padded_name(MAX_TARGET_TOKEN_LENGTH, 0)),
+            stats: Some(ObsStats {
+                cpu_usage_percent: 12.5,
+                memory_usage_mb: 512.0,
+                available_disk_space_mb: 100_000.0,
+                active_fps: 60.0,
+                average_frame_render_time_ms: 3.2,
+                render_skipped_frames: 1,
+                render_total_frames: 1000,
+                output_skipped_frames: 2,
+                output_total_frames: 999,
+            }),
+            updated_at: time::OffsetDateTime::UNIX_EPOCH,
+            ..ObsSnapshot::default()
+        }
+    }
+
+    #[test]
+    fn worst_case_snapshot_from_the_scene_profile_caps_fits_one_frame() {
+        use crate::ipc::protocol::ServerMessage;
+
+        let message = ServerMessage::state_event(
+            serde_json::to_value(snapshot_at_scene_profile_caps()).unwrap(),
+        );
+        let encoded = match encode_framed(&message) {
+            Ok(encoded) => encoded,
+            Err(FrameEncodeError::Oversized { len }) => {
+                panic!("snapshot frame is {len} bytes; the limit is {MAX_IPC_LINE_BYTES}")
+            }
+            Err(FrameEncodeError::Encode(error)) => {
+                panic!("snapshot failed to encode: {error}")
+            }
+        };
+        assert!(encoded.len() <= MAX_IPC_LINE_BYTES);
+    }
 }

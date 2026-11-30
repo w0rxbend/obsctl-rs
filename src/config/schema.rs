@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use crate::config::secrets::resolve_connection_password_or_config_error;
 use crate::domain::aliases::ensure_unique_aliases_and_shortcuts;
 use crate::domain::names::{ResourceKind, checked_name, normalized_name};
+use crate::domain::scene_profiles::{MAX_HIDDEN_SCENES_PER_PROFILE, MAX_SCENE_PROFILES};
 use crate::error::ObsctlError;
 use crate::error::Result;
 use crate::support::validation::validate_no_control_or_whitespace;
@@ -271,7 +272,10 @@ fn validate_scene_profiles(config: &Config) -> Result<Vec<ValidationWarning>> {
         }
     }
 
-    let mut warnings = Vec::new();
+    // Over the cap the snapshot may not fit one IPC frame. This release warns
+    // and still loads, matching the other scene-profile warnings: a config
+    // that already works must not stop the daemon. A later release will reject.
+    let mut warnings = scene_profile_cap_warnings(config);
 
     if let Some(active) = &config.active_scene_profile
         && config.active_scene_profile().is_none()
@@ -312,6 +316,38 @@ fn validate_scene_profiles(config: &Config) -> Result<Vec<ValidationWarning>> {
     }
 
     Ok(warnings)
+}
+
+/// Count and per-list length above the frame budget.
+///
+/// Checked before the empty-`scenes:` return in [`validate_scene_profiles`]:
+/// the budget does not depend on whether the scene list has been filled in.
+fn scene_profile_cap_warnings(config: &Config) -> Vec<ValidationWarning> {
+    let mut warnings = Vec::new();
+    if config.scene_profiles.len() > MAX_SCENE_PROFILES {
+        warnings.push(ValidationWarning(
+            rust_i18n::t!(
+                "config.scene_profiles.too_many",
+                count = config.scene_profiles.len().to_string(),
+                max = MAX_SCENE_PROFILES.to_string()
+            )
+            .into_owned(),
+        ));
+    }
+    for profile in &config.scene_profiles {
+        if profile.hidden.len() > MAX_HIDDEN_SCENES_PER_PROFILE {
+            warnings.push(ValidationWarning(
+                rust_i18n::t!(
+                    "config.scene_profiles.too_many_hidden",
+                    name = profile.name.as_str(),
+                    count = profile.hidden.len().to_string(),
+                    max = MAX_HIDDEN_SCENES_PER_PROFILE.to_string()
+                )
+                .into_owned(),
+            ));
+        }
+    }
+    warnings
 }
 
 #[cfg(test)]
@@ -854,6 +890,53 @@ mod tests {
         }];
         c.scene_profiles = vec![scene_profile("streaming", &["Utility BG"])];
         c
+    }
+
+    #[test]
+    fn too_many_scene_profiles_warns_and_still_validates() {
+        let mut config = valid_config();
+        config.scene_profiles = (0..=MAX_SCENE_PROFILES)
+            .map(|index| scene_profile(&format!("profile{index}"), &[]))
+            .collect();
+        let warnings = validate(&config).expect("over the cap must not block startup");
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.0.contains("fit in one state frame")),
+            "{warnings:?}"
+        );
+    }
+
+    #[test]
+    fn a_hidden_list_over_the_cap_warns_and_still_validates() {
+        let mut config = valid_config();
+        let names: Vec<String> = (0..=MAX_HIDDEN_SCENES_PER_PROFILE)
+            .map(|index| format!("scene{index}"))
+            .collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        config.scene_profiles = vec![scene_profile("streaming", &refs)];
+        let warnings = validate(&config).expect("over the cap must not block startup");
+        assert!(
+            warnings.iter().any(|warning| {
+                warning.0.contains("streaming") && warning.0.contains("fit in one state frame")
+            }),
+            "{warnings:?}"
+        );
+    }
+
+    #[test]
+    fn scene_profiles_at_the_cap_do_not_warn_about_the_frame() {
+        let mut config = valid_config();
+        config.scene_profiles = (0..MAX_SCENE_PROFILES)
+            .map(|index| scene_profile(&format!("profile{index}"), &[]))
+            .collect();
+        let warnings = validate(&config).expect("the cap itself is legal");
+        assert!(
+            !warnings
+                .iter()
+                .any(|warning| warning.0.contains("fit in one state frame")),
+            "{warnings:?}"
+        );
     }
 
     #[test]

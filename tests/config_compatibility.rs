@@ -3,6 +3,7 @@ mod support;
 use std::path::Path;
 
 use obsctl_rs::config::{dump, loader, model::Config, writer};
+use obsctl_rs::ipc::protocol::{MAX_HIDDEN_SCENES_PER_PROFILE, MAX_SCENE_PROFILES};
 
 use support::fs::private_tempdir;
 
@@ -57,6 +58,44 @@ fn missing_version_and_null_password_env_match_crystal_defaults() {
         );
         assert!(config.connection.password_env.is_empty());
     }
+}
+
+#[test]
+fn a_config_over_the_scene_profile_cap_loads_with_a_warning() {
+    let directory = private_tempdir();
+    let mut yaml = String::from("version: 1\nconnection:\n  password_env: \"\"\nscene_profiles:\n");
+    for index in 0..=MAX_SCENE_PROFILES {
+        yaml.push_str(&format!("  - name: profile{index}\n    hidden: []\n"));
+    }
+    let path = directory.path().join("over.yml");
+    std::fs::write(&path, yaml).unwrap();
+    let (_config, warnings) = loader::load_with_warnings(&path).unwrap();
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| warning.0.contains("fit in one state frame")),
+        "{warnings:?}"
+    );
+}
+
+#[test]
+fn a_hidden_list_over_the_cap_loads_with_a_warning() {
+    let directory = private_tempdir();
+    let mut yaml = String::from(
+        "version: 1\nconnection:\n  password_env: \"\"\nscene_profiles:\n  - name: streaming\n    hidden:\n",
+    );
+    for index in 0..=MAX_HIDDEN_SCENES_PER_PROFILE {
+        yaml.push_str(&format!("      - scene{index}\n"));
+    }
+    let path = directory.path().join("hidden.yml");
+    std::fs::write(&path, yaml).unwrap();
+    let (_config, warnings) = loader::load_with_warnings(&path).unwrap();
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| warning.0.contains("streaming")),
+        "{warnings:?}"
+    );
 }
 
 #[test]

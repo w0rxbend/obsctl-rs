@@ -392,3 +392,13 @@ fs:
       group_writable: "group can write"
       other_writable: "others can write"
       foreign_access: "group or others have access"
+
+config:
+  scene_profiles:
+    too_many: "scene profiles: %{count} defined; at most %{max} fit in one state frame. This release warns and continues. A later release will reject the extra profiles."
+    too_many_hidden: "scene profile '%{name}' hides %{count} scenes; at most %{max} fit in one state frame. This release warns and continues. A later release will reject the extra names."
+    cap_reached: "a config may hold at most %{max} scene profiles"
+
+ipc:
+  state:
+    exceeds_frame: "state snapshot exceeds the frame limit (%{len} bytes > %{max}) and was not delivered"
