@@ -5,8 +5,8 @@ use rust_i18n::t;
 use crate::cli::args::ServiceAction;
 use crate::cli::exit::fail;
 use crate::service::installer::ServiceInstaller;
-use crate::service::systemd_user_service::SystemctlRunner;
-use crate::service::{installer, systemd_user_service};
+use crate::service::systemctl::SystemctlRunner;
+use crate::service::{installer, unit_file};
 
 /// The three systemctl verbs that act on an installed unit and behave alike.
 ///
@@ -41,7 +41,7 @@ fn service_action(installer: &ServiceInstaller<'_>, verb: UnitVerb) -> i32 {
 
 pub(in crate::cli) fn run_service(action: ServiceAction) -> i32 {
     let runner = SystemctlRunner;
-    let unit_path = match systemd_user_service::unit_file_path() {
+    let unit_path = match unit_file::unit_file_path() {
         Some(p) => p,
         None => return fail(t!("cli.service.no_unit_dir")),
     };

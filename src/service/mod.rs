@@ -1,3 +1,4 @@
 pub mod hints;
 pub mod installer;
-pub mod systemd_user_service;
+pub mod systemctl;
+pub mod unit_file;

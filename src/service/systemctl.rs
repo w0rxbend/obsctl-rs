@@ -14,43 +14,6 @@ const SAFE_SYSTEMCTL_PATHS: [&str; 4] = [
 const SAFE_SYSTEMCTL_PATH_ENV: &str = "/usr/bin:/bin";
 const SYSTEMCTL_RUNTIME_DIR_ENV: &str = "XDG_RUNTIME_DIR";
 
-pub fn unit_file_path() -> Option<PathBuf> {
-    directories::BaseDirs::new().map(|d| d.config_dir().join("systemd/user/obsctl.service"))
-}
-
-pub fn unit_file_content(exec_path: &Path) -> String {
-    let exec_path = quote_exec_path(exec_path);
-    format!(
-        "[Unit]\n\
-         Description=obsctl OBS WebSocket control daemon\n\
-         After=graphical-session.target\n\
-         StartLimitIntervalSec=0\n\
-         \n\
-         [Service]\n\
-         Type=simple\n\
-         ExecStart={exec} server --headless\n\
-         Restart=on-failure\n\
-         RestartSec=10\n\
-         \n\
-         [Install]\n\
-         WantedBy=graphical-session.target\n",
-        exec = exec_path
-    )
-}
-
-fn quote_exec_path(path: &Path) -> String {
-    let raw = path.to_string_lossy();
-    let escaped = raw
-        .replace('%', "%%")
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"")
-        .replace('$', "\\$")
-        .replace('\t', "\\t")
-        .replace('\n', "\\n")
-        .replace('\r', "\\r");
-    format!("\"{escaped}\"")
-}
-
 /// What a finished command left behind. `status` is `None` when a signal
 /// ended it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -209,53 +172,6 @@ mod tests {
 
     fn with_path_env<R>(value: &str, f: impl FnOnce() -> R) -> R {
         with_env_var("PATH", Some(value), f)
-    }
-
-    #[test]
-    fn unit_file_contains_exec_path() {
-        let content = unit_file_content(Path::new("/usr/local/bin/obsctl"));
-        assert!(content.contains("\"/usr/local/bin/obsctl\" server --headless"));
-        assert!(content.contains("[Unit]"));
-        assert!(content.contains("[Service]"));
-        assert!(content.contains("[Install]"));
-        assert!(content.contains("WantedBy=graphical-session.target"));
-        assert!(!content.contains("sudo"));
-    }
-
-    #[test]
-    fn unit_file_escapes_exec_path_with_spaces() {
-        let content = unit_file_content(Path::new("/tmp/My App/obsctl"));
-        assert!(content.contains(r#""/tmp/My App/obsctl" server --headless"#));
-    }
-
-    #[test]
-    fn unit_file_escapes_exec_path_with_quotes() {
-        let content = unit_file_content(Path::new("/tmp/weird\"app/obsctl"));
-        assert!(content.contains(r#""/tmp/weird\"app/obsctl" server --headless"#));
-    }
-
-    #[test]
-    fn unit_file_escapes_exec_path_with_percent() {
-        let content = unit_file_content(Path::new("/tmp/we%ird%env/obsctl"));
-        assert!(content.contains(r#""/tmp/we%%ird%%env/obsctl" server --headless"#));
-    }
-
-    #[test]
-    fn unit_file_escapes_exec_path_with_dollar() {
-        let content = unit_file_content(Path::new("/tmp/we$ird/path"));
-        assert!(content.contains(r#""/tmp/we\$ird/path" server --headless"#));
-    }
-
-    #[test]
-    fn unit_file_escapes_exec_path_with_newline() {
-        let content = unit_file_content(Path::new("/tmp/weird\npath/obsctl"));
-        assert!(content.contains(r#""/tmp/weird\npath/obsctl" server --headless"#));
-    }
-
-    #[test]
-    fn unit_file_escapes_exec_path_with_tab() {
-        let content = unit_file_content(Path::new("/tmp/weird\tpath/obsctl"));
-        assert!(content.contains(r#""/tmp/weird\tpath/obsctl" server --headless"#));
     }
 
     #[test]

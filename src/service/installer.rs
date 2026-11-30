@@ -3,7 +3,8 @@ use std::path::{Path, PathBuf};
 
 use rust_i18n::t;
 
-use super::systemd_user_service::{CommandRunner, SYSTEMCTL_PROGRAM_NAME, unit_file_content};
+use super::systemctl::{CommandRunner, SYSTEMCTL_PROGRAM_NAME};
+use super::unit_file::unit_file_content;
 use crate::error::ObsctlError;
 use crate::error::Result;
 use crate::support::fs::{self, DirTrust};
@@ -43,7 +44,10 @@ impl<'a> ServiceInstaller<'a> {
             )
         })?;
 
-        let content = unit_file_content(&exec_path);
+        let exec_text = exec_path
+            .to_str()
+            .expect("validate_service_exec_path rejects non-utf-8 paths");
+        let content = unit_file_content(exec_text);
         fs::AtomicWrite::private("obsctl-systemd")
             .write_bytes(&self.unit_path, content.as_bytes())
             .map_err(|e| ObsctlError::ServiceInstallFailed(e.to_string()))?;
@@ -109,8 +113,12 @@ impl<'a> ServiceInstaller<'a> {
 }
 
 pub fn validate_service_exec_path(exec_path: &Path) -> Result<PathBuf> {
-    let exec_text = exec_path.to_string_lossy();
-    validate_no_control_characters(&exec_text).map_err(|_| {
+    let Some(exec_text) = exec_path.to_str() else {
+        return Err(ObsctlError::ServiceInstallFailed(
+            t!("service.exec.not_utf8").to_string(),
+        ));
+    };
+    validate_no_control_characters(exec_text).map_err(|_| {
         ObsctlError::ServiceInstallFailed(
             "service executable path contains control characters".to_string(),
         )
@@ -163,7 +171,7 @@ mod tests {
     use std::os::unix::fs::symlink;
 
     use super::*;
-    use crate::service::systemd_user_service::{CommandOutput, CommandRunner};
+    use crate::service::systemctl::{CommandOutput, CommandRunner};
 
     struct FakeRunner {
         calls: RefCell<Vec<(String, Vec<String>)>>,
@@ -579,6 +587,20 @@ mod tests {
 
         let err = validate_service_exec_path(&link).unwrap_err();
         assert!(err.to_string().contains("symbolic link"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn service_exec_validator_rejects_non_utf8_path() {
+        use std::ffi::OsString;
+        use std::os::unix::ffi::OsStringExt as _;
+
+        let path = std::path::PathBuf::from(OsString::from_vec(b"/tmp/obsctl-\xff-bin".to_vec()));
+        let err = validate_service_exec_path(&path).unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("service executable path is not valid UTF-8")
+        );
     }
 
     #[cfg(unix)]
