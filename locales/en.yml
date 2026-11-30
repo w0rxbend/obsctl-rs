@@ -396,6 +396,20 @@ fs:
 service:
   exec:
     not_utf8: "service executable path is not valid UTF-8"
+    not_executable: "is not executable"
+    group_or_other_writable: "is writable by group or other"
+    special_mode_bits: "has insecure special mode bits"
+    foreign_owner: "is not owned by this user or root"
+    writable_parent: "has a parent directory writable by group or other"
+    insecure: "service executable %{reason}: %{path}"
+    parent_unreadable: "service executable parent directory could not be read: %{path} (%{error})"
+  systemctl:
+    not_executable: "systemctl path is not executable"
+    group_or_other_writable: "systemctl path is writable by group or other"
+    special_mode_bits: "systemctl path has insecure special mode bits"
+    foreign_owner: "systemctl path is not owned by this user or root"
+    writable_parent: "systemctl path parent is writable by group or other"
+    parent_unreadable: "systemctl path parent could not be read: %{error}"
 
 config:
   scene_profiles:

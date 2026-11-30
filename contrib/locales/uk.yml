@@ -388,6 +388,20 @@ fs:
 service:
   exec:
     not_utf8: "шлях до виконуваного файлу служби не є коректним UTF-8"
+    not_executable: "не є виконуваним"
+    group_or_other_writable: "доступний групі або іншим для запису"
+    special_mode_bits: "має небезпечні спеціальні біти режиму"
+    foreign_owner: "належить не цьому користувачу і не root"
+    writable_parent: "має батьківський каталог, доступний групі або іншим для запису"
+    insecure: "виконуваний файл служби %{reason}: %{path}"
+    parent_unreadable: "не вдалося прочитати батьківський каталог виконуваного файлу служби %{path}: %{error}"
+  systemctl:
+    not_executable: "шлях systemctl не є виконуваним"
+    group_or_other_writable: "шлях systemctl доступний групі або іншим для запису"
+    special_mode_bits: "шлях systemctl має небезпечні спеціальні біти режиму"
+    foreign_owner: "шлях systemctl належить не цьому користувачу і не root"
+    writable_parent: "батьківський каталог systemctl доступний групі або іншим для запису"
+    parent_unreadable: "не вдалося прочитати батьківський каталог systemctl: %{error}"
 
 config:
   scene_profiles:

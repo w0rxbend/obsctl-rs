@@ -151,16 +151,39 @@ pub fn validate_service_exec_path(exec_path: &Path) -> Result<PathBuf> {
     })?;
 
     #[cfg(unix)]
-    fs::check_executable_permissions(&metadata).map_err(|problem| {
-        let reason = match problem {
-            fs::InsecureExecutable::NotExecutable => "is not executable",
-            fs::InsecureExecutable::GroupOrOtherWritable => "is writable by group or other",
-            fs::InsecureExecutable::SpecialModeBits => "has insecure special mode bits",
-        };
-        ObsctlError::ServiceInstallFailed(format!("service executable {reason}: {exec_text}"))
-    })?;
+    {
+        fs::check_executable_permissions(&metadata)
+            .map_err(|problem| insecure_service_executable(problem, exec_text))?;
+        fs::check_executable_location(exec_path).map_err(|error| match error {
+            fs::ExecutableLocationError::Io(error) => ObsctlError::ServiceInstallFailed(
+                t!(
+                    "service.exec.parent_unreadable",
+                    error = error,
+                    path = exec_text
+                )
+                .to_string(),
+            ),
+            fs::ExecutableLocationError::Insecure(problem) => {
+                insecure_service_executable(problem, exec_text)
+            }
+        })?;
+    }
 
     Ok(exec_path.to_path_buf())
+}
+
+#[cfg(unix)]
+fn insecure_service_executable(problem: fs::InsecureExecutable, path: &str) -> ObsctlError {
+    let reason = match problem {
+        fs::InsecureExecutable::NotExecutable => t!("service.exec.not_executable"),
+        fs::InsecureExecutable::GroupOrOtherWritable => t!("service.exec.group_or_other_writable"),
+        fs::InsecureExecutable::SpecialModeBits => t!("service.exec.special_mode_bits"),
+        fs::InsecureExecutable::ForeignOwner => t!("service.exec.foreign_owner"),
+        fs::InsecureExecutable::WritableParent => t!("service.exec.writable_parent"),
+    };
+    ObsctlError::ServiceInstallFailed(
+        t!("service.exec.insecure", reason = reason, path = path).to_string(),
+    )
 }
 
 #[cfg(test)]
@@ -634,5 +657,31 @@ mod tests {
 
         let validated = validate_service_exec_path(&file).unwrap();
         assert_eq!(validated, file);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn service_exec_foreign_owner_names_the_owner() {
+        let err = insecure_service_executable(fs::InsecureExecutable::ForeignOwner, "/bin/obsctl");
+        let text = err.to_string();
+        assert!(text.contains("not owned by this user or root"), "{text}");
+        assert!(text.contains("/bin/obsctl"), "{text}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn service_exec_validator_rejects_group_writable_parent() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("obsctl-temp-bin");
+        let mut f = std::fs::File::create(&file).unwrap();
+        f.write_all(b"#!/bin/sh\necho test\n").unwrap();
+        crate::support::fs::secure_permissions(&file, 0o755).unwrap();
+        crate::test_support::fs::set_permissions_for_test(dir.path(), 0o770);
+
+        let err = validate_service_exec_path(&file).unwrap_err();
+        assert!(
+            err.to_string().contains("parent directory"),
+            "group-writable parent must be named, got {err}"
+        );
     }
 }

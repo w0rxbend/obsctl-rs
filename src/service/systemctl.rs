@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use rust_i18n::t;
+
 use crate::error::ObsctlError;
 use crate::error::Result;
 use crate::support::fs;
@@ -136,30 +138,36 @@ fn systemctl_safe_env_vars() -> Vec<(String, String)> {
     envs
 }
 
-/// Refuse to execute a systemctl binary that anyone but its owner could have
-/// replaced.
+fn systemctl_insecure(problem: fs::InsecureExecutable) -> std::io::Error {
+    let message = match problem {
+        fs::InsecureExecutable::NotExecutable => t!("service.systemctl.not_executable"),
+        fs::InsecureExecutable::GroupOrOtherWritable => {
+            t!("service.systemctl.group_or_other_writable")
+        }
+        fs::InsecureExecutable::SpecialModeBits => t!("service.systemctl.special_mode_bits"),
+        fs::InsecureExecutable::ForeignOwner => t!("service.systemctl.foreign_owner"),
+        fs::InsecureExecutable::WritableParent => t!("service.systemctl.writable_parent"),
+    };
+    std::io::Error::new(std::io::ErrorKind::PermissionDenied, message.to_string())
+}
+
+/// Refuse a systemctl binary owned by neither this user nor root, or one whose
+/// parent directory lets someone else replace it.
 ///
-/// The permission bits are read from the metadata `ensure_regular_file_with_metadata`
-/// already returned, rather than by stating the path a second time. Two stats
-/// leave a window in which the thing that was checked and the thing that is
-/// described are not the same file.
+/// Mode and owner come from the metadata `ensure_regular_file_with_metadata`
+/// already returned. Stating the file again would open a window between the
+/// inode that was checked and the inode that is described.
 fn validate_systemctl_binary(path: &Path) -> std::io::Result<()> {
     fs::ensure_path_not_symlink(path)?;
     let metadata = fs::ensure_regular_file_with_metadata(path)?;
 
-    fs::check_executable_permissions(&metadata).map_err(|problem| {
-        std::io::Error::new(
-            std::io::ErrorKind::PermissionDenied,
-            match problem {
-                fs::InsecureExecutable::NotExecutable => "systemctl path is not executable",
-                fs::InsecureExecutable::GroupOrOtherWritable => {
-                    "systemctl path is writable by group or other"
-                }
-                fs::InsecureExecutable::SpecialModeBits => {
-                    "systemctl path has insecure special mode bits"
-                }
-            },
-        )
+    fs::check_executable_permissions(&metadata).map_err(systemctl_insecure)?;
+    fs::check_executable_location(path).map_err(|error| match error {
+        fs::ExecutableLocationError::Io(error) => std::io::Error::new(
+            error.kind(),
+            t!("service.systemctl.parent_unreadable", error = error).to_string(),
+        ),
+        fs::ExecutableLocationError::Insecure(problem) => systemctl_insecure(problem),
     })
 }
 
@@ -275,6 +283,35 @@ mod tests {
             resolve_systemctl_program(path.to_str().unwrap()),
             Err(ObsctlError::ServiceInstallFailed(_))
         ));
+    }
+
+    #[test]
+    fn systemctl_foreign_owner_message_names_the_owner() {
+        let text = systemctl_insecure(fs::InsecureExecutable::ForeignOwner).to_string();
+        assert!(text.contains("not owned by this user or root"), "{text}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resolve_systemctl_program_rejects_group_writable_parent() {
+        use std::fs::OpenOptions;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("systemctl");
+        OpenOptions::new()
+            .create(true)
+            .truncate(true)
+            .write(true)
+            .open(&path)
+            .unwrap();
+        crate::test_support::fs::set_permissions_for_test(&path, 0o755);
+        crate::test_support::fs::set_permissions_for_test(dir.path(), 0o777);
+
+        let err = resolve_systemctl_program(path.to_str().unwrap()).unwrap_err();
+        assert!(
+            err.to_string().contains("parent"),
+            "group-writable parent must be named, got {err}"
+        );
     }
 
     #[cfg(unix)]
