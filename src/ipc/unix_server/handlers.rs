@@ -4,7 +4,7 @@
 use tokio::sync::{mpsc, oneshot};
 use tracing::warn;
 
-use super::connection::SessionSubscriptions;
+use super::connection::SessionReceivers;
 use super::writer::SessionWriter;
 use super::{STATE_INIT_REQUEST_ID, SessionControl};
 use crate::ipc::codec::decode;
@@ -30,7 +30,7 @@ pub(super) struct SessionContext<'a> {
 
 pub(super) async fn handle_line(
     line: &str,
-    subs: &mut SessionSubscriptions,
+    receivers: &mut SessionReceivers,
     ctx: &SessionContext<'_>,
 ) -> SessionControl {
     let msg = match decode::<ClientMessage>(line) {
@@ -43,7 +43,9 @@ pub(super) async fn handle_line(
 
     match msg {
         ClientMessage::Command { id, command } => handle_command(id, command, ctx).await,
-        ClientMessage::Subscribe { id, topics } => handle_subscribe(id, topics, subs, ctx).await,
+        ClientMessage::Subscribe { id, topics } => {
+            handle_subscribe(id, topics, receivers, ctx).await
+        }
     }
 }
 
@@ -94,12 +96,14 @@ async fn handle_command(
 /// Hand one dispatch to the executor and spawn a task that waits for the
 /// reply, sanitizes it, and sends whatever `on_reply` makes of it (`None`
 /// drops the reply). `on_reply` sees `None` when the handler was dropped
-/// before answering. Returns `Err(())` without sending anything when the
-/// executor channel is closed — each caller keeps its own failure behavior.
+/// before answering. Returns `Err(ExecutorGone)` without sending anything
+/// when the executor channel is closed — each caller keeps its own failure
+/// behavior.
 ///
 /// Waiting for the reply inline would stop the session reading anything
 /// else until the command finished, so the wait is spawned and the read
-/// loop goes straight back to the socket.
+/// loop goes straight back to the socket. The initial snapshot does not use
+/// this: it has to be written before the loop forwards broadcasts.
 async fn dispatch_and_forward(
     ctx: &SessionContext<'_>,
     request_id: String,
@@ -107,19 +111,7 @@ async fn dispatch_and_forward(
     on_reply: impl FnOnce(Option<CommandOutcome>, &str) -> Option<ServerMessage> + Send + 'static,
 ) -> Result<(), ExecutorGone> {
     let writer = ctx.writer.clone();
-    let (reply_tx, reply_rx) = oneshot::channel();
-    if ctx
-        .command_tx
-        .send(CommandDispatch {
-            id: request_id.clone(),
-            payload,
-            reply: reply_tx,
-        })
-        .await
-        .is_err()
-    {
-        return Err(ExecutorGone);
-    }
+    let reply_rx = dispatch(ctx, request_id.clone(), payload).await?;
 
     tokio::spawn(async move {
         if let Some(message) = on_reply(reply_rx.await.ok(), &request_id) {
@@ -130,13 +122,36 @@ async fn dispatch_and_forward(
     Ok(())
 }
 
+/// Hand one dispatch to the executor and return the receiver its reply
+/// arrives on. `Err` means the executor channel is already closed.
+async fn dispatch(
+    ctx: &SessionContext<'_>,
+    request_id: String,
+    payload: CommandPayload,
+) -> Result<oneshot::Receiver<CommandOutcome>, ExecutorGone> {
+    let (reply_tx, reply_rx) = oneshot::channel();
+    if ctx
+        .command_tx
+        .send(CommandDispatch {
+            id: request_id,
+            payload,
+            reply: reply_tx,
+        })
+        .await
+        .is_err()
+    {
+        return Err(ExecutorGone);
+    }
+    Ok(reply_rx)
+}
+
 /// Record what this session wants pushed to it, acknowledge the request, and —
 /// for a first subscription to `state` — send the current snapshot straight
 /// away so the client has something to draw before any change arrives.
 async fn handle_subscribe(
     id: String,
     topics: Vec<String>,
-    subs: &mut SessionSubscriptions,
+    receivers: &mut SessionReceivers,
     ctx: &SessionContext<'_>,
 ) -> SessionControl {
     let writer = ctx.writer;
@@ -155,14 +170,18 @@ async fn handle_subscribe(
         }
     };
 
-    // Checked before the inserts below: "first subscription to state" means
-    // this session was not already subscribed when the request arrived.
-    let needs_initial_state = topics.contains(&Topic::State) && !subs.contains(Topic::State);
+    // Checked before listen: "first subscription to state" means this session
+    // was not already subscribed when the request arrived.
+    let needs_initial_state = topics.contains(&Topic::State) && !receivers.contains(Topic::State);
     for topic in &topics {
-        subs.insert(*topic);
+        // Listen before the snapshot fetch. A broadcast during that wait is
+        // buffered here and forwarded only after the snapshot is queued.
+        receivers.listen(writer.hub(), *topic);
     }
 
     let ack = ServerMessage::success(id, serde_json::json!({ "subscribed": topics }));
+    // The ack goes out before the snapshot. `IpcClient::subscribe` reads
+    // until the ack and would discard an event that jumped the queue.
     writer.send(&ack).await;
 
     if needs_initial_state {
@@ -172,25 +191,30 @@ async fn handle_subscribe(
     SessionControl::Continue
 }
 
-/// Push the current snapshot to a session that has just subscribed to `state`.
+/// Push the current snapshot and return only once it is queued.
+///
+/// The session loop forwards broadcasts after this returns. Waiting here is
+/// what keeps a newer snapshot from being written ahead of this one.
+/// `get_snapshot` answers with a Response; re-wrap the payload as a state
+/// Event so `next_event` on the client accepts it. An unreachable executor
+/// or a dropped handler is ignored: this push is best-effort.
 async fn send_initial_state(ctx: &SessionContext<'_>) {
-    // get_snapshot returns a Response; re-wrap the payload as a
-    // state Event so next_event() on the client side accepts it.
-    // An unreachable executor or a dropped handler is ignored silently:
-    // this push is best-effort and the session stays usable without it.
-    let _ = dispatch_and_forward(
+    let Ok(reply_rx) = dispatch(
         ctx,
         STATE_INIT_REQUEST_ID.to_string(),
         CommandPayload::simple(ServerCommand::GetSnapshot),
-        |outcome, _| match outcome? {
-            Ok(data) => Some(ServerMessage::state_event(data)),
-            Err(error) => {
-                warn!("Ignoring failed state-init snapshot: {}", error.message);
-                None
-            }
-        },
     )
-    .await;
+    .await
+    else {
+        return;
+    };
+    match reply_rx.await.ok() {
+        Some(Ok(data)) => ctx.writer.send(&ServerMessage::state_event(data)).await,
+        Some(Err(error)) => {
+            warn!("Ignoring failed state-init snapshot: {}", error.message);
+        }
+        None => {}
+    }
 }
 
 pub(super) fn err_response(id: String, code: PublicErrorCode, message: &str) -> ServerMessage {

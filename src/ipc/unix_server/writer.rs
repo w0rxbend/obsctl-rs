@@ -59,6 +59,12 @@ impl SessionWriter {
         Self { tx, hub }
     }
 
+    /// The hub this session forwards. Subscribing here attaches to the same
+    /// channels the daemon publishes on.
+    pub(super) fn hub(&self) -> &BroadcastHub {
+        &self.hub
+    }
+
     /// Queue a frame that was encoded once for every subscriber.
     pub(super) async fn send_frame(&self, frame: &BroadcastFrame) {
         if self.tx.send(Arc::clone(frame.shared())).await.is_err() {

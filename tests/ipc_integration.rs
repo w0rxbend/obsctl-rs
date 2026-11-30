@@ -1,13 +1,23 @@
 mod support;
 
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
 use obsctl_rs::ipc::{
-    protocol::{CommandPayload, LogEvent, LogLevel, PublicErrorCode, ServerMessage, Topic},
+    broadcast::BroadcastHub,
+    dispatch::CommandDispatch,
+    protocol::{
+        CommandPayload, LogEvent, LogLevel, PublicErrorCode, ServerCommand, ServerMessage, Topic,
+    },
     unix_client::IpcClient,
+    unix_server::IpcServer,
 };
 use tempfile::TempDir;
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     net::UnixStream,
+    sync::{mpsc, oneshot, watch},
     time::timeout,
 };
 
@@ -377,4 +387,142 @@ async fn a_subscribed_session_survives_the_idle_timeout() {
 
     let response = client.send_command(ping()).await.unwrap();
     assert!(matches!(response, ServerMessage::Response { ok: true, .. }));
+}
+
+/// Logs published before a client subscribes are not part of that subscription.
+///
+/// The ping reply is the readiness signal: the session is in its read loop, so
+/// a receiver created at accept would already be buffering.
+#[tokio::test]
+async fn logs_published_before_subscribe_are_not_replayed() {
+    let dir = TempDir::new().unwrap();
+    let socket_path = dir.path().join("pre-subscribe-logs.sock");
+    let daemon = start_test_server(&socket_path);
+    let hub = &daemon.hub;
+
+    let mut client = IpcClient::connect(&socket_path).await.unwrap();
+    client.send_command(ping()).await.unwrap();
+    for n in 0..5 {
+        hub.publish_log(LogEvent::new(LogLevel::Info, format!("before-{n}")));
+    }
+    client.subscribe(&[Topic::Logs]).await.unwrap();
+    hub.publish_log(LogEvent::new(LogLevel::Info, "after-subscribe"));
+
+    let event = timeout(Duration::from_secs(2), client.next_event())
+        .await
+        .expect("timed out waiting for the post-subscribe log")
+        .unwrap();
+    match event {
+        ServerMessage::Event { topic, data } => {
+            assert_eq!(topic, Topic::Logs);
+            let log: LogEvent = serde_json::from_value(data).unwrap();
+            assert_eq!(
+                log.message, "after-subscribe",
+                "a log published before subscribe was replayed"
+            );
+        }
+        other => panic!("expected a log event, got {other:?}"),
+    }
+}
+
+/// A `state` broadcast published while the initial snapshot is still in flight
+/// must not be delivered ahead of that snapshot. Repeated so a scheduler race
+/// cannot pass once and hide.
+#[tokio::test(flavor = "current_thread")]
+async fn live_state_broadcast_never_precedes_the_initial_snapshot() {
+    let dir = TempDir::new().unwrap();
+    let socket_path = dir.path().join("state-order.sock");
+    let (hub, mut in_flight, shutdown) = serve_holding_snapshots(&socket_path).await;
+
+    for _ in 0..100 {
+        let mut client = IpcClient::connect(&socket_path).await.unwrap();
+        let read = tokio::spawn(async move {
+            client.subscribe(&[Topic::State]).await.unwrap();
+            let first = timeout(Duration::from_secs(2), client.next_event())
+                .await
+                .expect("timed out waiting for the first state frame")
+                .unwrap();
+            let second = timeout(Duration::from_secs(2), client.next_event())
+                .await
+                .expect("timed out waiting for the second state frame")
+                .unwrap();
+            (first, second)
+        });
+
+        let release = timeout(Duration::from_secs(2), in_flight.recv())
+            .await
+            .expect("get_snapshot was not dispatched")
+            .expect("snapshot lane closed");
+        hub.publish_state(serde_json::json!({ "generation": "live" }));
+        // One yield: a session already back in its read loop forwards the
+        // broadcast before the held snapshot is released. A session still
+        // awaiting that snapshot does not.
+        tokio::task::yield_now().await;
+        release
+            .send(())
+            .expect("the session dropped the snapshot wait");
+
+        let (first, second) = read.await.unwrap();
+        assert_eq!(
+            state_generation(&first),
+            Some("initial"),
+            "live broadcast arrived before the initial snapshot: {first:?}"
+        );
+        assert_eq!(
+            state_generation(&second),
+            Some("live"),
+            "the newer snapshot should follow the initial one: {second:?}"
+        );
+    }
+
+    let _ = shutdown.send(true);
+}
+
+/// Answers `get_snapshot` only after the test releases it, and records that
+/// the request is in flight. Every other command is "pong".
+async fn serve_holding_snapshots(
+    socket_path: &Path,
+) -> (
+    Arc<BroadcastHub>,
+    mpsc::Receiver<oneshot::Sender<()>>,
+    watch::Sender<bool>,
+) {
+    let hub = Arc::new(BroadcastHub::new());
+    let (cmd_tx, mut cmd_rx) = mpsc::channel::<CommandDispatch>(8);
+    let (in_flight_tx, in_flight_rx) = mpsc::channel(8);
+    let (shutdown, shutdown_rx) = watch::channel(false);
+    if let Some(parent) = socket_path.parent() {
+        support::fs::private_mode(parent);
+    }
+    let server = IpcServer::bind(socket_path, Arc::clone(&hub)).expect("the test server binds");
+    tokio::spawn(server.run(cmd_tx, shutdown_rx));
+    tokio::spawn(async move {
+        while let Some(dispatch) = cmd_rx.recv().await {
+            if dispatch.payload.name == ServerCommand::GetSnapshot.name() {
+                let (release_tx, release_rx) = oneshot::channel();
+                if in_flight_tx.send(release_tx).await.is_err() {
+                    break;
+                }
+                let _ = release_rx.await;
+                let _ = dispatch
+                    .reply
+                    .send(Ok(serde_json::json!({ "generation": "initial" })));
+            } else {
+                let _ = dispatch
+                    .reply
+                    .send(Ok(serde_json::json!({ "message": "pong" })));
+            }
+        }
+    });
+    (hub, in_flight_rx, shutdown)
+}
+
+fn state_generation(message: &ServerMessage) -> Option<&str> {
+    match message {
+        ServerMessage::Event {
+            topic: Topic::State,
+            data,
+        } => data.get("generation").and_then(|value| value.as_str()),
+        _ => None,
+    }
 }

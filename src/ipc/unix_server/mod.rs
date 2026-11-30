@@ -248,7 +248,7 @@ async fn refuse_over_cap(mut stream: UnixStream) {
 #[cfg(test)]
 mod tests {
 
-    use super::connection::SessionSubscriptions;
+    use super::connection::SessionReceivers;
     use super::handlers::{SessionContext, handle_line};
     use super::writer::SessionWriter;
     use crate::ipc::broadcast::BroadcastHub;
@@ -345,7 +345,7 @@ mod tests {
         let (write_tx, mut write_rx) = mpsc::channel::<Arc<str>>(4);
         let writer = SessionWriter::new(write_tx);
         let (command_tx, _command_rx) = mpsc::channel::<CommandDispatch>(4);
-        let mut subs = SessionSubscriptions::default();
+        let mut subs = SessionReceivers::default();
 
         let handled = handle_line(
             &serde_json::to_string(&ClientMessage::Subscribe {
@@ -372,7 +372,7 @@ mod tests {
         let (write_tx, mut write_rx) = mpsc::channel::<Arc<str>>(4);
         let writer = SessionWriter::new(write_tx);
         let (command_tx, _command_rx) = mpsc::channel::<CommandDispatch>(4);
-        let mut subs = SessionSubscriptions::default();
+        let mut subs = SessionReceivers::default();
 
         let topics = (0..=MAX_SUBSCRIBE_TOPICS)
             .map(|idx| format!("topic-{idx}"))
@@ -404,8 +404,11 @@ mod tests {
     async fn deduplicate_subscribe_topics_in_ack() {
         let (write_tx, mut write_rx) = mpsc::channel::<Arc<str>>(4);
         let writer = SessionWriter::new(write_tx);
-        let (command_tx, _command_rx) = mpsc::channel::<CommandDispatch>(4);
-        let mut subs = SessionSubscriptions::default();
+        let (command_tx, command_rx) = mpsc::channel::<CommandDispatch>(4);
+        // The snapshot fetch is awaited. Nothing here answers it, so close
+        // the lane: an unreachable executor is skipped and the ack still goes out.
+        drop(command_rx);
+        let mut subs = SessionReceivers::default();
 
         let handled = handle_line(
             &serde_json::to_string(&ClientMessage::Subscribe {
@@ -497,7 +500,7 @@ mod tests {
         let (write_tx, mut write_rx) = mpsc::channel::<Arc<str>>(4);
         let writer = SessionWriter::new(write_tx);
         let (command_tx, _command_rx) = mpsc::channel::<CommandDispatch>(4);
-        let mut subs = SessionSubscriptions::default();
+        let mut subs = SessionReceivers::default();
 
         let handled = handle_line(
             &serde_json::to_string(&ClientMessage::Command {
@@ -526,7 +529,7 @@ mod tests {
         let (write_tx, mut write_rx) = mpsc::channel::<Arc<str>>(4);
         let writer = SessionWriter::new(write_tx);
         let (command_tx, _command_rx) = mpsc::channel::<CommandDispatch>(4);
-        let mut subs = SessionSubscriptions::default();
+        let mut subs = SessionReceivers::default();
 
         let handled = handle_line(
             &serde_json::to_string(&ClientMessage::Command {
@@ -556,7 +559,7 @@ mod tests {
         let writer = SessionWriter::new(write_tx);
         let (command_tx, command_rx) = mpsc::channel::<CommandDispatch>(1);
         drop(command_rx);
-        let mut subs = SessionSubscriptions::default();
+        let mut subs = SessionReceivers::default();
 
         let handled = handle_line(
             &serde_json::to_string(&ClientMessage::Command {
@@ -595,7 +598,7 @@ mod tests {
         let (write_tx, mut write_rx) = mpsc::channel::<Arc<str>>(4);
         let writer = SessionWriter::new(write_tx);
         let (command_tx, mut command_rx) = mpsc::channel::<CommandDispatch>(1);
-        let mut subs = SessionSubscriptions::default();
+        let mut subs = SessionReceivers::default();
 
         let handled = handle_line(
             &serde_json::to_string(&ClientMessage::Command {

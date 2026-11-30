@@ -881,6 +881,10 @@ Subscribe request:
 {"id":"req-000002","type":"subscribe","topics":["state","events","logs"]}
 ```
 
+A topic receiver is created when that subscribe is accepted, not when the connection opens. Frames published earlier are not replayed on `state`, `events`, or `logs`.
+
+The first subscription to `state` is followed by one snapshot event, after the subscribe ack. That frame is the snapshot taken for the subscribe. A `state` broadcast published while it is being fetched is delivered after it, never before. Later subscriptions to `state` do not push another snapshot.
+
 Success response:
 
 ```json

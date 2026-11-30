@@ -1,12 +1,11 @@
 //! One client connection: the read loop, its subscriptions, and broadcasts
 //! forwarded to it.
 
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use tokio::io::BufReader;
 use tokio::net::UnixStream;
-use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::{OwnedSemaphorePermit, mpsc, oneshot, watch};
 use tracing::{Instrument, debug, debug_span, warn};
 
@@ -24,21 +23,50 @@ use crate::ipc::protocol::{
 
 const IDLE_SESSION_MESSAGE: &str = "idle session closed";
 
-/// Tracks which topics a single IPC client has subscribed to.
+/// Topic receivers for one session, created at subscribe time.
+///
+/// A receiver created at accept would buffer everything published before the
+/// client subscribed and replay it afterwards. Empty until [`Self::listen`].
 #[derive(Default)]
-pub(super) struct SessionSubscriptions(HashSet<Topic>);
+pub(super) struct SessionReceivers {
+    state: Option<broadcast::Receiver<BroadcastFrame>>,
+    events: Option<broadcast::Receiver<BroadcastFrame>>,
+    logs: Option<broadcast::Receiver<BroadcastFrame>>,
+}
 
-impl SessionSubscriptions {
+impl SessionReceivers {
     pub(super) fn contains(&self, topic: Topic) -> bool {
-        self.0.contains(&topic)
+        self.slot(topic).is_some()
     }
 
-    pub(super) fn insert(&mut self, topic: Topic) {
-        self.0.insert(topic);
+    pub(super) fn any(&self) -> bool {
+        self.state.is_some() || self.events.is_some() || self.logs.is_some()
     }
 
-    pub(super) fn is_empty(&self) -> bool {
-        self.0.is_empty()
+    /// Start receiving `topic` from this moment. A second call keeps the
+    /// receiver already held, so a repeated subscribe does not drop messages
+    /// or move the cursor.
+    pub(super) fn listen(&mut self, hub: &BroadcastHub, topic: Topic) {
+        let slot = self.slot_mut(topic);
+        if slot.is_none() {
+            *slot = Some(hub.subscribe(topic));
+        }
+    }
+
+    fn slot(&self, topic: Topic) -> &Option<broadcast::Receiver<BroadcastFrame>> {
+        match topic {
+            Topic::State => &self.state,
+            Topic::Events => &self.events,
+            Topic::Logs => &self.logs,
+        }
+    }
+
+    fn slot_mut(&mut self, topic: Topic) -> &mut Option<broadcast::Receiver<BroadcastFrame>> {
+        match topic {
+            Topic::State => &mut self.state,
+            Topic::Events => &mut self.events,
+            Topic::Logs => &mut self.logs,
+        }
     }
 }
 
@@ -83,14 +111,14 @@ pub(super) async fn run_session(session: AcceptedSession) {
 
     let writer = SessionWriter::with_hub(write_tx, BroadcastHub::clone(&hub));
 
-    let mut subs = SessionSubscriptions::default();
+    let mut receivers = SessionReceivers::default();
+    // Separate from the receivers: the idle guard cannot borrow them while
+    // the broadcast arms do. `handle_line` is the only place that subscribes.
+    let mut subscribed = false;
     let ctx = SessionContext {
         command_tx: &command_tx,
         writer: &writer,
     };
-    let mut state_rx = hub.subscribe(Topic::State);
-    let mut events_rx = hub.subscribe(Topic::Events);
-    let mut logs_rx = hub.subscribe(Topic::Logs);
     let mut frames = FrameReader::new(reader);
     let idle = tokio::time::sleep(IPC_IDLE_TIMEOUT);
     tokio::pin!(idle);
@@ -123,10 +151,12 @@ pub(super) async fn run_session(session: AcceptedSession) {
                         // request; ignore it rather than end the session.
                         let trimmed = frame.trim_end_matches(['\n', '\r']);
                         if !trimmed.is_empty()
-                            && handle_line(trimmed, &mut subs, &ctx).await == SessionControl::Close
+                            && handle_line(trimmed, &mut receivers, &ctx).await
+                                == SessionControl::Close
                         {
                             break;
                         }
+                        subscribed = receivers.any();
                     }
                     Err(error) => {
                         log_frame_error(&error);
@@ -135,25 +165,25 @@ pub(super) async fn run_session(session: AcceptedSession) {
                 }
             }
 
-            res = state_rx.recv(), if subs.contains(Topic::State) => {
+            res = recv_topic(&mut receivers.state) => {
                 if forward_broadcast(res, Topic::State, &writer).await == SessionControl::Close {
                     break;
                 }
             }
 
-            res = events_rx.recv(), if subs.contains(Topic::Events) => {
+            res = recv_topic(&mut receivers.events) => {
                 if forward_broadcast(res, Topic::Events, &writer).await == SessionControl::Close {
                     break;
                 }
             }
 
-            res = logs_rx.recv(), if subs.contains(Topic::Logs) => {
+            res = recv_topic(&mut receivers.logs) => {
                 if forward_broadcast(res, Topic::Logs, &writer).await == SessionControl::Close {
                     break;
                 }
             }
 
-            () = &mut idle, if subs.is_empty() => {
+            () = &mut idle, if !subscribed => {
                 writer.send(&idle_refusal()).await;
                 break;
             }
@@ -169,6 +199,19 @@ fn idle_refusal() -> ServerMessage {
         IDLE_SESSION_REQUEST_ID.to_string(),
         ErrorPayload::new(PublicErrorCode::IpcProtocolError, IDLE_SESSION_MESSAGE),
     )
+}
+
+/// Read one topic, or wait forever when the session has not subscribed to it.
+///
+/// The `None` arm is pending, not disabled: a receiver filled in by a later
+/// subscribe is observed on the next pass of the session loop.
+async fn recv_topic(
+    receiver: &mut Option<broadcast::Receiver<BroadcastFrame>>,
+) -> std::result::Result<BroadcastFrame, RecvError> {
+    match receiver {
+        Some(receiver) => receiver.recv().await,
+        None => std::future::pending().await,
+    }
 }
 
 /// Forward one broadcast frame to the client.
