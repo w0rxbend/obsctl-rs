@@ -8,7 +8,7 @@ use tokio::io::BufReader;
 use tokio::net::UnixStream;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{OwnedSemaphorePermit, mpsc, oneshot, watch};
-use tracing::{debug, warn};
+use tracing::{Instrument, debug, debug_span, warn};
 
 use super::handlers::{SessionContext, handle_line};
 use super::writer::{SessionWriter, write_frame};
@@ -182,12 +182,16 @@ async fn forward_broadcast(
     topic: Topic,
     writer: &SessionWriter,
 ) -> SessionControl {
+    let span = debug_span!("ipc.session.forward", topic = topic.as_str());
     match result {
         Ok(msg) => {
-            writer.send(&msg).await;
+            // `Entered` is not `Send`, so the span is attached to the write
+            // future instead of held across the await.
+            writer.send(&msg).instrument(span).await;
             SessionControl::Continue
         }
         Err(RecvError::Lagged(n)) => {
+            let _entered = span.enter();
             warn!("{} broadcast lagged {n}", topic.as_str());
             SessionControl::Continue
         }

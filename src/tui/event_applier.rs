@@ -21,6 +21,8 @@ pub fn apply_server_message(model: &mut TuiModel, msg: ServerMessage) -> Redraw 
     let ServerMessage::Event { topic, data } = msg else {
         return Redraw::No;
     };
+    let span = tracing::debug_span!("tui.apply_message", topic = topic.as_str());
+    let _entered = span.enter();
 
     match topic {
         Topic::State => {

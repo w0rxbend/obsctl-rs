@@ -257,6 +257,8 @@ pub(super) fn draw(
     model: &TuiModel,
     hits: &mut Hitboxes,
 ) -> Result<()> {
+    let span = tracing::debug_span!("tui.draw");
+    let _entered = span.enter();
     terminal.draw(|f| *hits = render(f, model))?;
     Ok(())
 }

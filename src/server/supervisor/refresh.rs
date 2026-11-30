@@ -50,6 +50,7 @@ impl SnapshotRefresher {
     /// Fetch a full snapshot and publish it, reporting whether events landed
     /// while it was in flight — which means what was just published is already
     /// known to be behind and the caller should go round again.
+    #[tracing::instrument(name = "obs.refresh", skip_all, level = "debug")]
     async fn refresh_once(&self) -> Result<bool> {
         // Read before the first round-trip: everything below describes OBS as it
         // was at some point after this, and any event that lands in between is

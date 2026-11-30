@@ -49,6 +49,18 @@ predicates = "3"
 # `span-locations` gives its violation messages line numbers.
 syn = { version = "2", features = ["full", "visit"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
+# Plotters, rayon, and HTML reports stay off. `cargo test` runs one iteration
+# per bench; `cargo bench` is the full sample. `cargo_bench_support` is empty
+# on 0.5 and kept so that contract stays named.
+criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "broadcast_fanout"
+harness = false
+
+[[bench]]
+name = "tui_render"
+harness = false
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

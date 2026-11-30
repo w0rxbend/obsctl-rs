@@ -18,6 +18,9 @@ cargo test --test cli_integration                  # one integration test file
 cargo test --test server_integration name_of_test  # one test in that target
 cargo test --lib volume::                          # unit tests in a module
 cargo test -- --nocapture                          # show println!/tracing output
+cargo test --test soak_daemon -- --ignored --test-threads=1 --nocapture   # flood, churn, capacity; not in the fast gate
+cargo bench                                        # broadcast fan-out and TUI log pane
+cargo bench --no-run                               # compile the benches only
 ```
 
 There is no `rust-toolchain` pin; the crate is Rust **edition 2024** and expects a recent stable

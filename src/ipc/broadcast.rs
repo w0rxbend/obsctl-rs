@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 use tokio::sync::broadcast;
+use tracing::debug_span;
 
 use crate::ipc::protocol::{LogEvent, ObsEventPayload, ServerMessage, Topic};
 
@@ -36,6 +37,9 @@ impl BroadcastHub {
     /// Send `msg` on `topic`'s channel. Private: each public publisher builds
     /// the message for its own topic, so the topic is stated once.
     fn publish(&self, topic: Topic, msg: ServerMessage) {
+        let bytes = encoded_frame_bytes(&msg);
+        let span = debug_span!("state.broadcast", topic = topic.as_str(), bytes);
+        let _entered = span.enter();
         let _ = match topic {
             Topic::State => self.state_tx.send(msg),
             Topic::Events => self.events_tx.send(msg),
@@ -70,13 +74,128 @@ impl BroadcastHub {
     }
 }
 
+/// Encoded size of `msg`, for the broadcast span. Zero when debug spans are
+/// off, so a quiet process does not serialize every frame twice.
+fn encoded_frame_bytes(msg: &ServerMessage) -> u64 {
+    if !tracing::enabled!(tracing::Level::DEBUG) {
+        return 0;
+    }
+    serde_json::to_vec(msg)
+        .map(|encoded| encoded.len() as u64)
+        .unwrap_or(0)
+}
+
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
     use serde_json::json;
+    use tracing::Subscriber;
+    use tracing::field::{Field, Visit};
+    use tracing_subscriber::Layer;
+    use tracing_subscriber::layer::Context;
+    use tracing_subscriber::prelude::*;
+    use tracing_subscriber::registry;
 
     use crate::ipc::protocol::{LogEvent, LogLevel, ObsEventPayload, Topic};
 
     use super::*;
+
+    #[derive(Clone)]
+    struct SpanCapture {
+        names: Arc<Mutex<Vec<&'static str>>>,
+        bytes: Arc<Mutex<Option<u64>>>,
+        topic: Arc<Mutex<Option<String>>>,
+    }
+
+    impl SpanCapture {
+        fn new() -> Self {
+            Self {
+                names: Arc::new(Mutex::new(Vec::new())),
+                bytes: Arc::new(Mutex::new(None)),
+                topic: Arc::new(Mutex::new(None)),
+            }
+        }
+    }
+
+    struct FieldCapture<'a> {
+        bytes: &'a mut Option<u64>,
+        topic: &'a mut Option<String>,
+    }
+
+    impl Visit for FieldCapture<'_> {
+        fn record_u64(&mut self, field: &Field, value: u64) {
+            if field.name() == "bytes" {
+                *self.bytes = Some(value);
+            }
+        }
+
+        fn record_i64(&mut self, field: &Field, value: i64) {
+            if field.name() == "bytes" {
+                *self.bytes = Some(value as u64);
+            }
+        }
+
+        fn record_str(&mut self, field: &Field, value: &str) {
+            if field.name() == "topic" {
+                *self.topic = Some(value.to_string());
+            }
+        }
+
+        fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+            if field.name() == "topic" && self.topic.is_none() {
+                *self.topic = Some(format!("{value:?}"));
+            }
+        }
+    }
+
+    impl<S> Layer<S> for SpanCapture
+    where
+        S: Subscriber,
+    {
+        fn on_new_span(
+            &self,
+            attrs: &tracing::span::Attributes<'_>,
+            _id: &tracing::span::Id,
+            _ctx: Context<'_, S>,
+        ) {
+            self.names
+                .lock()
+                .expect("span names")
+                .push(attrs.metadata().name());
+            let mut bytes = self.bytes.lock().expect("span bytes");
+            let mut topic = self.topic.lock().expect("span topic");
+            attrs.record(&mut FieldCapture {
+                bytes: &mut bytes,
+                topic: &mut topic,
+            });
+        }
+    }
+
+    #[test]
+    fn publish_state_records_topic_and_bytes_on_the_broadcast_span() {
+        let capture = SpanCapture::new();
+        let subscriber = registry().with(capture.clone());
+        tracing::subscriber::with_default(subscriber, || {
+            let hub = BroadcastHub::new();
+            let _rx = hub.subscribe(Topic::State);
+            hub.publish_state(json!({"connected": false}));
+        });
+
+        let names = capture.names.lock().expect("span names");
+        assert!(
+            names.contains(&"state.broadcast"),
+            "publish opened {names:?}"
+        );
+        assert_eq!(
+            capture.topic.lock().expect("span topic").as_deref(),
+            Some("state")
+        );
+        assert!(
+            capture.bytes.lock().expect("span bytes").unwrap_or(0) > 0,
+            "broadcast span should record the encoded size"
+        );
+    }
 
     #[tokio::test]
     async fn publish_log_sends_typed_log_event_on_logs_topic() {
