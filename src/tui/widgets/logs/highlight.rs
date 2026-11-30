@@ -6,90 +6,108 @@ use ratatui::text::Span;
 use crate::tui::model::{LogResourceKind, ResourceIndex, TuiModel};
 use crate::tui::theme::Theme;
 
-pub(super) fn highlight_message(
-    message: &str,
+pub(super) fn highlight_message<'a>(
+    message: &'a str,
     model: &TuiModel,
     resources: &ResourceIndex,
-) -> Vec<Span<'static>> {
+) -> Vec<Span<'a>> {
+    let theme = model.appearance.theme;
     let mut spans = Vec::new();
     let mut cursor = 0;
-
     while cursor < message.len() {
         let rest = &message[cursor..];
-
-        if let Some((name, kind)) = resources
-            .entries()
-            .iter()
-            .find(|(name, _)| resource_matches(rest, name.as_str()))
-        {
-            spans.push(Span::styled(
-                rest[..name.len()].to_string(),
-                resource_style(*kind, model.appearance.theme),
-            ));
-            cursor += name.len();
-            continue;
-        }
-
-        let Some(ch) = rest.chars().next() else {
-            break;
-        };
-        if matches!(ch, '\'' | '"' | '`') {
-            let delimiter_len = ch.len_utf8();
-            let closing = rest[delimiter_len..]
-                .find(ch)
-                .map(|offset| delimiter_len + offset + delimiter_len)
-                .unwrap_or(rest.len());
-            let quoted = &rest[..closing];
-            let inner = quoted
-                .strip_prefix(ch)
-                .and_then(|value| value.strip_suffix(ch));
-            let style = inner
-                .and_then(|value| exact_resource_kind(value, resources))
-                .map(|kind| resource_style(kind, model.appearance.theme))
-                .unwrap_or_else(|| {
-                    Style::default()
-                        .fg(model.appearance.theme.accent_alt)
-                        .add_modifier(Modifier::ITALIC)
-                });
-            spans.push(Span::styled(quoted.to_string(), style));
-            cursor += closing;
-            continue;
-        }
-
-        if rest.starts_with("->") || rest.starts_with("=>") {
-            spans.push(Span::styled(
-                rest[..2].to_string(),
-                Style::default()
-                    .fg(model.appearance.theme.accent)
-                    .add_modifier(Modifier::BOLD),
-            ));
-            cursor += 2;
-            continue;
-        }
-
-        if is_token_char(ch) {
-            let token_len = rest
-                .char_indices()
-                .find(|(_, candidate)| !is_token_char(*candidate))
-                .map(|(index, _)| index)
-                .unwrap_or(rest.len());
-            let token = &rest[..token_len];
-            spans.push(Span::styled(
-                token.to_string(),
-                token_style(token, model.appearance.theme),
-            ));
-            cursor += token_len;
-            continue;
-        }
-
-        spans.push(Span::styled(
-            ch.to_string(),
-            Style::default().fg(model.appearance.theme.fg),
-        ));
-        cursor += ch.len_utf8();
+        let (len, style) = next_styled(rest, theme, resources);
+        debug_assert!(len > 0);
+        spans.push(Span::styled(&rest[..len], style));
+        cursor += len;
     }
-
     spans
+}
+
+fn next_styled(rest: &str, theme: Theme, resources: &ResourceIndex) -> (usize, Style) {
+    if let Some(styled) = non_plain(rest, theme, resources) {
+        return styled;
+    }
+    plain_run(rest, theme, resources)
+}
+
+fn non_plain(rest: &str, theme: Theme, resources: &ResourceIndex) -> Option<(usize, Style)> {
+    if let Some((len, kind)) = matched_resource(rest, resources) {
+        return Some((len, resource_style(kind, theme)));
+    }
+    if let Some(styled) = quoted_span(rest, theme, resources) {
+        return Some(styled);
+    }
+    if let Some(len) = arrow_len(rest) {
+        return Some((
+            len,
+            Style::default()
+                .fg(theme.accent)
+                .add_modifier(Modifier::BOLD),
+        ));
+    }
+    token_len(rest).map(|len| (len, token_style(&rest[..len], theme)))
+}
+
+fn matched_resource(rest: &str, resources: &ResourceIndex) -> Option<(usize, LogResourceKind)> {
+    let first = *rest.as_bytes().first()?;
+    resources
+        .candidates(first)
+        .find(|(name, _)| resource_matches(rest, name))
+        .map(|(name, kind)| (name.len(), *kind))
+}
+
+fn quoted_span(rest: &str, theme: Theme, resources: &ResourceIndex) -> Option<(usize, Style)> {
+    let delimiter = rest.chars().next()?;
+    if !matches!(delimiter, '\'' | '"' | '`') {
+        return None;
+    }
+    let delimiter_len = delimiter.len_utf8();
+    let len = rest[delimiter_len..]
+        .find(delimiter)
+        .map(|offset| delimiter_len + offset + delimiter_len)
+        .unwrap_or(rest.len());
+    let quoted = &rest[..len];
+    let inner = quoted
+        .strip_prefix(delimiter)
+        .and_then(|value| value.strip_suffix(delimiter));
+    let style = inner
+        .and_then(|value| exact_resource_kind(value, resources))
+        .map(|kind| resource_style(kind, theme))
+        .unwrap_or_else(|| {
+            Style::default()
+                .fg(theme.accent_alt)
+                .add_modifier(Modifier::ITALIC)
+        });
+    Some((len, style))
+}
+
+fn arrow_len(rest: &str) -> Option<usize> {
+    (rest.starts_with("->") || rest.starts_with("=>")).then_some(2)
+}
+
+fn token_len(rest: &str) -> Option<usize> {
+    let ch = rest.chars().next()?;
+    if !is_token_char(ch) {
+        return None;
+    }
+    Some(
+        rest.char_indices()
+            .find(|(_, candidate)| !is_token_char(*candidate))
+            .map(|(index, _)| index)
+            .unwrap_or(rest.len()),
+    )
+}
+
+fn plain_run(rest: &str, theme: Theme, resources: &ResourceIndex) -> (usize, Style) {
+    let mut end = 0;
+    for (index, ch) in rest.char_indices() {
+        if index > 0 && non_plain(&rest[index..], theme, resources).is_some() {
+            break;
+        }
+        end = index + ch.len_utf8();
+    }
+    (end, Style::default().fg(theme.fg))
 }
 
 fn resource_matches(candidate: &str, name: &str) -> bool {
@@ -106,10 +124,10 @@ fn resource_matches(candidate: &str, name: &str) -> bool {
 }
 
 fn exact_resource_kind(candidate: &str, resources: &ResourceIndex) -> Option<LogResourceKind> {
+    let first = *candidate.as_bytes().first()?;
     resources
-        .entries()
-        .iter()
-        .find(|(name, _)| candidate.eq_ignore_ascii_case(name.as_str()))
+        .candidates(first)
+        .find(|(name, _)| candidate.eq_ignore_ascii_case(name))
         .map(|(_, kind)| *kind)
 }
 

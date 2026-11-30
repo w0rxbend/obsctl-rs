@@ -57,7 +57,7 @@ pub fn render(f: &mut Frame, area: Rect, model: &TuiModel) {
     f.render_widget(List::new(items), inner);
 }
 
-fn log_line(entry: &TuiLogEntry, model: &TuiModel, resources: &ResourceIndex) -> Line<'static> {
+fn log_line<'a>(entry: &'a TuiLogEntry, model: &TuiModel, resources: &ResourceIndex) -> Line<'a> {
     let theme = model.appearance.theme;
     let time = format!(
         "{:02}:{:02}:{:02}",
@@ -91,7 +91,7 @@ fn log_line(entry: &TuiLogEntry, model: &TuiModel, resources: &ResourceIndex) ->
             style.add_modifier(ratatui::style::Modifier::BOLD),
         ),
     };
-    let mut spans = vec![
+    let mut spans: Vec<Span<'a>> = vec![
         Span::styled(format!(" {marker} "), style),
         Span::styled(time, Style::default().fg(theme.muted)),
         label_span,
@@ -156,7 +156,7 @@ mod tests {
         model
     }
 
-    fn span_for<'a>(spans: &'a [Span<'static>], content: &str) -> &'a Span<'static> {
+    fn span_for<'a, 's>(spans: &'a [Span<'s>], content: &str) -> &'a Span<'s> {
         spans
             .iter()
             .find(|span| span.content == content)
@@ -258,6 +258,47 @@ mod tests {
         // rather than "main" plus a leftover "-cam".
         let spans = highlight_message("main-cam is live", &model, model.resource_index());
         assert_eq!(spans[0].content, "main-cam");
+    }
+
+    #[test]
+    fn plain_character_runs_share_one_span() {
+        let model = TuiModel::default();
+        let spans = highlight_message("a  b", &model, model.resource_index());
+        let contents: Vec<&str> = spans.iter().map(|span| span.content.as_ref()).collect();
+        assert_eq!(contents, ["a", "  ", "b"]);
+    }
+
+    #[test]
+    fn plain_multibyte_run_stays_one_span_and_arrows_stay_split() {
+        let model = TuiModel::default();
+        let resources = model.resource_index();
+        let plain_spans = highlight_message("a — b", &model, resources);
+        let plain: Vec<&str> = plain_spans
+            .iter()
+            .map(|span| span.content.as_ref())
+            .collect();
+        assert_eq!(plain, ["a", " — ", "b"]);
+        let arrow_spans = highlight_message("a -> b", &model, resources);
+        let arrow: Vec<&str> = arrow_spans
+            .iter()
+            .map(|span| span.content.as_ref())
+            .collect();
+        assert_eq!(arrow, ["a", " ", "->", " ", "b"]);
+    }
+
+    #[test]
+    fn resource_match_ignores_ascii_case_of_the_first_letter() {
+        let mut model = TuiModel::default();
+        model.set_snapshot(ObsSnapshot {
+            scenes: vec![SceneState {
+                name: "main-cam".into(),
+                ..SceneState::default()
+            }],
+            ..ObsSnapshot::default()
+        });
+        let spans = highlight_message("MAIN-CAM is live", &model, model.resource_index());
+        assert_eq!(spans[0].content, "MAIN-CAM");
+        assert_eq!(spans[0].style.fg, Some(model.appearance.theme.accent));
     }
 
     #[test]
