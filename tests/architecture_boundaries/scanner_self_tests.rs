@@ -334,6 +334,13 @@ fn import_matchers_catch_direct_and_grouped_boundary_violations() {
     for import in ipc_imports {
         assert_rule_trips("R4", "src/domain/sample.rs", import);
     }
+    assert_rule_trips(
+        "R4",
+        "src/domain/sample.rs",
+        "use crate::error::ObsctlError;",
+    );
+    assert_rule_trips("R7", "src/ipc/sample.rs", "use crate::error::ObsctlError;");
+    assert_rule_trips("R8", "src/obs/sample.rs", "use crate::error::ObsctlError;");
 }
 
 fn assert_rule_trips(rule_id: &str, label: &str, import: &str) {

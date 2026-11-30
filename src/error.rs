@@ -1,8 +1,15 @@
-//! The crate's error kernel: one error type and its `Result` alias, shared by
-//! every context. Variant reuse across contexts is recorded in
-//! `docs/adr/0001-context-map.md`.
+//! The crate's error kernel: one aggregate error and its `Result` alias.
+//!
+//! `DomainError`, `ObsError`, and `IpcError` convert into [`ObsctlError`] here.
+//! Those modules do not import this one, so the dependency points at the
+//! contexts and never back.
 
 use thiserror::Error;
+
+use crate::domain::errors::DomainError;
+use crate::ipc::error::IpcError;
+use crate::ipc::protocol::PublicErrorCode;
+use crate::obs::error::ObsError;
 
 #[derive(Debug, Error)]
 pub enum ObsctlError {
@@ -69,8 +76,10 @@ pub enum ObsctlError {
     #[error("remote shutdown is not enabled in config")]
     ShutdownDisabled,
 
-    #[error("dump config failed: {0}")]
-    DumpConfigFailed(String),
+    /// A daemon fault that is not an OBS failure: a reply that would not
+    /// serialize, or a reconnect/shutdown channel whose receiver is already gone.
+    #[error("internal error: {0}")]
+    Internal(String),
 
     #[error("service install failed: {0}")]
     ServiceInstallFailed(String),
@@ -104,9 +113,86 @@ impl ObsctlError {
             Self::IpcProtocolError(_) | Self::IpcTimeout { .. } => 6,
             Self::AliasAmbiguous(_)
             | Self::ShutdownDisabled
-            | Self::DumpConfigFailed(_)
+            | Self::Internal(_)
             | Self::ServiceInstallFailed(_)
             | Self::Io(_) => 1,
+        }
+    }
+}
+
+impl From<DomainError> for ObsctlError {
+    fn from(error: DomainError) -> Self {
+        match error {
+            DomainError::SceneNotFound(target) => Self::SceneNotFound(target),
+            DomainError::AudioInputNotFound(target) => Self::AudioInputNotFound(target),
+            DomainError::AliasAmbiguous(target) => Self::AliasAmbiguous(target),
+            DomainError::CommandParse(detail) => Self::CommandParseError(detail),
+            DomainError::InvalidAlias(detail) => Self::ConfigInvalid(detail),
+        }
+    }
+}
+
+impl From<ObsError> for ObsctlError {
+    fn from(error: ObsError) -> Self {
+        match error {
+            ObsError::ConnectionFailed(message) => Self::ConnectionFailed(message),
+            ObsError::AuthenticationFailed => Self::AuthenticationFailed,
+            ObsError::ObsUnavailable => Self::ObsUnavailable,
+            ObsError::RequestTimeout => Self::RequestTimeout,
+            ObsError::ObsRequestFailed(message) => Self::ObsRequestFailed(message),
+        }
+    }
+}
+
+impl From<IpcError> for ObsctlError {
+    fn from(error: IpcError) -> Self {
+        match error {
+            IpcError::Connect { message, .. } => Self::IpcConnectionFailed(message),
+            IpcError::ServerUnavailable {
+                socket_path,
+                message,
+            } => Self::ServerUnavailable {
+                socket_path,
+                message,
+            },
+            IpcError::Protocol(message) => Self::IpcProtocolError(message),
+            IpcError::Timeout { seconds } => Self::IpcTimeout { seconds },
+            IpcError::Io(error) => Self::Io(error),
+        }
+    }
+}
+
+/// Collapse an internal error into the stable daemon IPC taxonomy.
+///
+/// This is the boundary where variants become wire-visible classes. Strings
+/// stay as each variant's `Display` unless a compatibility test documents a
+/// contract change. `exit_code_for_public_error_code` stays next to the wire
+/// enum; this function cannot, because the wire module must not depend on the
+/// aggregate.
+pub fn public_error_code(error: &ObsctlError) -> PublicErrorCode {
+    match error {
+        ObsctlError::ConfigNotFound(_) | ObsctlError::ConfigInvalid(_) => {
+            PublicErrorCode::ConfigInvalid
+        }
+        ObsctlError::ServerUnavailable { .. } | ObsctlError::IpcConnectionFailed(_) => {
+            PublicErrorCode::ServerUnavailable
+        }
+        ObsctlError::IpcProtocolError(_) => PublicErrorCode::IpcProtocolError,
+        ObsctlError::IpcTimeout { .. } => PublicErrorCode::IpcTimeout,
+        ObsctlError::ConnectionFailed(_)
+        | ObsctlError::AuthenticationFailed
+        | ObsctlError::ObsUnavailable => PublicErrorCode::ObsUnavailable,
+        ObsctlError::RequestTimeout => PublicErrorCode::RequestTimeout,
+        ObsctlError::ObsRequestFailed(_) => PublicErrorCode::ObsRequestFailed,
+        ObsctlError::SceneNotFound(_) => PublicErrorCode::SceneNotFound,
+        ObsctlError::AudioInputNotFound(_) => PublicErrorCode::AudioInputNotFound,
+        ObsctlError::ProfileNotFound(_) => PublicErrorCode::ProfileNotFound,
+        ObsctlError::SceneCollectionNotFound(_) => PublicErrorCode::SceneCollectionNotFound,
+        ObsctlError::AliasAmbiguous(_) => PublicErrorCode::AliasAmbiguous,
+        ObsctlError::CommandParseError(_) => PublicErrorCode::CommandParseError,
+        ObsctlError::ShutdownDisabled => PublicErrorCode::ShutdownDisabled,
+        ObsctlError::Internal(_) | ObsctlError::ServiceInstallFailed(_) | ObsctlError::Io(_) => {
+            PublicErrorCode::ServerError
         }
     }
 }
@@ -140,7 +226,7 @@ mod tests {
             ObsctlError::AliasAmbiguous(_) => {}
             ObsctlError::CommandParseError(_) => {}
             ObsctlError::ShutdownDisabled => {}
-            ObsctlError::DumpConfigFailed(_) => {}
+            ObsctlError::Internal(_) => {}
             ObsctlError::ServiceInstallFailed(_) => {}
             ObsctlError::Io(_) => {}
         }
@@ -237,9 +323,9 @@ mod tests {
                 "remote shutdown is not enabled",
             ),
             (
-                ObsctlError::DumpConfigFailed("write failed".to_string()),
+                ObsctlError::Internal("write failed".to_string()),
                 1,
-                "dump config failed",
+                "internal error",
             ),
             (
                 ObsctlError::ServiceInstallFailed("systemctl failed".to_string()),
@@ -273,5 +359,101 @@ mod tests {
         let msg = err.to_string();
         assert!(!msg.contains("password"), "error must not mention password");
         assert!(!msg.contains("secret"), "error must not mention secret");
+    }
+
+    #[test]
+    fn context_errors_keep_display_and_public_code() {
+        assert_same(
+            DomainError::SceneNotFound("main".to_string()),
+            "scene not found: main",
+            PublicErrorCode::SceneNotFound,
+        );
+        assert_same(
+            DomainError::AudioInputNotFound("mic".to_string()),
+            "audio input not found: mic",
+            PublicErrorCode::AudioInputNotFound,
+        );
+        assert_same(
+            DomainError::AliasAmbiguous("cam".to_string()),
+            "ambiguous target: cam",
+            PublicErrorCode::AliasAmbiguous,
+        );
+        assert_same(
+            DomainError::CommandParse("target blank".to_string()),
+            "command parse error: target blank",
+            PublicErrorCode::CommandParseError,
+        );
+        assert_same(
+            DomainError::InvalidAlias("duplicate scene alias: 'main'".to_string()),
+            "config invalid: duplicate scene alias: 'main'",
+            PublicErrorCode::ConfigInvalid,
+        );
+        assert_same(
+            ObsError::ConnectionFailed("closed".to_string()),
+            "connection failed: closed",
+            PublicErrorCode::ObsUnavailable,
+        );
+        assert_same(
+            ObsError::AuthenticationFailed,
+            "authentication failed",
+            PublicErrorCode::ObsUnavailable,
+        );
+        assert_same(
+            ObsError::ObsUnavailable,
+            "OBS unavailable",
+            PublicErrorCode::ObsUnavailable,
+        );
+        assert_same(
+            ObsError::RequestTimeout,
+            "request timed out",
+            PublicErrorCode::RequestTimeout,
+        );
+        assert_same(
+            ObsError::ObsRequestFailed("no scene".to_string()),
+            "OBS request failed: no scene",
+            PublicErrorCode::ObsRequestFailed,
+        );
+        assert_same(
+            IpcError::Connect {
+                kind: std::io::ErrorKind::ConnectionRefused,
+                message: "refused".to_string(),
+            },
+            "IPC connection failed: refused",
+            PublicErrorCode::ServerUnavailable,
+        );
+        assert_same(
+            IpcError::ServerUnavailable {
+                socket_path: "/tmp/obsctl.sock".to_string(),
+                message: "not listening".to_string(),
+            },
+            "server unavailable at /tmp/obsctl.sock: not listening",
+            PublicErrorCode::ServerUnavailable,
+        );
+        assert_same(
+            IpcError::Protocol("bad frame".to_string()),
+            "IPC protocol error: bad frame",
+            PublicErrorCode::IpcProtocolError,
+        );
+        assert_same(
+            IpcError::Timeout { seconds: 30 },
+            "daemon did not respond within 30s",
+            PublicErrorCode::IpcTimeout,
+        );
+        let io = IpcError::Io(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "disk failed",
+        ));
+        assert_same(io, "IO error: disk failed", PublicErrorCode::ServerError);
+    }
+
+    fn assert_same(
+        error: impl Into<ObsctlError> + std::fmt::Display,
+        display: &str,
+        code: PublicErrorCode,
+    ) {
+        assert_eq!(error.to_string(), display);
+        let aggregate = error.into();
+        assert_eq!(aggregate.to_string(), display);
+        assert_eq!(public_error_code(&aggregate), code);
     }
 }

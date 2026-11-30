@@ -1,15 +1,13 @@
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt};
 
-use crate::error::ObsctlError;
-use crate::error::Result;
+use crate::ipc::error::{IpcError, Result};
 use crate::ipc::protocol::MAX_IPC_LINE_BYTES;
 
 /// Serialize `value` as one JSON line, without the frame-size check.
 /// Senders use [`encode_framed`], which enforces `MAX_IPC_LINE_BYTES`; this is
 /// for tests and diagnostics that build frames by hand.
 pub fn encode(value: &impl serde::Serialize) -> Result<String> {
-    let mut s =
-        serde_json::to_string(value).map_err(|e| ObsctlError::IpcProtocolError(e.to_string()))?;
+    let mut s = serde_json::to_string(value).map_err(|e| IpcError::protocol(e.to_string()))?;
     s.push('\n');
     Ok(s)
 }
@@ -17,15 +15,15 @@ pub fn encode(value: &impl serde::Serialize) -> Result<String> {
 pub fn decode<T: serde::de::DeserializeOwned>(line: &str) -> Result<T> {
     let trimmed = line.trim_end_matches(['\n', '\r']);
     if trimmed.is_empty() {
-        return Err(ObsctlError::IpcProtocolError("empty IPC frame".to_string()));
+        return Err(IpcError::protocol("empty IPC frame"));
     }
-    serde_json::from_str(trimmed).map_err(|e| ObsctlError::IpcProtocolError(e.to_string()))
+    serde_json::from_str(trimmed).map_err(|e| IpcError::protocol(e.to_string()))
 }
 
 /// Why a value could not be turned into a frame the other side will accept.
 pub(crate) enum FrameEncodeError {
     /// The value itself could not be serialized.
-    Encode(ObsctlError),
+    Encode(IpcError),
     /// The frame is longer than one line is allowed to be. `len` is its size
     /// in bytes, for the caller's log line.
     Oversized { len: usize },

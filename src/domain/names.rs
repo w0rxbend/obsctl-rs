@@ -11,14 +11,14 @@
 //! Names OBS itself reports are not checked here. Trimming those would rename
 //! the resource before it was sent back.
 //!
-//! The functions below return the raw [`ValidationError`] rather than an
-//! [`ObsctlError`](crate::error::ObsctlError) on purpose. The same
+//! The functions below return the raw [`ValidationError`] rather than a
+//! [`DomainError`] on purpose. The same
 //! failure means different things depending on where it happened: a bad target
 //! in `:scene <name>` is a command the user mistyped, while a bad name in the
 //! config file is a broken config. Each caller therefore keeps its own
 //! mapping — and its own message prefix — and only the rule itself is shared.
 
-use crate::error::ObsctlError;
+use crate::domain::errors::DomainError;
 use crate::support::validation::{
     MAX_TARGET_TOKEN_LENGTH, ValidationError, trim_and_validate_token_with_max_len,
 };
@@ -56,15 +56,15 @@ impl ResourceKind {
 
     /// The error for a `target` of this kind that nothing answered to.
     ///
-    /// Which variant that is — [`ObsctlError::SceneNotFound`] or
-    /// [`ObsctlError::AudioInputNotFound`] — is the only thing that differs
+    /// Which variant that is — [`DomainError::SceneNotFound`] or
+    /// [`DomainError::AudioInputNotFound`] — is the only thing that differs
     /// between resolving a scene and resolving an audio input, so it is
     /// recorded here alongside the other per-kind wording rather than being
     /// passed around as a function pointer.
-    pub fn not_found(self, target: String) -> ObsctlError {
+    pub fn not_found(self, target: String) -> DomainError {
         match self {
-            ResourceKind::Scene => ObsctlError::SceneNotFound(target),
-            ResourceKind::AudioInput => ObsctlError::AudioInputNotFound(target),
+            ResourceKind::Scene => DomainError::SceneNotFound(target),
+            ResourceKind::AudioInput => DomainError::AudioInputNotFound(target),
         }
     }
 }
@@ -83,8 +83,8 @@ pub fn checked_name(value: &str) -> Result<String, ValidationError> {
 
 /// [`checked_name`] for a target typed as a command argument (the palette, the
 /// CLI): a bad one is a command the user mistyped, `CommandParseError`.
-pub fn checked_target(value: &str) -> Result<String, ObsctlError> {
-    checked_name(value).map_err(|error| ObsctlError::CommandParseError(format!("target {error}")))
+pub fn checked_target(value: &str) -> Result<String, DomainError> {
+    checked_name(value).map_err(|error| DomainError::CommandParse(format!("target {error}")))
 }
 
 /// [`checked_name`] plus case folding, for comparisons.
@@ -122,11 +122,11 @@ mod tests {
     fn not_found_uses_the_variant_for_the_kind() {
         assert!(matches!(
             ResourceKind::Scene.not_found("Main".to_string()),
-            ObsctlError::SceneNotFound(_)
+            DomainError::SceneNotFound(_)
         ));
         assert!(matches!(
             ResourceKind::AudioInput.not_found("Mic".to_string()),
-            ObsctlError::AudioInputNotFound(_)
+            DomainError::AudioInputNotFound(_)
         ));
     }
 

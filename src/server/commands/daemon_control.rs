@@ -24,12 +24,7 @@ impl CommandExecutor {
             reconnecting: self.obs.is_reconnecting(),
             last_error,
         };
-        // Not an OBS request at all. The variant is reused deliberately, for
-        // the reason spelled out in `cmd_shutdown_server`: a truthful new one
-        // would be a change to the public IPC contract.
-        serde_json::to_value(status).map_err(|e| {
-            ObsctlError::ObsRequestFailed(format!("failed to serialize server status: {e}"))
-        })
+        serialize_result(status, "server status")
     }
 
     pub(super) async fn cmd_obs_status(&self) -> Result<Value> {
@@ -47,15 +42,13 @@ impl CommandExecutor {
     }
 
     pub(super) async fn cmd_get_snapshot(&self) -> Result<Value> {
-        // Reusing `ObsRequestFailed` for a local failure, as in
-        // `cmd_server_status` above. Encoding runs under the read guard so
-        // the reply does not first clone every scene and input.
+        // Encoding runs under the read guard so the reply does not first
+        // clone every scene and input. A failure here is local: the snapshot
+        // never left this process.
         self.state
             .read(|snapshot| serde_json::to_value(snapshot))
             .await
-            .map_err(|e| {
-                ObsctlError::ObsRequestFailed(format!("failed to serialize snapshot: {e}"))
-            })
+            .map_err(|e| ObsctlError::Internal(format!("failed to serialize snapshot: {e}")))
     }
 
     /// Ask the supervisor to drop the current OBS connection and dial again.
@@ -80,15 +73,58 @@ impl CommandExecutor {
         }
         drop(config);
         self.log.info("Shutdown requested via IPC");
-        // Same reasoning as `cmd_reconnect_obs`: a send that nothing is left to
-        // receive means the daemon will not act on this, so the caller must not
-        // be told it worked. `ObsUnavailable` is reused rather than inventing an
-        // error code, because a new one would be a change to the public IPC
-        // contract (error code, exit code, README table, CLI mapping) for a
-        // case that only arises while the daemon is already on its way down.
+        // A send that nothing is left to receive means the daemon will not act
+        // on this, so the caller must not be told it worked. The supervisor is
+        // already gone; that is not OBS being down.
         self.shutdown_tx
             .send(true)
-            .map_err(|_| ObsctlError::ObsUnavailable)?;
+            .map_err(|_| ObsctlError::Internal("shutdown channel closed".to_string()))?;
         message_reply(reply_action::SHUTDOWN, "shutdown initiated", None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::sync::Arc;
+
+    use tokio::sync::Mutex as AsyncMutex;
+
+    use crate::config::model::Config;
+    use crate::ipc::broadcast::BroadcastHub;
+    use crate::ipc::client_registry::ClientRegistry;
+    use crate::server::commands::{CommandExecutor, CommandExecutorConfig};
+    use crate::server::shared::config_store::ConfigStore;
+    use crate::server::shared::obs_link::ObsLink;
+    use crate::server::shared::reconnect::reconnect_channel;
+    use crate::server::state::StateStore;
+
+    #[tokio::test]
+    async fn a_closed_shutdown_channel_is_an_internal_fault() {
+        let mut config = Config::default();
+        config.server.allow_remote_shutdown = true;
+        let hub = Arc::new(BroadcastHub::new());
+        let (reconnect, _reconnect_rx) = reconnect_channel();
+        let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+        drop(shutdown_rx);
+        let executor = CommandExecutor::new(CommandExecutorConfig {
+            state: StateStore::new(Arc::clone(&hub)),
+            obs: ObsLink::default(),
+            config: ConfigStore::new(Arc::new(AsyncMutex::new(config)), None),
+            socket_path: PathBuf::from("/tmp/obsctl-shutdown-test.sock"),
+            registry: ClientRegistry::new(),
+            reconnect,
+            shutdown_tx,
+            hub,
+        });
+
+        let error = executor.cmd_shutdown_server().await.unwrap_err();
+        assert_eq!(error.exit_code(), 1, "{error}");
+        assert!(error.to_string().starts_with("internal error:"), "{error}");
+        assert_eq!(
+            crate::error::public_error_code(&error),
+            crate::ipc::protocol::PublicErrorCode::ServerError,
+            "{error}"
+        );
     }
 }

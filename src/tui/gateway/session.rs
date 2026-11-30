@@ -23,14 +23,14 @@ impl TuiEventSession {
     }
 
     pub async fn next_event(&mut self) -> Result<ServerMessage> {
-        self.client.next_event().await
+        Ok(self.client.next_event().await?)
     }
 }
 
 /// Short-lived connection for sending a single command and reading a response.
 pub async fn send_command(path: &Path, payload: CommandPayload) -> Result<ServerMessage> {
     let mut client = IpcClient::connect(path).await?;
-    send_command_within_timeout(&mut client, payload).await
+    Ok(send_command_within_timeout(&mut client, payload).await?)
 }
 
 /// The task that forwards this TUI's event session into the event loop.

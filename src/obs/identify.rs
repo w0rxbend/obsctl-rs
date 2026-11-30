@@ -2,8 +2,7 @@
 //! the auth challenge), wait for Identified.
 
 use super::transport::{WsStream, read_ws_message};
-use crate::error::ObsctlError;
-use crate::error::Result;
+use crate::obs::error::{ObsError, Result};
 use crate::obs::protocol::{
     HelloData, IdentifyData, OPCODE_HELLO, OPCODE_IDENTIFIED, OPCODE_IDENTIFY, ObsMessage,
 };
@@ -32,13 +31,13 @@ pub(super) const EVENT_SUBSCRIPTIONS: u32 =
 pub(super) async fn read_hello(stream: &mut WsStream) -> Result<HelloData> {
     let hello_raw = read_ws_message(stream).await?;
     if hello_raw.op != OPCODE_HELLO {
-        return Err(ObsctlError::ConnectionFailed(format!(
+        return Err(ObsError::ConnectionFailed(format!(
             "expected Hello (opcode {}), got {}",
             OPCODE_HELLO, hello_raw.op
         )));
     }
     serde_json::from_value(hello_raw.d)
-        .map_err(|e| ObsctlError::ConnectionFailed(format!("invalid Hello: {e}")))
+        .map_err(|e| ObsError::ConnectionFailed(format!("invalid Hello: {e}")))
 }
 
 /// Build the `Identify` reply to a `Hello`.
@@ -56,7 +55,7 @@ pub(super) fn build_identify(hello: &HelloData, password: Option<&str>) -> Resul
             &auth.challenge,
         )),
         (None, None) => None,
-        (Some(_), None) | (None, Some(_)) => return Err(ObsctlError::AuthenticationFailed),
+        (Some(_), None) | (None, Some(_)) => return Err(ObsError::AuthenticationFailed),
     };
 
     Ok(ObsMessage {
@@ -66,7 +65,7 @@ pub(super) fn build_identify(hello: &HelloData, password: Option<&str>) -> Resul
             authentication,
             event_subscriptions: Some(EVENT_SUBSCRIPTIONS),
         })
-        .map_err(|e| ObsctlError::ConnectionFailed(format!("serialize Identify: {e}")))?,
+        .map_err(|e| ObsError::ConnectionFailed(format!("serialize Identify: {e}")))?,
     })
 }
 
@@ -75,7 +74,7 @@ pub(super) fn build_identify(hello: &HelloData, password: Option<&str>) -> Resul
 pub(super) async fn await_identified(stream: &mut WsStream) -> Result<()> {
     let identified_raw = read_ws_message(stream).await?;
     if identified_raw.op != OPCODE_IDENTIFIED {
-        return Err(ObsctlError::AuthenticationFailed);
+        return Err(ObsError::AuthenticationFailed);
     }
     Ok(())
 }
@@ -124,7 +123,7 @@ mod tests {
         };
         assert!(matches!(
             build_identify(&hello(Some(challenge)), None),
-            Err(ObsctlError::AuthenticationFailed)
+            Err(ObsError::AuthenticationFailed)
         ));
     }
 
@@ -132,7 +131,7 @@ mod tests {
     fn identify_fails_when_a_password_is_configured_but_obs_sends_no_challenge() {
         assert!(matches!(
             build_identify(&hello(None), Some("hunter2")),
-            Err(ObsctlError::AuthenticationFailed)
+            Err(ObsError::AuthenticationFailed)
         ));
     }
 }

@@ -821,7 +821,7 @@ Public error codes are stable and map to CLI exit codes as follows:
 | `SERVER_UNAVAILABLE` | Local daemon/socket connection failed before a valid command response, or the daemon refused the connection because 64 sessions were already open | 3 |
 | `OBS_UNAVAILABLE` | Daemon is reachable, but OBS is not currently connected or usable | 4 |
 | `REQUEST_TIMEOUT` | An OBS request exceeded `connection.request_timeout_ms` | 4 |
-| `OBS_REQUEST_FAILED` | OBS returned a request failure or the daemon could not process the OBS response | 4 |
+| `OBS_REQUEST_FAILED` | OBS returned a request failure, or the daemon could not decode the OBS response | 4 |
 | `SCENE_NOT_FOUND` | Scene target could not be resolved | 4 |
 | `AUDIO_INPUT_NOT_FOUND` | Audio input target could not be resolved | 4 |
 | `PROFILE_NOT_FOUND` | Profile target is not one OBS knows | 4 |
@@ -831,11 +831,13 @@ Public error codes are stable and map to CLI exit codes as follows:
 | `IPC_TIMEOUT` | The daemon accepted the connection but did not answer within 30s | 6 |
 | `IPC_PROTOCOL_ERROR` | IPC frame or response shape is invalid for the protocol | 6 |
 | `SHUTDOWN_DISABLED` | Remote daemon shutdown is disabled in config | 1 |
-| `SERVER_ERROR` | Generic daemon-side failure | 1 |
+| `SERVER_ERROR` | Generic daemon-side failure. A reply that could not be serialized, or a reconnect/shutdown channel whose receiver is already gone, is this code (exit 1). Those faults used to be reported as OBS errors (exit 4). The message starts with `internal error:` | 1 |
 
 `IPC_TIMEOUT` and `REQUEST_TIMEOUT` are also distinct, and the difference is which hop stalled. `REQUEST_TIMEOUT` is reported *by* the daemon when OBS did not answer *it*. `IPC_TIMEOUT` is produced by the client itself when the daemon accepted the connection and then did not answer at all — nothing arrives over IPC to report, so the client gives up after 30 seconds and exits 6 rather than blocking forever. The budget is deliberately far above anything the daemon does on purpose (`dump-config`, the slowest command, makes two OBS round trips plus a config write), because it exists to bound a wedged daemon, not to police a slow one.
 
-`REQUEST_TIMEOUT` and `OBS_UNAVAILABLE` are intentionally distinct. `OBS_UNAVAILABLE` means the daemon cannot currently make OBS requests because OBS is disconnected, authentication failed, or the OBS connection is otherwise unavailable. `REQUEST_TIMEOUT` means a request was attempted against OBS, but no matching response arrived before `connection.request_timeout_ms`.
+`REQUEST_TIMEOUT` and `OBS_UNAVAILABLE` are intentionally distinct. `OBS_UNAVAILABLE` means the daemon cannot currently make OBS requests because OBS is disconnected, authentication failed, or the OBS connection is otherwise unavailable. `REQUEST_TIMEOUT` means a request was attempted against OBS, but no matching response arrived before `connection.request_timeout_ms`. A closed reconnect or shutdown channel is not `OBS_UNAVAILABLE`: the supervisor is already gone, so the daemon reports `SERVER_ERROR`.
+
+A local serialization failure (server status, snapshot, or any other command reply) is also `SERVER_ERROR`, not `OBS_REQUEST_FAILED`. The JSON envelope is unchanged: `error.code` is `SERVER_ERROR` and `exit_code` is 1.
 
 Bad subscription topics are protocol failures. A subscribe request containing any topic outside `state`, `events`, or `logs` returns `IPC_PROTOCOL_ERROR` with a message naming the unknown topic; `INVALID_TOPIC` is not emitted by the frozen wire contract.
 

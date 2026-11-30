@@ -1,9 +1,10 @@
-//! The public error-code taxonomy: wire codes, CLI exit codes, and the mapping from
-//! internal errors.
+//! The public error-code taxonomy: wire codes and CLI exit codes.
+//!
+//! The mapping from the aggregate error lives beside that aggregate, so this
+//! module does not depend on it.
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::ObsctlError;
 use crate::support::redaction::redact_and_strip_controls;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -175,7 +176,7 @@ impl PublicErrorCode {
     /// CLI exit code used when a proxy command receives this public IPC error.
     ///
     /// This mapping intentionally describes daemon-reachable failures. Local
-    /// commands and startup failures use `ObsctlError::exit_code()` because
+    /// commands and startup failures use the aggregate error's `exit_code()` because
     /// their process context can classify failures differently before any IPC
     /// response exists.
     pub fn exit_code(self) -> i32 {
@@ -188,49 +189,12 @@ impl PublicErrorCode {
             .find(|spec| spec.wire == code)
             .map(|spec| spec.code)
     }
-
-    /// Convert an internal error into the public daemon IPC error taxonomy.
-    ///
-    /// This is the boundary where internal variants are collapsed into stable
-    /// wire-visible classes. Preserve existing strings unless a compatibility
-    /// test documents an intentional public contract change.
-    ///
-    /// Private on purpose: `public_error_code` is the single public entry.
-    fn from_obsctl_error(error: &ObsctlError) -> Self {
-        match error {
-            ObsctlError::ConfigNotFound(_) | ObsctlError::ConfigInvalid(_) => Self::ConfigInvalid,
-            ObsctlError::ServerUnavailable { .. } | ObsctlError::IpcConnectionFailed(_) => {
-                Self::ServerUnavailable
-            }
-            ObsctlError::IpcProtocolError(_) => Self::IpcProtocolError,
-            ObsctlError::IpcTimeout { .. } => Self::IpcTimeout,
-            ObsctlError::ConnectionFailed(_)
-            | ObsctlError::AuthenticationFailed
-            | ObsctlError::ObsUnavailable => Self::ObsUnavailable,
-            ObsctlError::RequestTimeout => Self::RequestTimeout,
-            ObsctlError::ObsRequestFailed(_) => Self::ObsRequestFailed,
-            ObsctlError::SceneNotFound(_) => Self::SceneNotFound,
-            ObsctlError::AudioInputNotFound(_) => Self::AudioInputNotFound,
-            ObsctlError::ProfileNotFound(_) => Self::ProfileNotFound,
-            ObsctlError::SceneCollectionNotFound(_) => Self::SceneCollectionNotFound,
-            ObsctlError::AliasAmbiguous(_) => Self::AliasAmbiguous,
-            ObsctlError::CommandParseError(_) => Self::CommandParseError,
-            ObsctlError::ShutdownDisabled => Self::ShutdownDisabled,
-            ObsctlError::DumpConfigFailed(_)
-            | ObsctlError::ServiceInstallFailed(_)
-            | ObsctlError::Io(_) => Self::ServerError,
-        }
-    }
 }
 
 impl std::fmt::Display for PublicErrorCode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
     }
-}
-
-pub fn public_error_code(error: &ObsctlError) -> PublicErrorCode {
-    PublicErrorCode::from_obsctl_error(error)
 }
 
 pub fn exit_code_for_public_error_code(code: &str) -> i32 {

@@ -18,12 +18,11 @@ use tokio::sync::mpsc;
 use tracing::debug;
 
 use self::reply::message_reply;
+use crate::error::public_error_code;
 use crate::ipc::broadcast::BroadcastHub;
 use crate::ipc::client_registry::ClientRegistry;
 use crate::ipc::dispatch::{CommandDispatch, CommandOutcome};
-use crate::ipc::protocol::{
-    CommandPayload, ErrorPayload, ServerCommand, public_error_code, reply_action,
-};
+use crate::ipc::protocol::{CommandPayload, ErrorPayload, ServerCommand, reply_action};
 use crate::server::commands::args::{parse_server_command, validate_payload};
 use crate::server::log_relay::{ServerLog, targets};
 use crate::server::shared::config_store::ConfigStore;

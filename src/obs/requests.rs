@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde_json::json;
 
 use crate::domain::volume::is_valid_multiplier;
-use crate::error::ObsctlError;
+use crate::obs::error::ObsError;
 use crate::obs::protocol::RequestData;
 use crate::obs::validation::validate_obs_name;
 
@@ -30,12 +30,12 @@ fn req_with(type_: &str, data: serde_json::Value) -> RequestData {
     }
 }
 
-type RequestResult<T> = Result<T, ObsctlError>;
+type RequestResult<T> = Result<T, ObsError>;
 
 fn validate_name(name: &str, field: &str) -> RequestResult<String> {
     validate_obs_name(name)
         .map(str::to_owned)
-        .map_err(|error| ObsctlError::ObsRequestFailed(format!("{field} must be valid: {error}")))
+        .map_err(|error| ObsError::ObsRequestFailed(format!("{field} must be valid: {error}")))
 }
 
 /// A request whose payload is a single validated name, e.g.
@@ -87,7 +87,7 @@ pub fn get_input_volume(input_name: &str) -> RequestResult<RequestData> {
 
 pub fn set_input_volume(input_name: &str, volume_mul: f64) -> RequestResult<RequestData> {
     if !is_valid_multiplier(volume_mul) {
-        return Err(ObsctlError::ObsRequestFailed(
+        return Err(ObsError::ObsRequestFailed(
             "inputVolumeMul must be finite and non-negative".to_string(),
         ));
     }

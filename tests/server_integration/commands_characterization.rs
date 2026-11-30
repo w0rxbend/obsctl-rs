@@ -376,7 +376,7 @@ async fn reconnect_obs_makes_the_supervisor_connect_again() {
 }
 
 #[tokio::test]
-async fn reconnect_obs_without_a_supervisor_answers_obs_unavailable() {
+async fn reconnect_obs_without_a_supervisor_is_an_internal_fault() {
     let dir = TempDir::new().unwrap();
     let daemon = TestDaemon::new(&dir).start().await;
     let mut client = daemon.client().await;
@@ -384,8 +384,8 @@ async fn reconnect_obs_without_a_supervisor_answers_obs_unavailable() {
     let code = send_err(&mut client, "reconnect_obs", Value::Null).await;
 
     assert_eq!(
-        code, "OBS_UNAVAILABLE",
-        "nothing is left to act on the request"
+        code, "SERVER_ERROR",
+        "a closed reconnect channel is a daemon fault, not OBS being down"
     );
 }
 

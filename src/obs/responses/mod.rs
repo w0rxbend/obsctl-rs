@@ -12,7 +12,7 @@ use serde_json::Value;
 use tracing::warn;
 
 use crate::domain::volume::is_valid_multiplier;
-use crate::error::{ObsctlError, Result};
+use crate::obs::error::{ObsError, Result};
 use crate::obs::validation::validate_obs_name;
 
 use self::names::{extract_resource_names, extract_string_array};
@@ -35,13 +35,13 @@ pub fn current_program_scene(response: &Value) -> Result<String> {
         .and_then(|v| v.as_str())
         .ok_or_else(|| {
             warn!("Malformed GetCurrentProgramScene response: missing `currentProgramSceneName`");
-            ObsctlError::ObsRequestFailed(
+            ObsError::ObsRequestFailed(
                 "GetCurrentProgramScene response missing `currentProgramSceneName`".to_string(),
             )
         })?;
     validate_obs_name(current_scene)
         .map(str::to_owned)
-        .map_err(|error| ObsctlError::ObsRequestFailed(format!("currentProgramSceneName {error}")))
+        .map_err(|error| ObsError::ObsRequestFailed(format!("currentProgramSceneName {error}")))
 }
 
 /// The two "list plus current selection" replies, which are read alike and

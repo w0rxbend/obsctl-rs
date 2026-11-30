@@ -10,8 +10,7 @@ use tracing::{debug, warn};
 use super::identify::{await_identified, build_identify, read_hello};
 use super::pending::{fail_all_pending, prune_closed};
 use super::transport::{WsSink, WsStream, decode_frame, encode_request};
-use crate::error::ObsctlError;
-use crate::error::Result;
+use crate::obs::error::{ObsError, Result};
 use crate::obs::events::ObsEvent;
 use crate::obs::events::decode::{EventPayload, translate_event};
 use crate::obs::protocol::{
@@ -33,7 +32,7 @@ pub struct ObsClient {
 
 impl ObsClient {
     /// Send a request and wait for the response data.
-    /// Returns `ObsctlError::RequestTimeout` if no response arrives within the configured timeout.
+    /// Returns `ObsError::RequestTimeout` if no response arrives within the configured timeout.
     pub async fn request(&self, req: RequestData) -> Result<Value> {
         let (reply_tx, reply_rx) = oneshot::channel();
         self.sender
@@ -42,14 +41,14 @@ impl ObsClient {
                 reply: reply_tx,
             })
             .await
-            .map_err(|_| ObsctlError::ObsUnavailable)?;
+            .map_err(|_| ObsError::ObsUnavailable)?;
 
         match tokio::time::timeout(Duration::from_millis(self.request_timeout_ms), reply_rx).await {
             Ok(Ok(result)) => result,
-            Ok(Err(_)) => Err(ObsctlError::ObsUnavailable),
+            Ok(Err(_)) => Err(ObsError::ObsUnavailable),
             // The receiver is dropped here, which closes the oneshot. The
             // client task drops that closed sender on the next insert.
-            Err(_timeout) => Err(ObsctlError::RequestTimeout),
+            Err(_timeout) => Err(ObsError::RequestTimeout),
         }
     }
 }
@@ -78,10 +77,10 @@ pub async fn handshake(
 
     let identify = build_identify(&hello, password)?;
     let identify_json = serde_json::to_string(&identify)
-        .map_err(|e| ObsctlError::ConnectionFailed(format!("serialize: {e}")))?;
+        .map_err(|e| ObsError::ConnectionFailed(format!("serialize: {e}")))?;
     sink.send(Message::Text(identify_json))
         .await
-        .map_err(|e| ObsctlError::ConnectionFailed(e.to_string()))?;
+        .map_err(|e| ObsError::ConnectionFailed(e.to_string()))?;
 
     await_identified(&mut stream).await?;
 
@@ -142,7 +141,7 @@ async fn run_client_task(
                 };
 
                 if sink.send(Message::Text(text)).await.is_err() {
-                    let _ = reply.send(Err(ObsctlError::ConnectionFailed("WebSocket send failed".to_string())));
+                    let _ = reply.send(Err(ObsError::ConnectionFailed("WebSocket send failed".to_string())));
                     fail_all_pending(&mut pending, "WebSocket closed");
                     break;
                 }
@@ -201,7 +200,7 @@ async fn dispatch_message(
                         .request_status
                         .comment
                         .unwrap_or_else(|| format!("code {}", resp.request_status.code));
-                    let _ = reply.send(Err(ObsctlError::ObsRequestFailed(comment)));
+                    let _ = reply.send(Err(ObsError::ObsRequestFailed(comment)));
                 }
             }
         }

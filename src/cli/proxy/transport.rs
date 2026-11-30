@@ -8,6 +8,7 @@ use tokio::runtime::Runtime;
 use super::report::print_envelope;
 use crate::domain::names::checked_target;
 use crate::error::ObsctlError;
+use crate::ipc::error::IpcError;
 use crate::ipc::protocol::{CommandPayload, ServerMessage, validate_command_name};
 use crate::ipc::unix_client::{IpcClient, send_command_within_timeout};
 use crate::service::hints::{INSTALL_SERVICE, START_DAEMON, SYSTEMCTL_ENABLE};
@@ -27,15 +28,17 @@ impl ProxyCtx {
             IpcClient::connect(&self.socket_path)
                 .await
                 .map_err(|error| match error {
-                    ObsctlError::ServerUnavailable { socket_path, .. } => {
+                    IpcError::ServerUnavailable { socket_path, .. } => {
                         ObsctlError::ServerUnavailable {
                             socket_path,
                             message: server_unavailable_hint(),
                         }
                     }
-                    other => other,
+                    other => other.into(),
                 })?;
-        send_command_within_timeout(&mut client, payload).await
+        send_command_within_timeout(&mut client, payload)
+            .await
+            .map_err(ObsctlError::from)
     }
 
     /// Send `payload`, then hand a successful result to `render`.
@@ -108,7 +111,7 @@ pub struct ProxyCtx {
 /// Applied by `cli::router::proxy_payload` before a payload is built, so a bad
 /// target is rejected without opening a connection to the daemon.
 pub(crate) fn sanitize_target_arg(value: &str) -> Result<String, ObsctlError> {
-    checked_target(value)
+    checked_target(value).map_err(ObsctlError::from)
 }
 
 #[cfg(test)]

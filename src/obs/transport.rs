@@ -3,8 +3,7 @@
 use futures_util::StreamExt;
 use tokio_tungstenite::tungstenite::Message;
 
-use crate::error::ObsctlError;
-use crate::error::Result;
+use crate::obs::error::{ObsError, Result};
 use crate::obs::protocol::{OPCODE_REQUEST, ObsMessage, RequestData};
 
 pub(super) type WsSink = futures_util::stream::SplitSink<
@@ -27,13 +26,13 @@ pub(super) fn decode_frame(msg: Message) -> Option<Result<ObsMessage>> {
         Message::Text(text) => serde_json::from_str::<ObsMessage>(&text),
         Message::Binary(bin) => serde_json::from_slice::<ObsMessage>(&bin),
         Message::Close(_) => {
-            return Some(Err(ObsctlError::ConnectionFailed(
+            return Some(Err(ObsError::ConnectionFailed(
                 "WebSocket closed by peer".to_string(),
             )));
         }
         Message::Ping(_) | Message::Pong(_) | Message::Frame(_) => return None,
     };
-    Some(parsed.map_err(|e| ObsctlError::ConnectionFailed(format!("parse obs message: {e}"))))
+    Some(parsed.map_err(|e| ObsError::ConnectionFailed(format!("parse obs message: {e}"))))
 }
 
 pub(crate) async fn read_ws_message(stream: &mut WsStream) -> Result<ObsMessage> {
@@ -44,23 +43,22 @@ pub(crate) async fn read_ws_message(stream: &mut WsStream) -> Result<ObsMessage>
                     return decoded;
                 }
             }
-            Err(e) => return Err(ObsctlError::ConnectionFailed(e.to_string())),
+            Err(e) => return Err(ObsError::ConnectionFailed(e.to_string())),
         }
     }
-    Err(ObsctlError::ConnectionFailed(
+    Err(ObsError::ConnectionFailed(
         "WebSocket stream ended".to_string(),
     ))
 }
 
 /// Serializes one request into the obs-websocket op-6 (Request) frame text.
 pub(super) fn encode_request(request: &RequestData) -> Result<String> {
-    let d =
-        serde_json::to_value(request).map_err(|e| ObsctlError::ObsRequestFailed(e.to_string()))?;
+    let d = serde_json::to_value(request).map_err(|e| ObsError::ObsRequestFailed(e.to_string()))?;
     serde_json::to_string(&ObsMessage {
         op: OPCODE_REQUEST,
         d,
     })
-    .map_err(|e| ObsctlError::ObsRequestFailed(e.to_string()))
+    .map_err(|e| ObsError::ObsRequestFailed(e.to_string()))
 }
 
 #[cfg(test)]

@@ -1,8 +1,7 @@
 use std::collections::HashSet;
 
+use super::errors::{DomainError, Result};
 use super::names::{ResourceKind, normalized_name};
-use crate::error::ObsctlError;
-use crate::error::Result;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AliasEntry {
@@ -18,7 +17,7 @@ pub struct AliasEntry {
 /// caller has no particular kind of resource in hand.
 fn normalized_token(value: &str) -> Result<String> {
     normalized_name(value)
-        .map_err(|error| ObsctlError::ConfigInvalid(format!("alias or shortcut {error}")))
+        .map_err(|error| DomainError::InvalidAlias(format!("alias or shortcut {error}")))
 }
 
 /// The comparison form of an alias or shortcut read out of the config file.
@@ -28,7 +27,7 @@ fn normalized_token(value: &str) -> Result<String> {
 /// `audio.inputs:` and saying so is what lets the user find it.
 pub fn normalize_alias_or_shortcut(value: &str, kind: ResourceKind) -> Result<String> {
     normalized_name(value).map_err(|error| {
-        ObsctlError::ConfigInvalid(format!("{} aliases/shortcuts {error}", kind.label()))
+        DomainError::InvalidAlias(format!("{} aliases/shortcuts {error}", kind.label()))
     })
 }
 
@@ -42,7 +41,7 @@ pub fn normalize_alias_or_shortcut(value: &str, kind: ResourceKind) -> Result<St
 ///
 /// This lives next to [`resolve`] because it is the same rule seen from the
 /// other side. `resolve` refuses to guess between two entries a target could
-/// equally have meant and reports [`ObsctlError::AliasAmbiguous`]; checking
+/// equally have meant and reports `AliasAmbiguous`; checking
 /// uniqueness when a config is loaded or rewritten is what keeps a user from
 /// ever reaching that error. Config validation and the dump-config merge both
 /// call this one function, so a correction to the check reaches both.
@@ -58,14 +57,14 @@ pub fn ensure_unique_aliases_and_shortcuts<'a>(
         if let Some(alias) = alias
             && !aliases.insert(normalize_alias_or_shortcut(alias, kind)?)
         {
-            return Err(ObsctlError::ConfigInvalid(format!(
+            return Err(DomainError::InvalidAlias(format!(
                 "duplicate {label} alias: '{alias}'"
             )));
         }
         if let Some(shortcut) = shortcut
             && !shortcuts.insert(normalize_alias_or_shortcut(shortcut, kind)?)
         {
-            return Err(ObsctlError::ConfigInvalid(format!(
+            return Err(DomainError::InvalidAlias(format!(
                 "duplicate {label} shortcut: '{shortcut}'"
             )));
         }
@@ -171,7 +170,7 @@ fn unique_case_insensitive_match<'a>(
             continue;
         }
         if matched.is_some() {
-            return Err(ObsctlError::AliasAmbiguous(raw_target.to_string()));
+            return Err(DomainError::AliasAmbiguous(raw_target.to_string()));
         }
         matched = Some(entry);
     }
@@ -242,7 +241,7 @@ mod tests {
         let entries = vec![entry("Main Scene", None, None)];
         assert!(matches!(
             resolve("Other", &entries, ResourceKind::Scene),
-            Err(ObsctlError::SceneNotFound(_))
+            Err(DomainError::SceneNotFound(_))
         ));
     }
 
@@ -275,11 +274,11 @@ mod tests {
         let entries = vec![entry("Main", None, None)];
         assert!(matches!(
             resolve("2", &entries, ResourceKind::Scene),
-            Err(ObsctlError::SceneNotFound(_))
+            Err(DomainError::SceneNotFound(_))
         ));
         assert!(matches!(
             resolve("0", &entries, ResourceKind::Scene),
-            Err(ObsctlError::SceneNotFound(_))
+            Err(DomainError::SceneNotFound(_))
         ));
     }
 
@@ -302,7 +301,7 @@ mod tests {
         let entries = vec![entry("Mic", None, None)];
         assert!(matches!(
             resolve("1", &entries, ResourceKind::AudioInput),
-            Err(ObsctlError::AudioInputNotFound(_))
+            Err(DomainError::AudioInputNotFound(_))
         ));
     }
 
@@ -315,7 +314,7 @@ mod tests {
         ];
         assert!(matches!(
             resolve("cam", &entries, ResourceKind::Scene),
-            Err(ObsctlError::AliasAmbiguous(_))
+            Err(DomainError::AliasAmbiguous(_))
         ));
     }
 
@@ -342,7 +341,7 @@ mod tests {
         let entries = vec![entry("Main Scene", Some("main"), None)];
         assert!(matches!(
             resolve("main\t", &entries, ResourceKind::Scene),
-            Err(ObsctlError::ConfigInvalid(_))
+            Err(DomainError::InvalidAlias(_))
         ));
     }
 
@@ -350,7 +349,7 @@ mod tests {
     fn reject_alias_with_control_character() {
         assert!(matches!(
             normalize_alias_or_shortcut("bad\talias", ResourceKind::Scene),
-            Err(ObsctlError::ConfigInvalid(_))
+            Err(DomainError::InvalidAlias(_))
         ));
     }
 
@@ -359,7 +358,7 @@ mod tests {
         let value = "a".repeat(crate::support::validation::MAX_TARGET_TOKEN_LENGTH + 1);
         assert!(matches!(
             normalize_alias_or_shortcut(&value, ResourceKind::Scene),
-            Err(ObsctlError::ConfigInvalid(_))
+            Err(DomainError::InvalidAlias(_))
         ));
     }
 
@@ -368,7 +367,7 @@ mod tests {
         let entries: Vec<AliasEntry> = vec![];
         assert!(matches!(
             resolve("Mic", &entries, ResourceKind::AudioInput),
-            Err(ObsctlError::AudioInputNotFound(_))
+            Err(DomainError::AudioInputNotFound(_))
         ));
     }
 
@@ -380,7 +379,7 @@ mod tests {
         let entries = vec![entry("Main Scene", None, Some("m"))];
         assert!(matches!(
             resolve("M", &entries, ResourceKind::Scene),
-            Err(ObsctlError::SceneNotFound(_))
+            Err(DomainError::SceneNotFound(_))
         ));
         assert_eq!(
             resolve("m", &entries, ResourceKind::Scene).unwrap(),
@@ -397,7 +396,7 @@ mod tests {
             entry("Scene B", Some("Cam"), None),
         ];
         match resolve(" cAm ", &entries, ResourceKind::Scene).err() {
-            Some(ObsctlError::AliasAmbiguous(target)) => assert_eq!(target, " cAm "),
+            Some(DomainError::AliasAmbiguous(target)) => assert_eq!(target, " cAm "),
             other => panic!("expected AliasAmbiguous, got {other:?}"),
         }
     }
@@ -484,7 +483,7 @@ mod tests {
         );
         assert!(matches!(
             resolve("3", &entries, ResourceKind::Scene),
-            Err(ObsctlError::SceneNotFound(_))
+            Err(DomainError::SceneNotFound(_))
         ));
     }
 

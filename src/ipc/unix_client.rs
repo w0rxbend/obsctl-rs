@@ -9,7 +9,7 @@ use tokio::{
 };
 
 use crate::{
-    error::{ObsctlError, Result},
+    ipc::error::{IpcError, Result},
     ipc::socket_path::ensure_socket_file,
     ipc::socket_path::validate_socket_path,
     ipc::{
@@ -54,7 +54,7 @@ impl UnmatchedFrames {
     fn record(&mut self) -> Result<()> {
         self.count += 1;
         if self.count > MAX_UNMATCHED_IPC_RESPONSES {
-            return Err(ObsctlError::IpcProtocolError(format!(
+            return Err(IpcError::protocol(format!(
                 "too many unmatched IPC frames waiting for {}",
                 self.waiting_for
             )));
@@ -119,8 +119,8 @@ fn next_request_id() -> String {
 /// the token error's own wire text.
 const MALFORMED_RESPONSE_ID: &str = "malformed response id";
 
-fn malformed_response_id(error: impl std::fmt::Display) -> ObsctlError {
-    ObsctlError::IpcProtocolError(format!("{MALFORMED_RESPONSE_ID}: {error}"))
+fn malformed_response_id(error: impl std::fmt::Display) -> IpcError {
+    IpcError::protocol(format!("{MALFORMED_RESPONSE_ID}: {error}"))
 }
 
 /// How long a client waits for the daemon's answer before giving up.
@@ -145,7 +145,7 @@ pub async fn send_command_within_timeout(
 ) -> Result<ServerMessage> {
     match tokio::time::timeout(IPC_RESPONSE_TIMEOUT, client.send_command(payload)).await {
         Ok(result) => result,
-        Err(_) => Err(ObsctlError::IpcTimeout {
+        Err(_) => Err(IpcError::Timeout {
             seconds: IPC_RESPONSE_TIMEOUT.as_secs(),
         }),
     }
@@ -168,29 +168,31 @@ pub struct IpcClient {
 impl IpcClient {
     pub async fn connect(path: &Path) -> Result<Self> {
         if let Err(error) = validate_socket_path(path) {
-            return Err(ObsctlError::IpcConnectionFailed(format!(
-                "unsafe socket path: {error}"
-            )));
+            return Err(IpcError::connect(
+                std::io::ErrorKind::Other,
+                format!("unsafe socket path: {error}"),
+            ));
         }
 
         if let Err(error) = ensure_socket_file(path) {
             if error.kind() == std::io::ErrorKind::InvalidInput {
-                return Err(ObsctlError::IpcConnectionFailed(
-                    "socket path is not a Unix socket".to_string(),
+                return Err(IpcError::connect(
+                    error.kind(),
+                    "socket path is not a Unix socket",
                 ));
             } else if error.kind() != std::io::ErrorKind::NotFound {
-                return Err(ObsctlError::IpcConnectionFailed(error.to_string()));
+                return Err(IpcError::connect(error.kind(), error.to_string()));
             }
         }
 
         let stream = UnixStream::connect(path).await.map_err(|error| {
             if daemon_absent(error.kind()) {
-                ObsctlError::ServerUnavailable {
+                IpcError::ServerUnavailable {
                     socket_path: path.display().to_string(),
                     message: error.to_string(),
                 }
             } else {
-                ObsctlError::IpcConnectionFailed(error.to_string())
+                IpcError::connect(error.kind(), error.to_string())
             }
         })?;
         let (reader, writer) = stream.into_split();
@@ -212,25 +214,23 @@ impl IpcClient {
         let frame_name = awaiting.frame_name();
         match self.frames.next_frame().await {
             Ok(Some(frame)) => Ok(frame),
-            Ok(None) => Err(ObsctlError::IpcProtocolError(closed_error.to_string())),
-            Err(FrameError::Oversized) => Err(ObsctlError::IpcProtocolError(format!(
-                "{frame_name} frame too large",
-            ))),
-            Err(FrameError::MissingDelimiter) => Err(ObsctlError::IpcProtocolError(format!(
+            Ok(None) => Err(IpcError::protocol(closed_error.to_string())),
+            Err(FrameError::Oversized) => {
+                Err(IpcError::protocol(format!("{frame_name} frame too large",)))
+            }
+            Err(FrameError::MissingDelimiter) => Err(IpcError::protocol(format!(
                 "{frame_name} frame missing newline delimiter",
             ))),
-            Err(FrameError::NotUtf8(_)) => Err(ObsctlError::IpcProtocolError(format!(
+            Err(FrameError::NotUtf8(_)) => Err(IpcError::protocol(format!(
                 "{frame_name} frame is not valid utf-8"
             ))),
             // A socket that fails part-way through a frame has left behind a
             // frame that can never be completed; one that fails before any of
             // it arrived is the peer hanging up between frames.
-            Err(FrameError::Io(_)) if self.frames.has_partial_frame() => {
-                Err(ObsctlError::IpcProtocolError(format!(
-                    "{frame_name} frame missing newline delimiter"
-                )))
-            }
-            Err(FrameError::Io(_)) => Err(ObsctlError::IpcProtocolError(closed_error.to_string())),
+            Err(FrameError::Io(_)) if self.frames.has_partial_frame() => Err(IpcError::protocol(
+                format!("{frame_name} frame missing newline delimiter"),
+            )),
+            Err(FrameError::Io(_)) => Err(IpcError::protocol(closed_error.to_string())),
         }
     }
 
@@ -243,14 +243,12 @@ impl IpcClient {
     async fn send_frame(&mut self, msg: &ClientMessage) -> Result<()> {
         let encoded = encode_framed(msg).map_err(|error| match error {
             FrameEncodeError::Encode(error) => error,
-            FrameEncodeError::Oversized { .. } => {
-                ObsctlError::IpcProtocolError("request frame too large".to_string())
-            }
+            FrameEncodeError::Oversized { .. } => IpcError::protocol("request frame too large"),
         })?;
         self.writer
             .write_all(encoded.as_bytes())
             .await
-            .map_err(ObsctlError::Io)
+            .map_err(IpcError::Io)
     }
 
     /// Read one frame and decode it into a [`ServerMessage`].
@@ -263,9 +261,8 @@ impl IpcClient {
     async fn read_message(&mut self, awaiting: Awaiting) -> Result<ServerMessage> {
         let frame_name = awaiting.frame_name();
         let frame = self.read_frame(awaiting).await?;
-        decode::<ServerMessage>(&frame).map_err(|e| {
-            ObsctlError::IpcProtocolError(format!("malformed {frame_name} frame: {e}"))
-        })
+        decode::<ServerMessage>(&frame)
+            .map_err(|e| IpcError::protocol(format!("malformed {frame_name} frame: {e}")))
     }
 
     /// Wait for the response carrying `id`, skipping anything else.
@@ -293,9 +290,8 @@ impl IpcClient {
 
     /// Send a command and wait for the correlated response.
     pub async fn send_command(&mut self, payload: CommandPayload) -> Result<ServerMessage> {
-        validate_command_name(&payload.name).map_err(|error| {
-            ObsctlError::IpcProtocolError(format!("invalid command name: {error}"))
-        })?;
+        validate_command_name(&payload.name)
+            .map_err(|error| IpcError::protocol(format!("invalid command name: {error}")))?;
 
         let id = next_request_id();
         let msg = ClientMessage::Command {
@@ -312,7 +308,7 @@ impl IpcClient {
         let topics = match normalize_subscribe_topics(topics.iter().map(|topic| topic.as_str())) {
             Ok(topics) => topics,
             Err(error) => {
-                return Err(ObsctlError::IpcProtocolError(error.to_string()));
+                return Err(IpcError::protocol(error.to_string()));
             }
         };
 
@@ -337,12 +333,10 @@ impl IpcClient {
                     .as_ref()
                     .map(|e| e.message.as_str())
                     .unwrap_or("subscribe rejected");
-                Err(ObsctlError::IpcProtocolError(msg.to_string()))
+                Err(IpcError::protocol(msg.to_string()))
             }
             // `await_response` only ever returns the matched response.
-            _ => Err(ObsctlError::IpcProtocolError(
-                "subscribe rejected".to_string(),
-            )),
+            _ => Err(IpcError::protocol("subscribe rejected")),
         }
     }
 
@@ -364,7 +358,7 @@ impl IpcClient {
 
 #[cfg(test)]
 mod tests {
-    use super::{IpcClient, MAX_UNMATCHED_IPC_RESPONSES};
+    use super::{IpcClient, IpcError, MAX_UNMATCHED_IPC_RESPONSES};
     use std::path::Path;
 
     #[cfg(unix)]
@@ -411,7 +405,6 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn send_command_rejects_malformed_response_id() {
-        use crate::error::ObsctlError;
         use crate::ipc::protocol::{CommandPayload, ServerMessage};
         use tokio::io::AsyncWriteExt;
         use tokio::net::UnixListener;
@@ -440,7 +433,7 @@ mod tests {
             .await
             .unwrap_err();
         match err {
-            ObsctlError::IpcProtocolError(message) => {
+            IpcError::Protocol(message) => {
                 assert_eq!(
                     message,
                     "malformed response id: request id must not contain whitespace"
@@ -455,7 +448,6 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn send_command_rejects_malformed_response_without_newline() {
-        use crate::error::ObsctlError;
         use crate::ipc::protocol::{CommandPayload, ServerMessage};
         use tokio::io::AsyncWriteExt;
         use tokio::net::UnixListener;
@@ -488,7 +480,7 @@ mod tests {
         let msg = format!("{:?}", err);
         assert!(msg.contains("frame missing newline delimiter"), "{msg}");
         match err {
-            ObsctlError::IpcProtocolError(message) => {
+            IpcError::Protocol(message) => {
                 assert!(message.contains("frame missing newline delimiter"));
             }
             _ => panic!("expected protocol error"),
@@ -548,7 +540,6 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test(start_paused = true)]
     async fn send_command_gives_up_when_the_daemon_never_replies() {
-        use crate::error::ObsctlError;
         use crate::ipc::protocol::CommandPayload;
         use tokio::net::UnixListener;
 
@@ -576,7 +567,7 @@ mod tests {
         .unwrap_err();
 
         match err {
-            ObsctlError::IpcTimeout { seconds } => {
+            IpcError::Timeout { seconds } => {
                 assert_eq!(seconds, super::IPC_RESPONSE_TIMEOUT.as_secs());
             }
             other => panic!("expected a timeout, got {other:?}"),

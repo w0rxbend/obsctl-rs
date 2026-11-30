@@ -12,9 +12,9 @@ use std::net::SocketAddr;
 use futures_util::StreamExt;
 use tokio::sync::mpsc;
 
-use obsctl_rs::error::ObsctlError;
 use obsctl_rs::obs::client::{ObsSession, handshake};
 use obsctl_rs::obs::connection::{ObsConnectionParams, connect};
+use obsctl_rs::obs::error::ObsError;
 use obsctl_rs::obs::events::ObsEvent;
 use obsctl_rs::obs::protocol::RequestData;
 use obsctl_rs::obs::requests;
@@ -37,7 +37,7 @@ async fn try_handshake(
     addr: SocketAddr,
     password: Option<&str>,
     request_timeout_ms: u64,
-) -> Result<FakeSession, ObsctlError> {
+) -> Result<FakeSession, ObsError> {
     try_handshake_with_event_capacity(addr, password, request_timeout_ms, 32).await
 }
 
@@ -46,7 +46,7 @@ async fn try_handshake_with_event_capacity(
     password: Option<&str>,
     request_timeout_ms: u64,
     event_capacity: usize,
-) -> Result<FakeSession, ObsctlError> {
+) -> Result<FakeSession, ObsError> {
     let url = format!("ws://{addr}");
     let ws_stream = tokio_tungstenite::connect_async(&url)
         .await
@@ -131,7 +131,7 @@ async fn configured_password_refuses_an_obs_that_sends_no_auth_challenge() {
     let err = try_handshake(server.addr, Some("configured-password"), 2500)
         .await
         .expect_err("a configured password must not continue when OBS sends no challenge");
-    assert!(matches!(err, ObsctlError::AuthenticationFailed));
+    assert!(matches!(err, ObsError::AuthenticationFailed));
     server.shutdown();
 }
 
@@ -153,7 +153,7 @@ async fn oversized_websocket_frame_is_rejected() {
     .await
     .expect_err("a frame over 1 MiB must fail the connection");
     match err {
-        ObsctlError::ConnectionFailed(message) => {
+        ObsError::ConnectionFailed(message) => {
             assert!(
                 message.contains("Message too long"),
                 "expected a frame-size rejection, got {message}"
@@ -340,7 +340,7 @@ async fn obs_request_failure_returns_error() {
     assert!(
         matches!(
             &result,
-            Err(ObsctlError::ObsRequestFailed(message)) if message.contains("scene not found")
+            Err(ObsError::ObsRequestFailed(message)) if message.contains("scene not found")
         ),
         "OBS's comment reaches the caller: {result:?}"
     );
@@ -520,7 +520,7 @@ async fn request_timeout_fires_when_server_does_not_reply() {
     let elapsed = start.elapsed();
 
     assert!(
-        matches!(result, Err(ObsctlError::RequestTimeout)),
+        matches!(result, Err(ObsError::RequestTimeout)),
         "expected RequestTimeout, got: {result:?}"
     );
     // No upper bound: wall-clock lateness is scheduler noise, not a defect.
@@ -550,7 +550,7 @@ async fn late_response_after_request_timeout_does_not_poison_next_request() {
         .request(requests::set_current_program_scene("BRB").unwrap())
         .await;
     assert!(
-        matches!(timed_out, Err(ObsctlError::RequestTimeout)),
+        matches!(timed_out, Err(ObsError::RequestTimeout)),
         "expected RequestTimeout, got: {timed_out:?}"
     );
 
@@ -633,7 +633,7 @@ async fn handshake_against_a_silent_server_fails_instead_of_hanging() {
 
     let error = outcome.expect_err("a server that never sends Hello cannot connect");
     assert!(
-        matches!(error, ObsctlError::ConnectionFailed(_)),
+        matches!(error, ObsError::ConnectionFailed(_)),
         "a stalled handshake should look like any other failed connection, got {error:?}"
     );
     assert!(

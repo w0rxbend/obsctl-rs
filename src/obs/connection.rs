@@ -1,8 +1,8 @@
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
-use crate::error::{ObsctlError, Result};
 use crate::obs::client::{ObsSession, handshake};
+use crate::obs::error::{ObsError, Result};
 use crate::obs::events::ObsEvent;
 
 /// Largest obs-websocket message the client will assemble.
@@ -55,8 +55,8 @@ pub async fn connect(
         ),
     )
     .await
-    .map_err(|_| ObsctlError::ConnectionFailed(format!("connect timeout to {}", params.url)))?
-    .map_err(|e| ObsctlError::ConnectionFailed(e.to_string()))?;
+    .map_err(|_| ObsError::ConnectionFailed(format!("connect timeout to {}", params.url)))?
+    .map_err(|e| ObsError::ConnectionFailed(e.to_string()))?;
 
     let (sink, stream) = futures_util::StreamExt::split(ws_stream);
 
@@ -82,7 +82,7 @@ pub async fn connect(
         ),
     )
     .await
-    .map_err(|_| ObsctlError::ConnectionFailed(format!("handshake timeout to {}", params.url)))?
+    .map_err(|_| ObsError::ConnectionFailed(format!("handshake timeout to {}", params.url)))?
 }
 
 #[cfg(test)]

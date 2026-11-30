@@ -4,6 +4,7 @@ use std::fmt;
 
 use rust_i18n::t;
 
+use crate::domain::errors::DomainError;
 use crate::error::ObsctlError;
 
 /// A palette line that is not a command.
@@ -28,8 +29,18 @@ pub enum PaletteParseError {
 
 pub type ParseResult<T> = Result<T, PaletteParseError>;
 
+impl From<DomainError> for PaletteParseError {
+    /// Name checks in the domain speak `DomainError`. Only a bad target is a
+    /// parse failure; anything else is still shown as the name the user typed.
+    fn from(error: DomainError) -> Self {
+        match error {
+            DomainError::CommandParse(detail) => Self::InvalidName(detail),
+            other => Self::InvalidName(other.to_string()),
+        }
+    }
+}
+
 impl From<ObsctlError> for PaletteParseError {
-    /// The name checks are shared with the daemon and speak `ObsctlError`.
     fn from(error: ObsctlError) -> Self {
         match error {
             ObsctlError::CommandParseError(detail) => Self::InvalidName(detail),

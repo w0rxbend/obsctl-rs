@@ -5,19 +5,18 @@ use std::collections::HashMap;
 use serde_json::Value;
 use tokio::sync::oneshot;
 
-use crate::error::ObsctlError;
-use crate::error::Result;
+use crate::obs::error::{ObsError, Result};
 
 /// Fails every in-flight request with the same transport error text.
 ///
-/// `reason` is taken as a `&str` because `ObsctlError` is not `Clone`, so a
+/// `reason` is taken as a `&str` because `ObsError` is not `Clone`, so a
 /// fresh error value has to be built for each waiting sender anyway.
 pub(super) fn fail_all_pending(
     pending: &mut HashMap<String, oneshot::Sender<Result<Value>>>,
     reason: &str,
 ) {
     for (_, s) in pending.drain() {
-        let _ = s.send(Err(ObsctlError::ConnectionFailed(reason.to_string())));
+        let _ = s.send(Err(ObsError::ConnectionFailed(reason.to_string())));
     }
 }
 

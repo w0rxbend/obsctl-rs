@@ -64,17 +64,19 @@ under `src/tui/` must both be acyclic. The violations ratchet is empty.
 
 ### Deliberate reuse of error variants
 
-Three variants are reused outside their literal meaning. A truthful new
-variant would be a public contract change: a new IPC error code, a CLI exit
-code, and a README row. The existing taxonomy already describes each case.
+One variant is reused outside its literal meaning. A new IPC error code would
+be a further public contract change. The existing taxonomy already describes
+this case.
 
-1. **`ObsRequestFailed` for a local serialization failure.** Examples:
-   `serialize_result`, `get-server-status`, `get-snapshot`.
-2. **`ConfigInvalid` for "scene profile not found" and "scene profile name
+1. **`ConfigInvalid` for "scene profile not found" and "scene profile name
    taken".** Scene profiles exist only in the config file, so both are
    statements about the config.
-3. **`ObsUnavailable` for a dead internal channel.** The executor or
-   supervisor is gone, and to a client that looks the same as OBS being gone.
+
+`Internal` (wire code `SERVER_ERROR`, exit 1) covers a local serialization
+failure and a reconnect or shutdown channel whose receiver is already gone.
+Those used to borrow `ObsRequestFailed` and `ObsUnavailable`. Context errors
+(`DomainError`, `ObsError`, `IpcError`) convert into the aggregate in
+`error.rs`. The contexts do not import the aggregate.
 
 ### CLI and TUI command-to-wire mapping (T-413)
 

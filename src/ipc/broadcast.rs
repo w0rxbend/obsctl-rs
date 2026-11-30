@@ -26,7 +26,7 @@ impl BroadcastFrame {
         &self.0
     }
 
-    pub fn decode(&self) -> crate::error::Result<ServerMessage> {
+    pub fn decode(&self) -> crate::ipc::error::Result<ServerMessage> {
         crate::ipc::codec::decode(self.as_str())
     }
 }

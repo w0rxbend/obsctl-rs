@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use crate::error::ObsctlError;
+use crate::obs::error::ObsError;
 use crate::obs::validation::validate_obs_name;
 use serde_json::Value;
 use tracing::warn;
@@ -16,7 +16,7 @@ pub fn extract_resource_names(
     value: &Value,
     list_key: &str,
     name_key: &str,
-) -> Result<Vec<String>, ObsctlError> {
+) -> Result<Vec<String>, ObsError> {
     collect_unique_names(value, list_key, |item| {
         item.as_object()
             .and_then(|obj| obj.get(name_key))
@@ -27,7 +27,7 @@ pub fn extract_resource_names(
 /// Extract and validate an array of plain string values (e.g. profile
 /// names). Unlike `extract_resource_names`, entries are raw JSON strings
 /// rather than `{ name_key: "..." }` objects.
-pub fn extract_string_array(value: &Value, list_key: &str) -> Result<Vec<String>, ObsctlError> {
+pub fn extract_string_array(value: &Value, list_key: &str) -> Result<Vec<String>, ObsError> {
     collect_unique_names(value, list_key, Value::as_str)
 }
 
@@ -43,12 +43,12 @@ fn collect_unique_names<'a>(
     value: &'a Value,
     list_key: &str,
     read_name: impl Fn(&'a Value) -> Option<&'a str>,
-) -> Result<Vec<String>, ObsctlError> {
+) -> Result<Vec<String>, ObsError> {
     let list = value
         .get(list_key)
         .and_then(|v| v.as_array())
         .ok_or_else(|| {
-            ObsctlError::ObsRequestFailed(format!("missing or invalid '{list_key}' payload"))
+            ObsError::ObsRequestFailed(format!("missing or invalid '{list_key}' payload"))
         })?;
 
     let mut names = Vec::with_capacity(list.len());

@@ -140,8 +140,14 @@ pub const RULES: &[Rule] = &[
     allow_only(
         "R3",
         &["src/error.rs", "src/error/"],
-        &["crate::error"],
-        "the error kernel imports nothing",
+        &[
+            "crate::error",
+            "crate::domain::errors",
+            "crate::obs::error",
+            "crate::ipc::error",
+            "crate::ipc::protocol",
+        ],
+        "the aggregate error depends on context errors, never the reverse",
     ),
     Rule {
         denied: &[
@@ -154,12 +160,8 @@ pub const RULES: &[Rule] = &[
         ..allow_only(
             "R4",
             &["src/domain/"],
-            &[
-                "crate::domain",
-                "crate::error",
-                "crate::support::validation",
-            ],
-            "domain logic is pure: no IO, runtime, terminal or wire format",
+            &["crate::domain", "crate::support::validation"],
+            "domain logic is pure: no IO, runtime, terminal, wire format, or aggregate error",
         )
     },
     allow_only(
@@ -179,25 +181,23 @@ pub const RULES: &[Rule] = &[
         &["src/ipc/"],
         &[
             "crate::ipc",
-            "crate::error",
             "crate::domain",
             "crate::support",
             "crate::platform",
             "crate::snapshot",
         ],
-        "the public IPC contract must not depend on obs, server, config, tui, cli or service",
+        "the IPC contract must not depend on the aggregate error, obs, server, config, tui, cli or service",
     ),
     allow_only(
         "R8",
         &["src/obs/"],
         &[
             "crate::obs",
-            "crate::error",
             "crate::domain",
             "crate::support",
             "crate::snapshot::stats",
         ],
-        "the OBS anti-corruption layer must not know config, ipc, server or clients",
+        "the OBS layer must not know the aggregate error, config, ipc, server or clients",
     ),
     allow_only(
         "R9",

@@ -4,10 +4,8 @@
 use rust_i18n::t;
 
 use super::transport::ProxyCtx;
-use crate::error::ObsctlError;
-use crate::ipc::protocol::{
-    ErrorPayload, PublicErrorCode, exit_code_for_public_error_code, public_error_code,
-};
+use crate::error::{ObsctlError, public_error_code};
+use crate::ipc::protocol::{ErrorPayload, PublicErrorCode, exit_code_for_public_error_code};
 use crate::support::redaction::{redact_and_strip_controls, redact_message, strip_control_chars};
 
 impl ProxyCtx {

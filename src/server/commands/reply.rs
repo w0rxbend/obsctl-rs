@@ -35,12 +35,12 @@ impl CommandExecutor {
 /// number of entries the profile lists.
 /// Turn a typed command reply into the JSON the daemon puts on the wire.
 ///
-/// Reusing `ObsRequestFailed` for a local serialization failure, as
-/// `cmd_server_status` does: a truthful new error variant would be a change to
-/// the public IPC contract.
+/// A value this process built and then could not encode is a daemon fault,
+/// not an OBS request failure. `Internal` stays on the existing `SERVER_ERROR`
+/// wire code (exit 1).
 pub(super) fn serialize_result<T: serde::Serialize>(result: T, label: &str) -> Result<Value> {
     serde_json::to_value(result)
-        .map_err(|e| ObsctlError::ObsRequestFailed(format!("failed to serialize {label}: {e}")))
+        .map_err(|e| ObsctlError::Internal(format!("failed to serialize {label}: {e}")))
 }
 
 /// A one-line text reply. `message` stays the English sentence; `action` and
@@ -79,4 +79,38 @@ fn reply_value(
         },
         "message reply",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::error::public_error_code;
+    use crate::ipc::protocol::PublicErrorCode;
+
+    struct RefuseSerialize;
+
+    impl serde::Serialize for RefuseSerialize {
+        fn serialize<S: serde::Serializer>(
+            &self,
+            _serializer: S,
+        ) -> std::result::Result<S::Ok, S::Error> {
+            Err(serde::ser::Error::custom("boom"))
+        }
+    }
+
+    #[test]
+    fn a_local_serialization_failure_is_an_internal_server_error() {
+        let error = serialize_result(RefuseSerialize, "snapshot").unwrap_err();
+        assert_eq!(error.exit_code(), 1, "{error}");
+        assert_eq!(
+            public_error_code(&error),
+            PublicErrorCode::ServerError,
+            "{error}"
+        );
+        assert!(error.to_string().starts_with("internal error:"), "{error}");
+        assert!(
+            error.to_string().contains("failed to serialize snapshot"),
+            "{error}"
+        );
+    }
 }

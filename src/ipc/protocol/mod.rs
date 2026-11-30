@@ -28,7 +28,7 @@ mod tests {
     use serde_json::Value;
     use time::OffsetDateTime;
 
-    use crate::error::ObsctlError;
+    use crate::error::{ObsctlError, public_error_code};
 
     use super::*;
     use crate::snapshot::{AudioState, ObsSnapshot, SceneProfileState, SceneState};
@@ -1072,7 +1072,7 @@ mod tests {
                 PublicErrorCode::ShutdownDisabled,
             ),
             (
-                ObsctlError::DumpConfigFailed("write failed".to_string()),
+                ObsctlError::Internal("write failed".to_string()),
                 PublicErrorCode::ServerError,
             ),
             (
