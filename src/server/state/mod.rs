@@ -11,8 +11,8 @@ pub use metrics::*;
 pub use projection::*;
 pub use refresh_model::*;
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use time::OffsetDateTime;
 use tokio::sync::{RwLock, RwLockWriteGuard};
@@ -30,6 +30,9 @@ pub struct StateStore {
     hub: Arc<BroadcastHub>,
     /// Counts events that changed the snapshot. See [`StateStore::generation`].
     generation: Arc<AtomicU64>,
+    /// Taken before the write guard drops. Encoding then runs without blocking
+    /// readers, and subscribers still see publishes in write order.
+    publish_order: Arc<Mutex<()>>,
 }
 
 impl StateStore {
@@ -38,6 +41,7 @@ impl StateStore {
             inner: Arc::new(RwLock::new(ObsSnapshot::default())),
             hub,
             generation: Arc::new(AtomicU64::new(0)),
+            publish_order: Arc::new(Mutex::new(())),
         }
     }
 
@@ -73,9 +77,23 @@ impl StateStore {
     /// The counter is bumped while the write guard is still held, so a refresh
     /// comparing generations either sees this write in the snapshot it is
     /// replacing or sees the bump. It cannot miss both.
-    fn commit(&self, guard: &mut RwLockWriteGuard<'_, ObsSnapshot>) {
+    fn commit(&self, guard: RwLockWriteGuard<'_, ObsSnapshot>) {
         self.generation.fetch_add(1, Ordering::Release);
-        Self::broadcast(&self.hub, guard);
+        self.publish_snapshot(guard);
+    }
+
+    /// Clone under the write guard, drop it, then encode.
+    ///
+    /// The order lock is held across that drop so the next writer cannot
+    /// publish ahead of this one while serde runs.
+    fn publish_snapshot(&self, guard: RwLockWriteGuard<'_, ObsSnapshot>) {
+        let snapshot = (*guard).clone();
+        let _order = self
+            .publish_order
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        drop(guard);
+        Self::broadcast(&self.hub, &snapshot);
     }
 
     pub async fn snapshot(&self) -> ObsSnapshot {
@@ -123,7 +141,7 @@ impl StateStore {
     pub(crate) async fn seed(&self, snapshot: ObsSnapshot) {
         let mut guard = self.inner.write().await;
         *guard = snapshot;
-        self.commit(&mut guard);
+        self.commit(guard);
     }
 
     /// Replace the snapshot with one built from a full OBS fetch.
@@ -157,8 +175,7 @@ impl StateStore {
         // ones already in the snapshot across rather than blanking them.
         PolledMetrics::read_from(&guard).write_into(&mut snapshot);
         *guard = snapshot;
-        Self::broadcast(&self.hub, &guard);
-        drop(guard);
+        self.publish_snapshot(guard);
 
         self.generation() != generation_before
     }
@@ -187,7 +204,7 @@ impl StateStore {
         guard.obs_websocket_version = Some(versions.websocket.clone());
         guard.last_error = error;
         guard.updated_at = OffsetDateTime::now_utc();
-        self.commit(&mut guard);
+        self.commit(guard);
     }
 
     /// Mark OBS as disconnected, record error, and broadcast.
@@ -196,23 +213,22 @@ impl StateStore {
         guard.connected = false;
         guard.last_error = error;
         guard.updated_at = OffsetDateTime::now_utc();
-        self.commit(&mut guard);
+        self.commit(guard);
     }
 
     /// Apply a single OBS event to the cached snapshot and broadcast.
     pub async fn apply_event(&self, event: ObsEvent) {
         let mut guard = self.inner.write().await;
         if apply_to_snapshot(&mut guard, event) {
-            self.commit(&mut guard);
+            self.commit(guard);
         }
     }
 
     /// Publish `snapshot` on the `state` topic.
     ///
-    /// Callers hold the write guard across this so that the order subscribers
-    /// observe matches the order the writes happened; publishing is a
-    /// non-blocking send to the broadcast channel, so nothing awaits under the
-    /// lock.
+    /// Called after the write guard is dropped, while `publish_order` is still
+    /// held: readers are not blocked on serde, and subscriber order matches
+    /// the writes.
     fn broadcast(hub: &BroadcastHub, snapshot: &ObsSnapshot) {
         let data = match serde_json::to_value(snapshot) {
             Ok(v) => v,
@@ -236,7 +252,7 @@ impl StateStore {
         let mut guard = self.inner.write().await;
         metrics.write_into(&mut guard);
         guard.updated_at = OffsetDateTime::now_utc();
-        Self::broadcast(&self.hub, &guard);
+        self.publish_snapshot(guard);
     }
 
     /// Merge scene and audio config metadata into the snapshot and broadcast.
@@ -259,7 +275,7 @@ impl StateStore {
         guard.scene_profiles = projection.scene_profiles.clone();
         guard.active_scene_profile = projection.active_scene_profile.clone();
         guard.updated_at = OffsetDateTime::now_utc();
-        self.commit(&mut guard);
+        self.commit(guard);
     }
 }
 
@@ -334,15 +350,45 @@ mod tests {
         let msg = tokio::time::timeout(std::time::Duration::from_millis(200), rx.recv())
             .await
             .expect("timeout")
-            .expect("recv error");
+            .expect("recv error")
+            .decode()
+            .expect("state frame");
 
         match msg {
             ServerMessage::Event { topic, data } => {
                 assert_eq!(topic, Topic::State);
                 assert_eq!(data["connected"], true);
+                assert_eq!(data["current_scene"], "Main");
             }
             other => panic!("unexpected message: {other:?}"),
         }
+    }
+
+    /// The frame on the hub is the wire encoding, shared by every subscriber.
+    #[tokio::test]
+    async fn seed_shares_one_frame_equal_to_the_socket_encoding() {
+        let store = make_store();
+        let mut first = store.hub.subscribe(Topic::State);
+        let mut second = store.hub.subscribe(Topic::State);
+        let snap = ObsSnapshot {
+            connected: true,
+            current_scene: Some("Main".to_string()),
+            ..ObsSnapshot::default()
+        };
+        store.seed(snap.clone()).await;
+
+        let left = first.recv().await.expect("first frame");
+        let right = second.recv().await.expect("second frame");
+        assert!(
+            Arc::ptr_eq(left.shared(), right.shared()),
+            "state subscribers must share the encoded frame"
+        );
+        let Ok(expected) = crate::ipc::codec::encode_framed(&ServerMessage::state_event(
+            serde_json::to_value(&snap).expect("snapshot value"),
+        )) else {
+            panic!("frame fits");
+        };
+        assert_eq!(left.as_str(), expected);
     }
 
     #[tokio::test]
@@ -778,7 +824,9 @@ mod tests {
         let msg = tokio::time::timeout(std::time::Duration::from_millis(200), rx.recv())
             .await
             .expect("timeout")
-            .expect("recv error");
+            .expect("recv error")
+            .decode()
+            .expect("state frame");
         match msg {
             ServerMessage::Event { topic, data } => {
                 assert_eq!(topic, Topic::State);
@@ -1058,7 +1106,9 @@ mod tests {
         let msg = tokio::time::timeout(std::time::Duration::from_millis(200), rx.recv())
             .await
             .expect("timeout")
-            .expect("recv error");
+            .expect("recv error")
+            .decode()
+            .expect("state frame");
         match msg {
             ServerMessage::Event { topic, data } => {
                 assert_eq!(topic, Topic::State);

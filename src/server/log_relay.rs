@@ -171,7 +171,11 @@ mod tests {
             relay.info("connect failed password=hunter2");
         });
 
-        let ServerMessage::Event { topic, data } = logs.try_recv().expect("logs topic event")
+        let ServerMessage::Event { topic, data } = logs
+            .try_recv()
+            .expect("logs topic event")
+            .decode()
+            .expect("log frame")
         else {
             panic!("expected a log event");
         };

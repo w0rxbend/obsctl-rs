@@ -1,19 +1,42 @@
 //! Per-topic broadcast channels shared by every IPC session.
 
+use std::sync::Arc;
+
 use serde_json::Value;
 use tokio::sync::broadcast;
-use tracing::debug_span;
+use tracing::{debug_span, warn};
 
-use crate::ipc::protocol::{LogEvent, ObsEventPayload, ServerMessage, Topic};
+use crate::ipc::codec::{FrameEncodeError, encode_framed};
+use crate::ipc::protocol::{
+    LogEvent, LogLevel, MAX_IPC_LINE_BYTES, ObsEventPayload, ServerMessage, Topic,
+};
 
 pub const BROADCAST_CAPACITY: usize = 64;
+
+/// One IPC line, encoded once per publish and shared by every subscriber.
+#[derive(Clone, Debug)]
+pub struct BroadcastFrame(Arc<str>);
+
+impl BroadcastFrame {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    pub(crate) fn shared(&self) -> &Arc<str> {
+        &self.0
+    }
+
+    pub fn decode(&self) -> crate::error::Result<ServerMessage> {
+        crate::ipc::codec::decode(self.as_str())
+    }
+}
 
 /// Per-topic broadcast channels shared across all IPC client sessions.
 #[derive(Debug, Clone)]
 pub struct BroadcastHub {
-    state_tx: broadcast::Sender<ServerMessage>,
-    events_tx: broadcast::Sender<ServerMessage>,
-    logs_tx: broadcast::Sender<ServerMessage>,
+    state_tx: broadcast::Sender<BroadcastFrame>,
+    events_tx: broadcast::Sender<BroadcastFrame>,
+    logs_tx: broadcast::Sender<BroadcastFrame>,
 }
 
 impl Default for BroadcastHub {
@@ -34,30 +57,67 @@ impl BroadcastHub {
         }
     }
 
-    /// Send `msg` on `topic`'s channel. Private: each public publisher builds
-    /// the message for its own topic, so the topic is stated once.
-    fn publish(&self, topic: Topic, msg: ServerMessage) {
-        let bytes = encoded_frame_bytes(&msg);
+    /// Encode `msg` once and send that frame on `topic`. Private: each public
+    /// publisher builds the message for its own topic, so the topic is stated once.
+    fn publish(&self, topic: Topic, msg: &ServerMessage) {
+        let encoded = match encode_framed(msg) {
+            Ok(encoded) => encoded,
+            Err(FrameEncodeError::Encode(error)) => {
+                warn!("Failed to encode IPC message for client socket: {error}");
+                return;
+            }
+            Err(FrameEncodeError::Oversized { len }) => {
+                self.drop_oversized(topic, len);
+                return;
+            }
+        };
+        let frame = BroadcastFrame(Arc::from(encoded));
+        let bytes = frame.as_str().len() as u64;
         let span = debug_span!("state.broadcast", topic = topic.as_str(), bytes);
         let _entered = span.enter();
         let _ = match topic {
-            Topic::State => self.state_tx.send(msg),
-            Topic::Events => self.events_tx.send(msg),
-            Topic::Logs => self.logs_tx.send(msg),
+            Topic::State => self.state_tx.send(frame),
+            Topic::Events => self.events_tx.send(frame),
+            Topic::Logs => self.logs_tx.send(frame),
         };
+    }
+
+    /// A frame that will not fit is dropped here, once, instead of once per session.
+    ///
+    /// A state frame has subscribers waiting on the snapshot. The logs topic
+    /// carries the same warning the session writer used to emit per client.
+    fn drop_oversized(&self, topic: Topic, len: usize) {
+        warn!("Dropping oversized IPC message ({len} > {MAX_IPC_LINE_BYTES} bytes)");
+        if topic != Topic::State {
+            return;
+        }
+        self.publish_log(LogEvent::new(
+            LogLevel::Warn,
+            rust_i18n::t!(
+                "ipc.state.exceeds_frame",
+                len = len.to_string(),
+                max = MAX_IPC_LINE_BYTES.to_string()
+            ),
+        ));
     }
 
     /// Publish a serialized snapshot on the `state` topic.
     pub fn publish_state(&self, snapshot: Value) {
-        self.publish(Topic::State, ServerMessage::state_event(snapshot));
+        self.publish(Topic::State, &ServerMessage::state_event(snapshot));
     }
 
     pub fn publish_log(&self, event: LogEvent) {
-        self.publish(Topic::Logs, ServerMessage::log_event(event));
+        self.publish(Topic::Logs, &ServerMessage::log_event(event));
     }
 
     pub fn publish_obs_event(&self, event: ObsEventPayload) {
-        self.publish(Topic::Events, ServerMessage::obs_event(event));
+        self.publish(Topic::Events, &ServerMessage::obs_event(event));
+    }
+
+    /// The session writer reports an oversized state push that did not come
+    /// through [`Self::publish`]. Same log line, still once.
+    pub(crate) fn reject_oversized_state(&self, len: usize) {
+        self.drop_oversized(Topic::State, len);
     }
 
     /// Start receiving everything published on one topic from now on.
@@ -65,24 +125,13 @@ impl BroadcastHub {
     /// The mirror image of `publish`: both pick the channel from the same
     /// `Topic` value, so a new topic cannot be published to without also
     /// being subscribable.
-    pub fn subscribe(&self, topic: Topic) -> broadcast::Receiver<ServerMessage> {
+    pub fn subscribe(&self, topic: Topic) -> broadcast::Receiver<BroadcastFrame> {
         match topic {
             Topic::State => self.state_tx.subscribe(),
             Topic::Events => self.events_tx.subscribe(),
             Topic::Logs => self.logs_tx.subscribe(),
         }
     }
-}
-
-/// Encoded size of `msg`, for the broadcast span. Zero when debug spans are
-/// off, so a quiet process does not serialize every frame twice.
-fn encoded_frame_bytes(msg: &ServerMessage) -> u64 {
-    if !tracing::enabled!(tracing::Level::DEBUG) {
-        return 0;
-    }
-    serde_json::to_vec(msg)
-        .map(|encoded| encoded.len() as u64)
-        .unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -97,7 +146,8 @@ mod tests {
     use tracing_subscriber::prelude::*;
     use tracing_subscriber::registry;
 
-    use crate::ipc::protocol::{LogEvent, LogLevel, ObsEventPayload, Topic};
+    use crate::ipc::codec::encode_framed;
+    use crate::ipc::protocol::{LogEvent, LogLevel, MAX_IPC_LINE_BYTES, ObsEventPayload, Topic};
 
     use super::*;
 
@@ -204,7 +254,7 @@ mod tests {
 
         hub.publish_log(LogEvent::new(LogLevel::Warn, "OBS unavailable"));
 
-        let msg = logs_rx.recv().await.unwrap();
+        let msg = logs_rx.recv().await.unwrap().decode().unwrap();
         match msg {
             ServerMessage::Event { topic, data } => {
                 assert_eq!(topic, Topic::Logs);
@@ -238,7 +288,7 @@ mod tests {
             muted: true,
         });
 
-        let msg = events_rx.recv().await.unwrap();
+        let msg = events_rx.recv().await.unwrap().decode().unwrap();
         match msg {
             ServerMessage::Event { topic, data } => {
                 assert_eq!(topic, Topic::Events);
@@ -261,5 +311,54 @@ mod tests {
             }
             other => panic!("expected OBS event, got {other:?}"),
         }
+    }
+
+    /// Two subscribers must observe one allocation, and those bytes must be
+    /// the same frame `encode_framed` would write on the socket.
+    #[tokio::test]
+    async fn two_subscribers_share_one_encoded_state_frame() {
+        let hub = BroadcastHub::new();
+        let mut first = hub.subscribe(Topic::State);
+        let mut second = hub.subscribe(Topic::State);
+        let snapshot = json!({"connected": false});
+
+        hub.publish_state(snapshot.clone());
+
+        let left = first.recv().await.unwrap();
+        let right = second.recv().await.unwrap();
+        assert!(
+            std::sync::Arc::ptr_eq(left.shared(), right.shared()),
+            "subscribers cloned the payload instead of sharing one frame"
+        );
+        let Ok(expected) = encode_framed(&ServerMessage::state_event(snapshot)) else {
+            panic!("frame fits");
+        };
+        assert_eq!(left.as_str(), expected);
+    }
+
+    #[tokio::test]
+    async fn an_oversized_state_publish_is_dropped_and_warns_once() {
+        let hub = BroadcastHub::new();
+        let mut state = hub.subscribe(Topic::State);
+        let mut logs = hub.subscribe(Topic::Logs);
+        let huge = "x".repeat(MAX_IPC_LINE_BYTES);
+
+        hub.publish_state(json!({ "data": huge }));
+
+        assert!(
+            state.try_recv().is_err(),
+            "an oversized state frame must not be queued"
+        );
+        let log = logs.try_recv().expect("one warning").decode().unwrap();
+        assert!(logs.try_recv().is_err(), "the warning is published once");
+        let ServerMessage::Event { topic, data } = log else {
+            panic!("expected a log event");
+        };
+        assert_eq!(topic, Topic::Logs);
+        let message = data["message"].as_str().expect("log message");
+        assert!(
+            message.contains("state snapshot exceeds the frame limit"),
+            "{message}"
+        );
     }
 }

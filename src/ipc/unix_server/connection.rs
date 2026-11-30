@@ -13,7 +13,7 @@ use tracing::{Instrument, debug, debug_span, warn};
 use super::handlers::{SessionContext, handle_line};
 use super::writer::{SessionWriter, write_frame};
 use super::{SessionControl, shutdown_requested};
-use crate::ipc::broadcast::BroadcastHub;
+use crate::ipc::broadcast::{BroadcastFrame, BroadcastHub};
 use crate::ipc::client_registry::ClientRegistry;
 use crate::ipc::codec::{FrameError, FrameReader};
 use crate::ipc::dispatch::CommandDispatch;
@@ -66,7 +66,7 @@ pub(super) async fn run_session(session: AcceptedSession) {
     let _client_guard = registry.register();
     let (reader, writer) = stream.into_split();
     let reader = BufReader::new(reader);
-    let (write_tx, mut write_rx) = mpsc::channel::<String>(64);
+    let (write_tx, mut write_rx) = mpsc::channel::<Arc<str>>(64);
     let (write_failed_tx, mut write_failed) = oneshot::channel();
 
     let write_task = tokio::spawn(async move {
@@ -178,16 +178,16 @@ fn idle_refusal() -> ServerMessage {
 /// means the daemon is going away and the session ends with it, while lag only
 /// means this client fell behind and is worth a log line.
 async fn forward_broadcast(
-    result: std::result::Result<ServerMessage, RecvError>,
+    result: std::result::Result<BroadcastFrame, RecvError>,
     topic: Topic,
     writer: &SessionWriter,
 ) -> SessionControl {
     let span = debug_span!("ipc.session.forward", topic = topic.as_str());
     match result {
-        Ok(msg) => {
+        Ok(frame) => {
             // `Entered` is not `Send`, so the span is attached to the write
             // future instead of held across the await.
-            writer.send(&msg).instrument(span).await;
+            writer.send_frame(&frame).instrument(span).await;
             SessionControl::Continue
         }
         Err(RecvError::Lagged(n)) => {
