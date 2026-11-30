@@ -18,7 +18,7 @@ use time::OffsetDateTime;
 use tokio::sync::{RwLock, RwLockWriteGuard};
 use tracing::debug;
 
-use self::reducer::apply_to_snapshot;
+use self::reducer::{apply_to_snapshot, set_if_changed};
 use crate::domain::aliases::AliasEntry;
 use crate::ipc::broadcast::BroadcastHub;
 use crate::obs::events::ObsEvent;
@@ -197,23 +197,40 @@ impl StateStore {
     /// Those lists are left as they are rather than blanked, matching what
     /// [`mark_disconnected`](Self::mark_disconnected) does: last-known is more
     /// use to a reader than empty.
+    ///
+    /// A repeat that restates the same versions and error does not broadcast.
+    /// `updated_at` alone is not a change. The first call of a connection
+    /// still publishes, because `connected` moves from false.
     pub async fn mark_connected(&self, versions: &ObsVersions, error: Option<String>) {
         let mut guard = self.inner.write().await;
-        guard.connected = true;
-        guard.obs_studio_version = Some(versions.studio.clone());
-        guard.obs_websocket_version = Some(versions.websocket.clone());
-        guard.last_error = error;
-        guard.updated_at = OffsetDateTime::now_utc();
-        self.commit(guard);
+        // `|` not `||`: a later field must still be written when an earlier one changed.
+        let changed = set_if_changed(&mut guard.connected, true)
+            | set_if_changed(&mut guard.obs_studio_version, Some(versions.studio.clone()))
+            | set_if_changed(
+                &mut guard.obs_websocket_version,
+                Some(versions.websocket.clone()),
+            )
+            | set_if_changed(&mut guard.last_error, error);
+        if changed {
+            guard.updated_at = OffsetDateTime::now_utc();
+            self.commit(guard);
+        }
     }
 
-    /// Mark OBS as disconnected, record error, and broadcast.
+    /// Mark OBS as disconnected and record `error`.
+    ///
+    /// A retry that restates the same link and the same error does not
+    /// broadcast. Reconnect attempts still log; they do not wake every client
+    /// just to move `updated_at`.
     pub async fn mark_disconnected(&self, error: Option<String>) {
         let mut guard = self.inner.write().await;
-        guard.connected = false;
-        guard.last_error = error;
-        guard.updated_at = OffsetDateTime::now_utc();
-        self.commit(guard);
+        // `|` not `||`: the error must be stored even when `connected` was already false.
+        let changed = set_if_changed(&mut guard.connected, false)
+            | set_if_changed(&mut guard.last_error, error);
+        if changed {
+            guard.updated_at = OffsetDateTime::now_utc();
+            self.commit(guard);
+        }
     }
 
     /// Apply a single OBS event to the cached snapshot and broadcast.
@@ -300,9 +317,11 @@ mod tests {
     use std::sync::Arc;
 
     use crate::config::model::{AudioInputConfig, Config, SceneConfig};
+    use crate::ipc::broadcast::BroadcastFrame;
     use crate::ipc::protocol::{ServerMessage, Topic};
     use crate::obs::events::ObsEvent;
     use crate::snapshot::{AudioState, ObsSnapshot, ObsStats, SceneState};
+    use tokio::sync::broadcast::{Receiver, error::TryRecvError};
 
     use super::*;
     use crate::config::model::{AudioConfig, SceneProfileConfig};
@@ -539,6 +558,228 @@ mod tests {
 
         let current = store.snapshot().await;
         assert_eq!(current.audio_inputs[0].muted, Some(true));
+    }
+
+    /// OBS re-sends the level a fader already sits at. That is not a new
+    /// snapshot: the first event writes the three level fields, and the same
+    /// event again leaves them, `updated_at`, and the state topic alone.
+    #[tokio::test]
+    async fn a_repeated_identical_volume_event_publishes_no_state_frame() {
+        let store = make_store();
+        store
+            .seed(ObsSnapshot {
+                audio_inputs: vec![AudioState {
+                    name: "Mic".to_string(),
+                    volume_mul: Some(1.0),
+                    volume_db: Some(0.0),
+                    volume_percent: Some(100),
+                    ..Default::default()
+                }],
+                ..ObsSnapshot::default()
+            })
+            .await;
+
+        let mut rx = store.hub.subscribe(Topic::State);
+        let generation_before = store.generation();
+        let event = ObsEvent::InputVolumeChanged {
+            input_name: "Mic".to_string(),
+            volume_mul: 0.5,
+            volume_db: -6.0,
+        };
+
+        store.apply_event(event.clone()).await;
+
+        let current = store.snapshot().await;
+        let mic = &current.audio_inputs[0];
+        assert_eq!(mic.volume_mul, Some(0.5));
+        assert_eq!(mic.volume_db, Some(-6.0));
+        assert_eq!(mic.volume_percent, Some(71));
+        assert_eq!(store.generation(), generation_before + 1);
+        assert_eq!(
+            state_data(&next_state_frame(&mut rx)),
+            (0.5, -6.0, 71),
+            "the change must be the frame clients see"
+        );
+        assert_no_state_frame(&mut rx);
+
+        let stamped = current.updated_at;
+        store.apply_event(event).await;
+
+        let again = store.snapshot().await;
+        let mic = &again.audio_inputs[0];
+        assert_eq!(mic.volume_mul, Some(0.5));
+        assert_eq!(mic.volume_db, Some(-6.0));
+        assert_eq!(mic.volume_percent, Some(71));
+        assert_eq!(again.updated_at, stamped);
+        assert_eq!(store.generation(), generation_before + 1);
+        assert_no_state_frame(&mut rx);
+
+        // OBS rounds dB on its own. The same multiplier with a new dB is a
+        // different level and must still publish.
+        store
+            .apply_event(ObsEvent::InputVolumeChanged {
+                input_name: "Mic".to_string(),
+                volume_mul: 0.5,
+                volume_db: -6.5,
+            })
+            .await;
+        let shifted = store.snapshot().await;
+        assert_eq!(shifted.audio_inputs[0].volume_mul, Some(0.5));
+        assert_eq!(shifted.audio_inputs[0].volume_db, Some(-6.5));
+        assert_eq!(shifted.audio_inputs[0].volume_percent, Some(71));
+        assert!(shifted.updated_at > stamped);
+        assert_eq!(store.generation(), generation_before + 2);
+        assert_eq!(state_data(&next_state_frame(&mut rx)), (0.5, -6.5, 71));
+    }
+
+    /// A retry that restates the same disconnect is not a new snapshot.
+    /// `updated_at` moving on its own used to wake every client.
+    #[tokio::test]
+    async fn a_repeated_disconnect_publishes_no_state_frame() {
+        let store = make_store();
+        store
+            .seed(ObsSnapshot {
+                connected: true,
+                ..ObsSnapshot::default()
+            })
+            .await;
+
+        let mut rx = store.hub.subscribe(Topic::State);
+        let generation_before = store.generation();
+
+        store.mark_disconnected(Some("timeout".to_string())).await;
+
+        let current = store.snapshot().await;
+        assert!(!current.connected);
+        assert_eq!(current.last_error.as_deref(), Some("timeout"));
+        assert_eq!(store.generation(), generation_before + 1);
+        let data = state_payload(&next_state_frame(&mut rx));
+        assert_eq!(data["connected"], false);
+        assert_eq!(data["last_error"], "timeout");
+        assert_no_state_frame(&mut rx);
+
+        let stamped = current.updated_at;
+        store.mark_disconnected(Some("timeout".to_string())).await;
+
+        let again = store.snapshot().await;
+        assert!(!again.connected);
+        assert_eq!(again.last_error.as_deref(), Some("timeout"));
+        assert_eq!(again.updated_at, stamped);
+        assert_eq!(store.generation(), generation_before + 1);
+        assert_no_state_frame(&mut rx);
+
+        store
+            .mark_disconnected(Some("connection refused".to_string()))
+            .await;
+        let changed = store.snapshot().await;
+        assert!(!changed.connected);
+        assert_eq!(changed.last_error.as_deref(), Some("connection refused"));
+        assert!(changed.updated_at > stamped);
+        assert_eq!(store.generation(), generation_before + 2);
+        let data = state_payload(&next_state_frame(&mut rx));
+        assert_eq!(data["connected"], false);
+        assert_eq!(data["last_error"], "connection refused");
+    }
+
+    /// The first call of a connection publishes. A second call with the same
+    /// versions and the same reason does not.
+    #[tokio::test]
+    async fn a_repeated_connect_publishes_no_state_frame() {
+        let store = make_store();
+        store
+            .seed(ObsSnapshot {
+                scenes: vec![SceneState {
+                    name: "Main".to_string(),
+                    ..Default::default()
+                }],
+                ..ObsSnapshot::default()
+            })
+            .await;
+
+        let mut rx = store.hub.subscribe(Topic::State);
+        let generation_before = store.generation();
+        let versions = ObsVersions {
+            studio: "30.1.0".to_string(),
+            websocket: "5.3.0".to_string(),
+        };
+        let reason = Some("initial snapshot fetch failed: timeout".to_string());
+
+        store.mark_connected(&versions, reason.clone()).await;
+
+        let current = store.snapshot().await;
+        assert!(current.connected);
+        assert_eq!(current.obs_studio_version.as_deref(), Some("30.1.0"));
+        assert_eq!(current.obs_websocket_version.as_deref(), Some("5.3.0"));
+        assert_eq!(
+            current.last_error.as_deref(),
+            Some("initial snapshot fetch failed: timeout")
+        );
+        assert_eq!(current.scenes.len(), 1);
+        assert_eq!(store.generation(), generation_before + 1);
+        let data = state_payload(&next_state_frame(&mut rx));
+        assert_eq!(data["connected"], true);
+        assert_eq!(data["obs_studio_version"], "30.1.0");
+        assert_eq!(data["obs_websocket_version"], "5.3.0");
+        assert_eq!(data["last_error"], "initial snapshot fetch failed: timeout");
+        assert_no_state_frame(&mut rx);
+
+        let stamped = current.updated_at;
+        store.mark_connected(&versions, reason).await;
+
+        let again = store.snapshot().await;
+        assert!(again.connected);
+        assert_eq!(again.obs_studio_version.as_deref(), Some("30.1.0"));
+        assert_eq!(again.updated_at, stamped);
+        assert_eq!(store.generation(), generation_before + 1);
+        assert_no_state_frame(&mut rx);
+
+        store
+            .mark_connected(
+                &ObsVersions {
+                    studio: "30.2.0".to_string(),
+                    websocket: "5.3.0".to_string(),
+                },
+                Some("initial snapshot fetch failed: timeout".to_string()),
+            )
+            .await;
+        let upgraded = store.snapshot().await;
+        assert_eq!(upgraded.obs_studio_version.as_deref(), Some("30.2.0"));
+        assert_eq!(upgraded.obs_websocket_version.as_deref(), Some("5.3.0"));
+        assert!(upgraded.updated_at > stamped);
+        assert_eq!(store.generation(), generation_before + 2);
+        let data = state_payload(&next_state_frame(&mut rx));
+        assert_eq!(data["obs_studio_version"], "30.2.0");
+    }
+
+    fn next_state_frame(rx: &mut Receiver<BroadcastFrame>) -> BroadcastFrame {
+        rx.try_recv().expect("a state frame")
+    }
+
+    fn assert_no_state_frame(rx: &mut Receiver<BroadcastFrame>) {
+        match rx.try_recv() {
+            Err(TryRecvError::Empty) => {}
+            Ok(frame) => panic!("unexpected state frame: {}", frame.as_str()),
+            Err(other) => panic!("state topic closed or lagged: {other}"),
+        }
+    }
+
+    fn state_payload(frame: &BroadcastFrame) -> serde_json::Value {
+        match frame.decode().expect("state frame") {
+            ServerMessage::Event { topic, data } => {
+                assert_eq!(topic, Topic::State);
+                data
+            }
+            other => panic!("unexpected message: {other:?}"),
+        }
+    }
+
+    fn state_data(frame: &BroadcastFrame) -> (f64, f64, u8) {
+        let mic = &state_payload(frame)["audio_inputs"][0];
+        (
+            mic["volume_mul"].as_f64().expect("volume_mul"),
+            mic["volume_db"].as_f64().expect("volume_db"),
+            mic["volume_percent"].as_u64().expect("volume_percent") as u8,
+        )
     }
 
     #[tokio::test]

@@ -32,7 +32,7 @@ pub(super) fn apply_to_snapshot(snapshot: &mut ObsSnapshot, event: ObsEvent) -> 
 /// each one written out by hand was a chance to compare one field and assign
 /// another, or to answer `true` for a write that changed nothing — which would
 /// broadcast an identical snapshot to every connected client.
-fn set_if_changed<T: PartialEq>(slot: &mut T, next: T) -> bool {
+pub(super) fn set_if_changed<T: PartialEq>(slot: &mut T, next: T) -> bool {
     if *slot == next {
         return false;
     }
@@ -124,9 +124,12 @@ fn input_mute_changed(snapshot: &mut ObsSnapshot, input_name: &str, muted: bool)
     set_if_changed(&mut input.muted, Some(muted))
 }
 
-/// A volume event for an input the snapshot knows. OBS reported both forms,
-/// and its dB is rounded rather than exactly `mul_to_db` of its multiplier;
-/// keep what it sent.
+/// A volume event for an input the snapshot knows, unless it re-states the
+/// level that input already holds.
+///
+/// OBS reports both forms, and its dB is rounded rather than exactly
+/// `mul_to_db` of its multiplier. Either value differing is a change; the
+/// write then keeps what OBS sent, including that rounded dB.
 fn input_volume_changed(
     snapshot: &mut ObsSnapshot,
     input_name: &str,
@@ -140,6 +143,9 @@ fn input_volume_changed(
     else {
         return false;
     };
-    input.set_level_with_db(volume_mul, volume_db);
-    true
+    let changed = input.volume_mul != Some(volume_mul) || input.volume_db != Some(volume_db);
+    if changed {
+        input.set_level_with_db(volume_mul, volume_db);
+    }
+    changed
 }
