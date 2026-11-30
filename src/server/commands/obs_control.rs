@@ -57,9 +57,14 @@ impl CommandExecutor {
         let target = required_string(args, "target")?;
         let client = self.require_obs().await?;
 
-        let snap = self.state.snapshot().await;
-        let known = (selection.known_names)(&snap).iter().any(|n| n == &target);
-        drop(snap);
+        let known = self
+            .state
+            .read(|snapshot| {
+                (selection.known_names)(snapshot)
+                    .iter()
+                    .any(|name| name == &target)
+            })
+            .await;
         if !known {
             // Not `ObsRequestFailed`: no request was made, the name is simply
             // not one OBS knows. Scenes and audio inputs report the same class

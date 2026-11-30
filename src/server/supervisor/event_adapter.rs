@@ -14,6 +14,16 @@ use crate::ipc::protocol::{InputMeterLevel, ObsEventPayload};
 use crate::obs::events::ObsEvent;
 use crate::server::log_relay::ServerLog;
 
+/// Client payload for one meter sample. The names move; nothing is cloned.
+pub(super) fn meter_payload(inputs: impl IntoIterator<Item = (String, f32)>) -> ObsEventPayload {
+    ObsEventPayload::InputVolumeMeters {
+        inputs: inputs
+            .into_iter()
+            .map(|(name, level)| InputMeterLevel { name, level })
+            .collect(),
+    }
+}
+
 pub fn normalize_obs_event(event: &ObsEvent) -> Option<ObsEventPayload> {
     match event {
         ObsEvent::CurrentProgramSceneChanged { scene_name } => {
@@ -43,15 +53,9 @@ pub fn normalize_obs_event(event: &ObsEvent) -> Option<ObsEventPayload> {
             volume_mul: *volume_mul,
             volume_db: *volume_db,
         }),
-        ObsEvent::InputVolumeMeters { inputs } => Some(ObsEventPayload::InputVolumeMeters {
-            inputs: inputs
-                .iter()
-                .map(|(name, level)| InputMeterLevel {
-                    name: name.clone(),
-                    level: *level,
-                })
-                .collect(),
-        }),
+        ObsEvent::InputVolumeMeters { inputs } => Some(meter_payload(
+            inputs.iter().map(|(name, level)| (name.clone(), *level)),
+        )),
         ObsEvent::StreamStateChanged { active } => {
             Some(ObsEventPayload::StreamStateChanged { active: *active })
         }

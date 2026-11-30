@@ -100,6 +100,17 @@ impl StateStore {
         self.inner.read().await.clone()
     }
 
+    /// Run `project` against the cached snapshot and return only what it built.
+    ///
+    /// [`snapshot`](Self::snapshot) clones every scene, input and profile.
+    /// A caller that needs one field uses this instead. `project` runs while
+    /// the read guard is held, so it cannot `.await`. It is `Send` because
+    /// the closure is held across the lock acquisition.
+    pub async fn read<R>(&self, project: impl FnOnce(&ObsSnapshot) -> R + Send) -> R {
+        let guard = self.inner.read().await;
+        project(&guard)
+    }
+
     /// Alias/shortcut lookup table for scenes, built under the read guard.
     ///
     /// Callers only ever want the projection, not the whole snapshot, so the
@@ -465,6 +476,39 @@ mod tests {
         // Last-known lists survive; blanking them would replace "possibly
         // stale" with "definitely nothing".
         assert_eq!(current.scenes.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn read_projects_one_field_and_leaves_the_cached_snapshot() {
+        let store = make_store();
+        store
+            .seed(ObsSnapshot {
+                connected: true,
+                last_error: Some("timeout".to_string()),
+                scenes: vec![SceneState {
+                    name: "Main".to_string(),
+                    ..SceneState::default()
+                }],
+                ..ObsSnapshot::default()
+            })
+            .await;
+        let generation = store.generation();
+
+        let (connected, scene_count, error) = store
+            .read(|snapshot| {
+                (
+                    snapshot.connected,
+                    snapshot.scenes.len(),
+                    snapshot.last_error.clone(),
+                )
+            })
+            .await;
+
+        assert!(connected);
+        assert_eq!(scene_count, 1);
+        assert_eq!(error.as_deref(), Some("timeout"));
+        assert_eq!(store.generation(), generation);
+        assert_eq!(store.snapshot().await.scenes.len(), 1);
     }
 
     #[tokio::test]

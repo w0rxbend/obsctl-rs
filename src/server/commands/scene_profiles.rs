@@ -57,7 +57,10 @@ impl CommandExecutor {
 
         // The scenes that will really disappear, not the entries the file
         // lists — see [`scenes_hidden_by`].
-        let hidden = scenes_hidden_by(&self.state.snapshot().await, &listed);
+        let hidden = self
+            .state
+            .read(|snapshot| scenes_hidden_by(snapshot, &listed))
+            .await;
         info!("Scene profile set to: {name}");
 
         serialize_result(
@@ -127,7 +130,10 @@ impl CommandExecutor {
         let active = config.is_active_scene_profile(&name);
         // The scenes that will really disappear, not the entries the file
         // lists — see [`scenes_hidden_by`].
-        let effective = scenes_hidden_by(&self.state.snapshot().await, &hidden);
+        let effective = self
+            .state
+            .read(|snapshot| scenes_hidden_by(snapshot, &hidden))
+            .await;
 
         info!("Scene profile saved: {name}");
         serialize_result(
