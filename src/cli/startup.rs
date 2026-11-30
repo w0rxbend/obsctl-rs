@@ -47,12 +47,14 @@ pub(super) struct Startup {
     ///
     /// The failure is kept as an [`ObsctlError`] rather than being flattened
     /// to a message here, so the classification survives as far as the command
-    /// that reports it. Note that the commands do not agree on what to do with
-    /// it: `run_tui` and `run_proxy` print it and exit 1, while
-    /// `validate-config` (which re-reads the file itself) exits with
-    /// `ObsctlError::exit_code()`, usually 2. That divergence predates this and
-    /// is deliberately left alone — exit codes are a frozen contract (see the
-    /// README's "Exit Codes" table).
+    /// that reports it. The commands still disagree, on purpose:
+    /// `run_proxy` reports it through the proxy local-error path (the `--json`
+    /// envelope when that flag is set, and the public exit code — an invalid
+    /// config is 2). `run_tui` prints the load failure and exits 1, the
+    /// generic local failure. A failure returned by the TUI itself uses
+    /// `ObsctlError::exit_code()`. `validate-config` re-reads the file and
+    /// uses that same local classification. See the README's "Exit Codes"
+    /// table.
     pub(super) runtime: Result<loader::LoadedRuntime, ObsctlError>,
 }
 

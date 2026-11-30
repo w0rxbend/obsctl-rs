@@ -710,7 +710,9 @@ Ambiguous matches fail without sending any OBS request. A target that is blank, 
 
 There are two intentional exit-code mappings:
 
-- Local process failures use the local error classification. These are failures before a daemon IPC response exists, such as `init`, `validate-config`, `server`, service management, startup, config loading, or socket connection setup.
+- Local process failures use the local error classification. These are failures before a daemon IPC response exists, such as `init`, `validate-config`, `server`, service management, a failure returned by the TUI, or socket connection setup.
+- A proxy command that cannot load its config never opens a socket. It uses the public IPC error-code table below, including the `--json` envelope. An invalid config is `CONFIG_INVALID` and exits 2. It does not exit 1, and `--json` is not ignored.
+- A config the TUI cannot load before it starts is the exception: that path stays a generic local failure (exit 1) on stderr, with no envelope. A failure returned by the TUI itself uses `ObsctlError::exit_code()` (a config error is 2, an I/O error is 1), not a fixed 1.
 - Proxy commands that receive a daemon response use the public IPC error-code table below. That table is the stable daemon-reachable contract for CLI and TUI clients.
 
 These mappings are separate because the same underlying condition can have different process context. For example, a local startup/authentication failure exits as a server/connection failure, while a reachable daemon that cannot use OBS reports `OBS_UNAVAILABLE` to proxy clients.
@@ -783,6 +785,22 @@ If no IPC response exists because the daemon is not reachable, `--json` still pr
   "exit_code": 3
 }
 ```
+
+A proxy command whose config cannot be loaded also prints only that failure envelope. Nothing is written to stderr, and the process exit code is the envelope's `exit_code`:
+
+```json
+{
+  "ok": false,
+  "result": null,
+  "error": {
+    "code": "CONFIG_INVALID",
+    "message": "config invalid: unsupported config version: 99"
+  },
+  "exit_code": 2
+}
+```
+
+Without `--json`, the same config failure is one line on stderr (`error: config invalid: …`) and the process exits 2.
 
 In non-JSON mode, the same local server-unavailable case prints a human diagnostic to stderr:
 

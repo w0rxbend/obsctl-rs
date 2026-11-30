@@ -24,7 +24,9 @@ pub(in crate::cli) fn run_tui(startup: &Startup) -> i32 {
         Ok(code) => code,
         Err(e) => {
             eprintln!("{}", t!("cli.tui.error", error = e));
-            1
+            // The error's own class, not a fixed 1. A config the TUI cannot
+            // load before startup still exits 1 via `fail` above.
+            e.exit_code()
         }
     }
 }

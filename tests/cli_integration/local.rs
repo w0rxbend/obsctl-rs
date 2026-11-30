@@ -1,5 +1,6 @@
 //! Commands the CLI runs on its own: init, validate-config, help, version.
 
+use predicates::prelude::PredicateBooleanExt as _;
 use predicates::str::contains;
 use tempfile::TempDir;
 
@@ -136,6 +137,24 @@ fn volume_alias_works() {
         .assert()
         .failure()
         .code(3);
+}
+
+/// A config the TUI cannot load is a generic local failure (exit 1). The TUI
+/// does not print the `--json` envelope. A failure returned by the TUI itself
+/// uses `ObsctlError::exit_code()` instead of a fixed 1.
+#[test]
+fn tui_config_load_failure_is_a_generic_local_failure() {
+    let dir = crate::support::fs::private_tempdir();
+    let path = temp_config(&dir);
+    std::fs::write(&path, "version: 99\n").unwrap();
+
+    obsctl()
+        .args(["--json", "--config", path.to_str().unwrap(), "tui"])
+        .assert()
+        .failure()
+        .code(1)
+        .stdout(predicates::str::is_empty())
+        .stderr(contains("failed to load config").and(contains("unsupported config version: 99")));
 }
 
 /// `obsctl server` reports a config it cannot load with the exit code of the

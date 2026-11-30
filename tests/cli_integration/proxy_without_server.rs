@@ -102,6 +102,53 @@ fn vol_without_server_exits_3() {
         .code(3);
 }
 
+/// `--json` still prints the failure envelope when the config cannot be
+/// loaded. Scripts get `CONFIG_INVALID` and exit 2, not an empty stdout
+/// and the generic exit 1.
+#[test]
+fn json_flag_wraps_config_load_failure_in_envelope() {
+    let dir = crate::support::fs::private_tempdir();
+    let config = temp_config(&dir);
+    std::fs::write(&config, "version: 99\n").unwrap();
+
+    let assert = obsctl()
+        .args(["--json", "--config", config.to_str().unwrap(), "status"])
+        .assert()
+        .failure()
+        .code(2)
+        .stderr(predicates::str::is_empty());
+
+    let parsed: serde_json::Value =
+        serde_json::from_slice(assert.get_output().stdout.trim_ascii()).unwrap();
+    assert_eq!(parsed["ok"], false);
+    assert_eq!(parsed["result"], serde_json::Value::Null);
+    assert_eq!(parsed["error"]["code"], "CONFIG_INVALID");
+    assert_eq!(parsed["exit_code"], 2);
+    assert_eq!(
+        parsed["error"]["message"],
+        "config invalid: unsupported config version: 99"
+    );
+}
+
+/// The same config failure without `--json` is one stderr line and exit 2.
+/// It is not the generic local failure (exit 1).
+#[test]
+fn config_load_failure_without_json_uses_the_config_exit_code() {
+    let dir = crate::support::fs::private_tempdir();
+    let config = temp_config(&dir);
+    std::fs::write(&config, "version: 99\n").unwrap();
+
+    obsctl()
+        .args(["--config", config.to_str().unwrap(), "status"])
+        .assert()
+        .failure()
+        .code(2)
+        .stdout(predicates::str::is_empty())
+        .stderr(contains(
+            "error: config invalid: unsupported config version: 99",
+        ));
+}
+
 /// A target with a control character never reaches the daemon. It is a
 /// command-parse failure (exit 5, `COMMAND_PARSE_ERROR`), not a config error
 /// (exit 2) and not a missing daemon (exit 3).
