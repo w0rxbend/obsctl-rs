@@ -52,10 +52,12 @@ impl SnapshotRefresher {
     /// known to be behind and the caller should go round again.
     #[tracing::instrument(name = "obs.refresh", skip_all, level = "debug")]
     async fn refresh_once(&self) -> Result<bool> {
-        // Read before the first round-trip: everything below describes OBS as it
-        // was at some point after this, and any event that lands in between is
-        // information this fetch does not have.
-        let generation_before = self.state.generation();
+        // Taken before the first round-trip. The ticket's generation is the
+        // event fence: a commit after this is not in the replies below. Its
+        // sequence orders this fetch against the other one a list change can
+        // start on the same connection, so the older result loses when it
+        // lands second.
+        let ticket = self.state.begin_refresh();
 
         // These reads do not depend on each other. Scenes and inputs still
         // fail the refresh, and a scene-list error wins when both fail: that
@@ -88,14 +90,13 @@ impl SnapshotRefresher {
             ConfigProjection::from_config(&cfg)
         };
 
-        // The write lock keeps the swap atomic and preserves the metrics the stats
-        // poller owns. It cannot keep this fetch current: an event applied while
-        // the round-trips above were running is not in `refreshed` and has just
-        // been overwritten. `apply_full_refresh` reports that so the caller can
-        // fetch again rather than leave the wrong value in place.
+        // An event applied while the round-trips were running is not in
+        // `refreshed`. That fetch is still published, and reported, so the
+        // caller fetches again. A fetch that started earlier and lands after
+        // a newer one is dropped instead of published.
         Ok(self
             .state
-            .apply_full_refresh(&refreshed, &projection, generation_before)
+            .apply_full_refresh(&refreshed, &projection, &ticket)
             .await)
     }
 

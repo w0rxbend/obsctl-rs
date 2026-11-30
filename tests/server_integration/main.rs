@@ -14,6 +14,7 @@ mod event_routing;
 mod golden_daemon_responses;
 mod instance_lock;
 mod obs_names;
+mod refresh_overlap;
 mod scene_profiles;
 mod snapshot_frame;
 mod supervisor_lifecycle;

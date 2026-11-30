@@ -15,8 +15,11 @@ pub struct PreparedResponse {
     /// When true the server silently discards the request without sending any reply.
     pub no_reply: bool,
     /// When set, the response waits here until the test releases it — see
-    /// [`PreparedResponse::gated`].
+    /// [`PreparedResponse::gated`]. The connection stops reading until then.
     pub(super) gate: Option<Arc<Semaphore>>,
+    /// Like [`gate`](Self::gate), but the connection keeps reading. See
+    /// [`PreparedResponse::parked`].
+    pub(super) park: Option<Arc<Semaphore>>,
     /// When set, the reply is sent later and the connection keeps reading.
     /// See [`PreparedResponse::delayed`].
     pub(super) delay: Option<Duration>,
@@ -33,6 +36,7 @@ impl PreparedResponse {
             comment: None,
             no_reply: false,
             gate: None,
+            park: None,
             delay: None,
             events_before_reply: Vec::new(),
         }
@@ -45,6 +49,7 @@ impl PreparedResponse {
             comment: Some(comment.to_string()),
             no_reply: false,
             gate: None,
+            park: None,
             delay: None,
             events_before_reply: Vec::new(),
         }
@@ -58,6 +63,7 @@ impl PreparedResponse {
             comment: None,
             no_reply: true,
             gate: None,
+            park: None,
             delay: None,
             events_before_reply: Vec::new(),
         }
@@ -101,6 +107,24 @@ impl PreparedResponse {
     pub fn gated(mut self) -> (Self, ResponseGate) {
         let gate = Arc::new(Semaphore::new(0));
         self.gate = Some(Arc::clone(&gate));
+        (self, ResponseGate(gate))
+    }
+
+    /// Hold this reply until [`ResponseGate::release`], without stalling the
+    /// socket.
+    ///
+    /// [`gated`](Self::gated) waits inside the read loop, so nothing else on
+    /// that connection — the other refresh, an event — can move until the
+    /// gate opens. Two refreshes share one OBS socket. Parking the reply is
+    /// what lets the later refresh finish and publish while the earlier one
+    /// is still held.
+    ///
+    /// A delay or `events_before_reply` on the same response is ignored: the
+    /// reply is the thing being held, and it is sent as it stood when the
+    /// request arrived.
+    pub fn parked(mut self) -> (Self, ResponseGate) {
+        let gate = Arc::new(Semaphore::new(0));
+        self.park = Some(Arc::clone(&gate));
         (self, ResponseGate(gate))
     }
 }

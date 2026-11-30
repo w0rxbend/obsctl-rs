@@ -16,7 +16,7 @@ use std::time::Duration;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Mutex, broadcast, mpsc, oneshot, watch};
+use tokio::sync::{Mutex, Semaphore, broadcast, mpsc, oneshot, watch};
 use tokio_tungstenite::accept_async;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 
@@ -397,8 +397,10 @@ async fn handle_connection(stream: TcpStream, ctx: ConnectionCtx) {
 
     drain_pending_events(&mut sink, &ctx.state).await;
     let mut deferred: Vec<DeferredReply> = Vec::new();
+    let mut parked: Vec<ParkedReply> = Vec::new();
     loop {
         let next_due = deferred.iter().map(|reply| reply.at).min();
+        let parked_gate = parked.first().map(|reply| Arc::clone(&reply.semaphore));
         // Biased, events first: an event emitted while a reply was held is
         // delivered right after that reply, before any later request is
         // answered, as OBS does for events it has already raised.
@@ -423,11 +425,27 @@ async fn handle_connection(stream: TcpStream, ctx: ConnectionCtx) {
                     break;
                 }
             }
+            _ = async {
+                match &parked_gate {
+                    Some(gate) => {
+                        // One permit, one reply. `forget` so the permit is not
+                        // returned when this future ends.
+                        gate.acquire().await.expect("park semaphore").forget();
+                    }
+                    None => std::future::pending().await,
+                }
+            }, if parked_gate.is_some() => {
+                let reply = parked.remove(0);
+                if sink.send(reply.frame).await.is_err() {
+                    break;
+                }
+            }
             msg = source.next() => {
                 match handle_incoming(&mut sink, msg, &ctx).await {
                     Incoming::Stop => break,
                     Incoming::Continue(Some(reply)) => deferred.push(reply),
                     Incoming::Continue(None) => {}
+                    Incoming::Parked(reply) => parked.push(reply),
                 }
             }
         }
@@ -446,6 +464,15 @@ enum Incoming {
     Stop,
     /// Stay open. `Some` is a reply to send once its delay elapses.
     Continue(Option<DeferredReply>),
+    /// Stay open, and send `reply` once its gate is released. The connection
+    /// keeps reading until then.
+    Parked(ParkedReply),
+}
+
+/// A reply held by [`PreparedResponse::parked`].
+struct ParkedReply {
+    semaphore: Arc<Semaphore>,
+    frame: Message,
 }
 
 /// Send every deferred reply whose delay has elapsed, in the order the
@@ -515,6 +542,16 @@ async fn handle_incoming(
         .cloned();
     let (reply, delay, events_before_reply) = match prepared {
         Some(prepared) if prepared.no_reply => return Incoming::Continue(None),
+        Some(prepared) if prepared.park.is_some() => {
+            let semaphore = Arc::clone(
+                prepared
+                    .park
+                    .as_ref()
+                    .expect("park is checked by the match guard"),
+            );
+            let frame = frames::response_frame(&request, prepared_reply(prepared));
+            return Incoming::Parked(ParkedReply { semaphore, frame });
+        }
         Some(prepared) => {
             // A gate holds the connection, so a delay on the same response
             // would not overlap anything. Ignore it. Events queued in front

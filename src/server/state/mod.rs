@@ -1,6 +1,7 @@
 //! The daemon's cached snapshot: the store that owns it, broadcasts every
-//! change and fences refreshes against events. The pure rules it applies live
-//! in `projection`, `reducer`, `refresh_model` and `metrics`.
+//! change and fences refreshes against events and against each other. The pure
+//! rules it applies live in `projection`, `reducer`, `refresh_model` and
+//! `metrics`.
 
 mod metrics;
 mod projection;
@@ -24,12 +25,27 @@ use crate::ipc::broadcast::BroadcastHub;
 use crate::obs::events::ObsEvent;
 use crate::snapshot::ObsSnapshot;
 
+/// One full fetch, identified at the moment it starts.
+///
+/// Built only by [`StateStore::begin_refresh`]. The generation is the event
+/// fence; the sequence orders this fetch against other fetches.
+pub struct RefreshTicket {
+    generation: u64,
+    seq: u64,
+}
+
 #[derive(Clone)]
 pub struct StateStore {
     inner: Arc<RwLock<ObsSnapshot>>,
     hub: Arc<BroadcastHub>,
     /// Counts events that changed the snapshot. See [`StateStore::generation`].
     generation: Arc<AtomicU64>,
+    /// Tickets handed out by [`StateStore::begin_refresh`]. Starts at zero;
+    /// the first ticket is one.
+    next_refresh_ticket: Arc<AtomicU64>,
+    /// Highest refresh ticket that has been published. A ticket below this
+    /// started earlier and must not replace the snapshot.
+    latest_applied_refresh: Arc<AtomicU64>,
     /// Taken before the write guard drops. Encoding then runs without blocking
     /// readers, and subscribers still see publishes in write order.
     publish_order: Arc<Mutex<()>>,
@@ -41,7 +57,23 @@ impl StateStore {
             inner: Arc::new(RwLock::new(ObsSnapshot::default())),
             hub,
             generation: Arc::new(AtomicU64::new(0)),
+            next_refresh_ticket: Arc::new(AtomicU64::new(0)),
+            latest_applied_refresh: Arc::new(AtomicU64::new(0)),
             publish_order: Arc::new(Mutex::new(())),
+        }
+    }
+
+    /// Mark the start of one full fetch.
+    ///
+    /// Two refreshes can be in flight on one connection: the connect-path
+    /// fetch and the worker's. [`generation`](Self::generation) does not move
+    /// when a refresh publishes, and a list-changed event does not move it
+    /// either, so that counter cannot tell which of the two fetches is older.
+    /// The sequence on this ticket can. Take it before the first round-trip.
+    pub fn begin_refresh(&self) -> RefreshTicket {
+        RefreshTicket {
+            generation: self.generation(),
+            seq: self.next_refresh_ticket.fetch_add(1, Ordering::AcqRel) + 1,
         }
     }
 
@@ -157,14 +189,21 @@ impl StateStore {
 
     /// Replace the snapshot with one built from a full OBS fetch.
     ///
-    /// `generation_before` is [`StateStore::generation`] as it was when the
-    /// fetch started. The return value is `true` when an event changed the
-    /// snapshot while the fetch was in flight, which means this (older) result
-    /// has just overwritten it and the caller should fetch again.
+    /// `ticket` comes from [`begin_refresh`](Self::begin_refresh) at the start
+    /// of the fetch. The return value is `true` when this result must not be
+    /// the one left in place, and the caller should fetch again:
     ///
-    /// Taking the write lock does not prevent that. It makes the swap atomic,
-    /// which is a different thing: an event applied at any point between the
-    /// first round-trip and this call is simply not represented in `refreshed`.
+    /// - A newer fetch already published. This one is dropped and does not
+    ///   write. List-changed events do not bump [`generation`](Self::generation),
+    ///   and neither does a refresh, so the sequence on the ticket is the only
+    ///   order the two fetches have.
+    /// - An event changed the snapshot while the round-trips were in flight.
+    ///   The swap still happens: the fetch's data does not contain that event,
+    ///   and reporting it is what makes the caller fetch again.
+    ///
+    /// Taking the write lock does not make the data current. It makes the swap
+    /// atomic, and it is where the ticket is compared so two refreshes cannot
+    /// both decide they are the newest.
     ///
     /// One group of fields is carried across rather than replaced: the metrics
     /// the stats poller owns (see [`PolledMetrics`]). A refresh asks OBS about
@@ -177,18 +216,25 @@ impl StateStore {
         &self,
         refreshed: &RefreshedObsState,
         projection: &ConfigProjection,
-        generation_before: u64,
+        ticket: &RefreshTicket,
     ) -> bool {
         let mut snapshot = build_snapshot(refreshed, projection);
 
         let mut guard = self.inner.write().await;
+        // Compared and recorded under the write lock: the other refresh either
+        // has already published a higher ticket, or it has not taken the lock yet.
+        if ticket.seq < self.latest_applied_refresh.load(Ordering::Acquire) {
+            return true;
+        }
+        self.latest_applied_refresh
+            .store(ticket.seq, Ordering::Release);
         // Metrics belong to the stats poller, not to this fetch; carry the
         // ones already in the snapshot across rather than blanking them.
         PolledMetrics::read_from(&guard).write_into(&mut snapshot);
         *guard = snapshot;
         self.publish_snapshot(guard);
 
-        self.generation() != generation_before
+        self.generation() != ticket.generation
     }
 
     /// Record that OBS is reachable, along with the versions the handshake
@@ -887,6 +933,7 @@ mod tests {
             ))
             .await;
 
+        let ticket = store.begin_refresh();
         let superseded = store
             .apply_full_refresh(
                 &RefreshedObsState {
@@ -894,7 +941,7 @@ mod tests {
                     ..RefreshedObsState::default()
                 },
                 &no_config(),
-                store.generation(),
+                &ticket,
             )
             .await;
         assert!(!superseded, "no events landed during this refresh");
@@ -928,7 +975,7 @@ mod tests {
             .await;
 
         // The fetch starts here, and describes OBS as it was at this moment.
-        let generation_before = store.generation();
+        let ticket = store.begin_refresh();
 
         // ...and while its round-trips are in flight, the scene changes.
         store
@@ -944,7 +991,7 @@ mod tests {
                     ..RefreshedObsState::default()
                 },
                 &no_config(),
-                generation_before,
+                &ticket,
             )
             .await;
 
@@ -982,7 +1029,7 @@ mod tests {
             .await;
 
         // The fetch starts here, against a connection that is still up.
-        let generation_before = store.generation();
+        let ticket = store.begin_refresh();
 
         // ...and the socket closes while its round-trips are in flight.
         store
@@ -990,11 +1037,7 @@ mod tests {
             .await;
 
         let superseded = store
-            .apply_full_refresh(
-                &RefreshedObsState::default(),
-                &no_config(),
-                generation_before,
-            )
+            .apply_full_refresh(&RefreshedObsState::default(), &no_config(), &ticket)
             .await;
 
         assert!(
@@ -1024,7 +1067,7 @@ mod tests {
             })
             .await;
 
-        let generation_before = store.generation();
+        let ticket = store.begin_refresh();
         store
             .merge_config(&projection(
                 vec![SceneConfig {
@@ -1043,7 +1086,7 @@ mod tests {
                     ..RefreshedObsState::default()
                 },
                 &no_config(),
-                generation_before,
+                &ticket,
             )
             .await;
 
@@ -1063,19 +1106,60 @@ mod tests {
             })
             .await;
 
-        let generation_before = store.generation();
+        let ticket = store.begin_refresh();
         store
             .apply_event(ObsEvent::StreamStateChanged { active: true })
             .await;
 
         let superseded = store
-            .apply_full_refresh(
-                &RefreshedObsState::default(),
-                &no_config(),
-                generation_before,
-            )
+            .apply_full_refresh(&RefreshedObsState::default(), &no_config(), &ticket)
             .await;
         assert!(!superseded);
+    }
+
+    /// The connect-path fetch and the worker's fetch do not share a queue.
+    /// The one that started later has the newer list. When the earlier one
+    /// lands second it must not replace that list, and it must say so.
+    #[tokio::test]
+    async fn an_older_refresh_does_not_overwrite_a_newer_one() {
+        let store = make_store();
+        let older = store.begin_refresh();
+        let newer = store.begin_refresh();
+
+        let newer_superseded = store
+            .apply_full_refresh(
+                &RefreshedObsState {
+                    scenes: Listing::new(vec!["Main".to_string(), "Overlap".to_string()], "Main"),
+                    ..RefreshedObsState::default()
+                },
+                &no_config(),
+                &newer,
+            )
+            .await;
+        assert!(!newer_superseded, "the later fetch is the current one");
+
+        let older_superseded = store
+            .apply_full_refresh(
+                &RefreshedObsState {
+                    scenes: Listing::new(vec!["Stale".to_string(), "Main".to_string()], "Stale"),
+                    ..RefreshedObsState::default()
+                },
+                &no_config(),
+                &older,
+            )
+            .await;
+        assert!(
+            older_superseded,
+            "the earlier fetch landed second and must be fetched again"
+        );
+        let names: Vec<_> = store
+            .snapshot()
+            .await
+            .scenes
+            .iter()
+            .map(|scene| scene.name.clone())
+            .collect();
+        assert_eq!(names, vec!["Main".to_string(), "Overlap".to_string()]);
     }
 
     /// Config reload attaches aliases/shortcuts to the cached snapshot, and
