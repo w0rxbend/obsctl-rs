@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use super::errors::{DomainError, Result};
-use super::names::{ResourceKind, normalized_name};
+use super::names::{ResourceKind, checked_target, normalized_name};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AliasEntry {
@@ -13,8 +13,11 @@ pub struct AliasEntry {
     pub hidden: bool,
 }
 
-/// The comparison form of a value being matched against an entry, when the
-/// caller has no particular kind of resource in hand.
+/// The comparison form of an alias, shortcut, or OBS name stored on an entry.
+///
+/// A value that fails the name rules here is config text (`InvalidAlias`),
+/// not a command the user mistyped. The user's own target is checked with
+/// [`checked_target`] instead.
 fn normalized_token(value: &str) -> Result<String> {
     normalized_name(value)
         .map_err(|error| DomainError::InvalidAlias(format!("alias or shortcut {error}")))
@@ -113,12 +116,17 @@ pub fn resolve<'a>(
 ) -> Result<&'a AliasEntry> {
     // Validated up front, before any match is attempted, so that a target
     // containing control characters is rejected even when some entry would
-    // have matched it exactly.
-    let normalized_target = normalized_token(target)?;
-    let trimmed_target = target.trim();
+    // have matched it exactly. A target the user typed is a command they
+    // mistyped (`CommandParse`, exit 5). `InvalidAlias` is only for alias
+    // and shortcut text stored in the config, which is `CONFIG_INVALID`.
+    let trimmed_target = checked_target(target)?;
+    let normalized_target = trimmed_target.to_ascii_lowercase();
 
     for read in EXACT_MATCH_ORDER {
-        if let Some(entry) = entries.iter().find(|e| read(e) == Some(trimmed_target)) {
+        if let Some(entry) = entries
+            .iter()
+            .find(|entry| read(entry) == Some(trimmed_target.as_str()))
+        {
             return Ok(entry);
         }
     }
@@ -336,13 +344,23 @@ mod tests {
         );
     }
 
+    /// A target the user typed is a command they mistyped, not a bad line in
+    /// the config. `InvalidAlias` stays reserved for alias and shortcut text
+    /// the file itself contains, which maps to `CONFIG_INVALID` (exit 2).
     #[test]
     fn resolve_rejects_target_with_control_characters() {
         let entries = vec![entry("Main Scene", Some("main"), None)];
-        assert!(matches!(
-            resolve("main\t", &entries, ResourceKind::Scene),
-            Err(DomainError::InvalidAlias(_))
-        ));
+        let error = resolve("main\t", &entries, ResourceKind::Scene).unwrap_err();
+        assert!(
+            matches!(error, DomainError::CommandParse(_)),
+            "a typed target is a command-parse error, not a config error: {error}"
+        );
+        let public = crate::error::ObsctlError::from(error);
+        assert_eq!(public.exit_code(), 5);
+        assert_eq!(
+            crate::error::public_error_code(&public),
+            crate::ipc::protocol::PublicErrorCode::CommandParseError
+        );
     }
 
     #[test]

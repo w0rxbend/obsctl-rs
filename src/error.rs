@@ -126,6 +126,9 @@ impl From<DomainError> for ObsctlError {
             DomainError::SceneNotFound(target) => Self::SceneNotFound(target),
             DomainError::AudioInputNotFound(target) => Self::AudioInputNotFound(target),
             DomainError::AliasAmbiguous(target) => Self::AliasAmbiguous(target),
+            // A target the user typed is a command-parse failure (exit 5).
+            // `InvalidAlias` is alias or shortcut text the config file refused
+            // (exit 2). The two must not share a code.
             DomainError::CommandParse(detail) => Self::CommandParseError(detail),
             DomainError::InvalidAlias(detail) => Self::ConfigInvalid(detail),
         }

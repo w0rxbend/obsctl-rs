@@ -59,34 +59,30 @@ pub enum Commands {
     ServerStatus,
     Reconnect,
     ShutdownServer,
+    // Targets are not checked in clap. A bad one would otherwise exit 2, the
+    // config-error code. `checked_target` classifies it as a command-parse
+    // error (exit 5) after parse, for every command that carries a target.
     Scene {
-        #[arg(value_parser = non_blank_trimmed)]
         target: String,
     },
     Profile {
-        #[arg(value_parser = non_blank_trimmed)]
         target: String,
     },
     #[command(alias = "scene-collection")]
     Collection {
-        #[arg(value_parser = non_blank_trimmed)]
         target: String,
     },
     Mute {
-        #[arg(value_parser = non_blank_trimmed)]
         target: String,
     },
     Unmute {
-        #[arg(value_parser = non_blank_trimmed)]
         target: String,
     },
     ToggleMute {
-        #[arg(value_parser = non_blank_trimmed)]
         target: String,
     },
     #[command(alias = "volume")]
     Vol {
-        #[arg(value_parser = non_blank_trimmed)]
         target: String,
         #[arg(value_parser = clap::value_parser!(u8).range(0..=100))]
         percent: u8,
@@ -120,11 +116,11 @@ pub enum Commands {
     // chosen until after the command line has been parsed. No other subcommand
     // carries one.
     SceneProfile {
-        #[arg(value_parser = non_blank_trimmed, conflicts_with_all = ["off", "delete"])]
+        #[arg(conflicts_with_all = ["off", "delete"])]
         target: Option<String>,
         #[arg(long, visible_alias = "clear", conflicts_with = "delete")]
         off: bool,
-        #[arg(long, value_name = "NAME", value_parser = non_blank_trimmed)]
+        #[arg(long, value_name = "NAME")]
         delete: Option<String>,
     },
     // List the configured scene profiles and which one is active.
@@ -151,10 +147,6 @@ pub enum ServiceAction {
     Restart,
 }
 
-fn non_blank_trimmed(value: &str) -> Result<String, String> {
-    crate::domain::names::checked_name(value).map_err(|error| format!("value {error}"))
-}
-
 pub(crate) fn parse_log_level(value: &str) -> Result<LogFilterLevel, String> {
     value.parse()
 }
@@ -175,7 +167,6 @@ fn non_blank_path(value: &str) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::support::validation::MAX_TARGET_TOKEN_LENGTH;
 
     #[test]
     fn non_blank_path_rejects_empty_or_whitespace() {
@@ -205,18 +196,6 @@ mod tests {
     fn valid_log_level_normalizes_and_rejects_bad_values() {
         assert_eq!(parse_log_level(" TrAcE ").unwrap(), LogFilterLevel::Trace);
         assert!(parse_log_level("verbose").is_err());
-    }
-
-    #[test]
-    fn non_blank_trimmed_rejects_control_characters() {
-        assert!(non_blank_trimmed("main\tcam").is_err());
-        assert!(non_blank_trimmed("main\ncam").is_err());
-    }
-
-    #[test]
-    fn non_blank_trimmed_rejects_excessive_length() {
-        let value = "a".repeat(MAX_TARGET_TOKEN_LENGTH + 1);
-        assert!(non_blank_trimmed(&value).is_err());
     }
 
     #[test]

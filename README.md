@@ -692,7 +692,7 @@ Target names resolve in this order:
 5. Case-insensitive OBS name
 6. A bare number (`:scene 2`) — the 1-based row in the scene list (scenes only)
 
-Ambiguous matches fail without sending any OBS request.
+Ambiguous matches fail without sending any OBS request. A target that is blank, too long, or contains a control character fails before any match, as a command parse error (exit 5). It is not an invalid config.
 
 ---
 
@@ -705,7 +705,7 @@ Ambiguous matches fail without sending any OBS request.
 | 2 | Config error |
 | 3 | Server/connection/auth error |
 | 4 | OBS request error |
-| 5 | Command parse error |
+| 5 | Command parse error. A target that is blank, too long, or contains a control character is this code, not a config error (2) |
 | 6 | IPC error |
 
 There are two intentional exit-code mappings:
@@ -817,7 +817,7 @@ Public error codes are stable and map to CLI exit codes as follows:
 
 | Code | Meaning | CLI exit |
 |------|---------|----------|
-| `CONFIG_INVALID` | Config file is missing, invalid, or failed validation | 2 |
+| `CONFIG_INVALID` | Config file is missing, invalid, or failed validation, including an alias or shortcut stored in the file. A target the user typed is `COMMAND_PARSE_ERROR` | 2 |
 | `SERVER_UNAVAILABLE` | Local daemon/socket connection failed before a valid command response, or the daemon refused the connection because 64 sessions were already open | 3 |
 | `OBS_UNAVAILABLE` | Daemon is reachable, but OBS is not currently connected or usable | 4 |
 | `REQUEST_TIMEOUT` | An OBS request exceeded `connection.request_timeout_ms` | 4 |
@@ -827,7 +827,7 @@ Public error codes are stable and map to CLI exit codes as follows:
 | `PROFILE_NOT_FOUND` | Profile target is not one OBS knows | 4 |
 | `SCENE_COLLECTION_NOT_FOUND` | Scene collection target is not one OBS knows | 4 |
 | `ALIAS_AMBIGUOUS` | Target matched more than one configured alias/name | 1 |
-| `COMMAND_PARSE_ERROR` | Command name or arguments are invalid | 5 |
+| `COMMAND_PARSE_ERROR` | Command name or arguments are invalid, including a target that is blank, too long, or contains a control character | 5 |
 | `IPC_TIMEOUT` | The daemon accepted the connection but did not answer within 30s | 6 |
 | `IPC_PROTOCOL_ERROR` | IPC frame or response shape is invalid for the protocol. A frame that is not a command or subscribe is this code with an empty id (`malformed IPC message`) and the session closes. A request id the daemon will not accept is this code with id `invalid-id`, not the client's bytes | 6 |
 | `SHUTDOWN_DISABLED` | Remote daemon shutdown is disabled in config | 1 |

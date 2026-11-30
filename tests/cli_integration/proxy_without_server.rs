@@ -102,6 +102,44 @@ fn vol_without_server_exits_3() {
         .code(3);
 }
 
+/// A target with a control character never reaches the daemon. It is a
+/// command-parse failure (exit 5, `COMMAND_PARSE_ERROR`), not a config error
+/// (exit 2) and not a missing daemon (exit 3).
+#[test]
+fn malformed_scene_target_is_a_command_parse_error() {
+    let dir = TempDir::new().unwrap();
+    let config = config_with_socket(&dir);
+
+    let assert = obsctl()
+        .args([
+            "--json",
+            "--config",
+            config.to_str().unwrap(),
+            "scene",
+            "main\t",
+        ])
+        .assert()
+        .failure()
+        .code(5)
+        .stderr(predicates::str::is_empty());
+
+    let parsed: serde_json::Value =
+        serde_json::from_slice(assert.get_output().stdout.trim_ascii()).unwrap();
+    assert_eq!(parsed["ok"], false);
+    assert_eq!(parsed["result"], serde_json::Value::Null);
+    assert_eq!(parsed["error"]["code"], "COMMAND_PARSE_ERROR");
+    assert_eq!(parsed["exit_code"], 5);
+    let message = parsed["error"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("control characters"),
+        "unexpected message: {message}"
+    );
+    assert!(
+        !message.contains("config invalid"),
+        "a typed target must not be reported as a config error: {message}"
+    );
+}
+
 /// A socket path the client refuses to use is reported as such, not as a
 /// daemon that is not running: the user would otherwise go start a daemon
 /// that is already up.
