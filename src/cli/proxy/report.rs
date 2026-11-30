@@ -8,14 +8,16 @@ use crate::error::ObsctlError;
 use crate::ipc::protocol::{
     ErrorPayload, PublicErrorCode, exit_code_for_public_error_code, public_error_code,
 };
-use crate::support::redaction::redact_message;
+use crate::support::redaction::{redact_and_strip_controls, redact_message, strip_control_chars};
 
 impl ProxyCtx {
     /// Report `outcome` in whichever form the invocation asked for, and hand
     /// back its exit code.
     ///
     /// This is the single place that decides between the `--json` envelope and
-    /// a line on stderr, applies redaction, and returns the process exit code.
+    /// a line on stderr, applies redaction, strips terminal controls from the
+    /// text form, and returns the process exit code. `--json` keeps the
+    /// characters and lets serde escape them.
     /// The three `emit_*` functions below only *describe* the failure and
     /// leave the reporting to this one, so the branch exists once.
     fn report(&self, outcome: Outcome) -> i32 {
@@ -27,20 +29,20 @@ impl ProxyCtx {
                 outcome.exit_code,
             );
         } else {
+            let message = redact_and_strip_controls(&outcome.message);
             match outcome.text_style {
-                TextStyle::Bare => eprintln!("{}", redact_message(&outcome.message)),
+                TextStyle::Bare => eprintln!("{message}"),
                 TextStyle::WithCode => eprintln!(
                     "{}",
                     t!(
                         "cli.client.error_with_code",
-                        code = outcome.code,
-                        message = redact_message(&outcome.message)
+                        code = strip_control_chars(&outcome.code),
+                        message = message
                     )
                 ),
-                TextStyle::WithErrorPrefix => eprintln!(
-                    "{}",
-                    t!("common.error", message = redact_message(&outcome.message))
-                ),
+                TextStyle::WithErrorPrefix => {
+                    eprintln!("{}", t!("common.error", message = message))
+                }
             }
         }
         outcome.exit_code
@@ -124,8 +126,8 @@ enum TextStyle {
 /// human-readable `message`, or the raw result when a command has none.
 pub(crate) fn print_result_message(result: &serde_json::Value) {
     match result.get("message").and_then(|m| m.as_str()) {
-        Some(message) => println!("{message}"),
-        None => println!("{result}"),
+        Some(message) => println!("{}", strip_control_chars(message)),
+        None => println!("{}", strip_control_chars(&result.to_string())),
     }
 }
 
@@ -183,9 +185,9 @@ pub(super) fn print_envelope(
 pub(crate) fn print_result_fields(v: &serde_json::Value) {
     if let Some(obj) = v.as_object() {
         for (k, val) in obj {
-            println!("{k}: {val}");
+            println!("{}", strip_control_chars(&format!("{k}: {val}")));
         }
     } else {
-        println!("{v}");
+        println!("{}", strip_control_chars(&v.to_string()));
     }
 }

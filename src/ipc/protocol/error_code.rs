@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::error::ObsctlError;
-use crate::support::redaction::redact_message;
+use crate::support::redaction::redact_and_strip_controls;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ErrorPayload {
@@ -20,7 +20,7 @@ impl ErrorPayload {
     pub fn from_code(code: impl Into<String>, message: impl AsRef<str>) -> Self {
         Self {
             code: code.into(),
-            message: redact_message(message),
+            message: redact_and_strip_controls(message),
         }
     }
 }

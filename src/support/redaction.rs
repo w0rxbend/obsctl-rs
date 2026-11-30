@@ -1,9 +1,54 @@
+use std::borrow::Cow;
+
 pub const REDACTED_SECRET: &str = "[REDACTED]";
 
 const SECRET_KEYS: [&str; 4] = ["authentication", "password", "token", "auth"];
 
+/// The character written in place of a control character. It is not itself a
+/// control character, so a second pass does not change the text.
+const CONTROL_REPLACEMENT: char = '\u{FFFD}';
+
 pub fn redact_message(message: impl AsRef<str>) -> String {
     redact_associated_secret_values(message.as_ref())
+}
+
+/// Redact secrets, then strip terminal controls.
+///
+/// Secrets go first: a control byte inside a secret must be removed with the
+/// secret, not left behind as a replacement character. Both steps are
+/// idempotent, so the pair is too.
+pub fn redact_and_strip_controls(message: impl AsRef<str>) -> String {
+    let redacted = redact_message(message);
+    match strip_control_chars(&redacted) {
+        Cow::Borrowed(_) => redacted,
+        Cow::Owned(stripped) => stripped,
+    }
+}
+
+/// Replace control characters other than newline with U+FFFD.
+///
+/// Terminals treat ESC and the other controls as commands. OBS names and
+/// daemon text are untrusted, so a text sink must not pass them through.
+/// Newlines stay so a multi-line hint still wraps. A string with nothing to
+/// replace is returned borrowed.
+pub fn strip_control_chars(text: &str) -> Cow<'_, str> {
+    if !text.chars().any(is_replaced_control) {
+        return Cow::Borrowed(text);
+    }
+
+    Cow::Owned(text.chars().map(replace_control).collect())
+}
+
+fn is_replaced_control(ch: char) -> bool {
+    ch != '\n' && ch.is_control()
+}
+
+fn replace_control(ch: char) -> char {
+    if is_replaced_control(ch) {
+        CONTROL_REPLACEMENT
+    } else {
+        ch
+    }
 }
 
 fn redact_associated_secret_values(message: &str) -> String {
@@ -318,5 +363,48 @@ mod tests {
             redacted,
             r#"connect payload {"password":"[REDACTED]","token":"[REDACTED]","safe":"ok"}"#
         );
+    }
+
+    #[test]
+    fn strip_control_chars_replaces_a_clear_screen_scene_name() {
+        assert_eq!(strip_control_chars("\u{1b}[2J").as_ref(), "\u{FFFD}[2J");
+    }
+
+    #[test]
+    fn strip_control_chars_makes_osc52_inert() {
+        let stripped = strip_control_chars("\u{1b}]52;c;Zm9v\u{7}");
+
+        assert_eq!(stripped.as_ref(), "\u{FFFD}]52;c;Zm9v\u{FFFD}");
+        assert!(!stripped.contains('\u{1b}'));
+        assert!(!stripped.contains('\u{7}'));
+    }
+
+    #[test]
+    fn strip_control_chars_keeps_newlines_and_is_idempotent() {
+        let once = strip_control_chars("a\nb\r\t\u{7f}\u{9b}");
+        let twice = strip_control_chars(&once);
+
+        assert_eq!(once.as_ref(), "a\nb\u{FFFD}\u{FFFD}\u{FFFD}\u{FFFD}");
+        assert_eq!(twice, once);
+    }
+
+    #[test]
+    fn strip_control_chars_borrows_text_that_has_no_controls() {
+        let clean = "scene set: Main\nstill fine";
+        let stripped = strip_control_chars(clean);
+
+        assert!(matches!(stripped, Cow::Borrowed(_)));
+        assert_eq!(stripped.as_ref(), clean);
+    }
+
+    #[test]
+    fn redact_and_strip_controls_hides_the_secret_and_the_control() {
+        let once = redact_and_strip_controls("password=\u{1b}hunter2\nscene \u{1b}[2J");
+        let twice = redact_and_strip_controls(&once);
+
+        assert_eq!(twice, once);
+        assert!(!once.contains("hunter2"));
+        assert!(!once.contains('\u{1b}'));
+        assert_eq!(once, "password=[REDACTED]\nscene \u{FFFD}[2J");
     }
 }

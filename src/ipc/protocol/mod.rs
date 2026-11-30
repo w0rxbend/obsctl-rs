@@ -846,6 +846,32 @@ mod tests {
         assert!(!payload.message.contains("abc123"));
         assert_eq!(payload.message, "Password='[REDACTED]' AUTH: [REDACTED]");
     }
+
+    #[test]
+    fn error_payload_constructor_makes_osc52_inert() {
+        let payload = ErrorPayload::from_code(
+            "OBS_REQUEST_FAILED",
+            "OBS rejected scene \u{1b}]52;c;Zm9v\u{7}",
+        );
+        let again = ErrorPayload::from_code(&payload.code, &payload.message);
+
+        assert_eq!(
+            payload.message,
+            "OBS rejected scene \u{FFFD}]52;c;Zm9v\u{FFFD}"
+        );
+        assert_eq!(again.message, payload.message);
+        assert!(!payload.message.contains('\u{1b}'));
+        assert!(!payload.message.contains('\u{7}'));
+    }
+
+    #[test]
+    fn log_event_constructor_strips_controls_and_keeps_newlines() {
+        let event = LogEvent::new(LogLevel::Error, "scene \u{1b}[2J\nnext");
+        let again = LogEvent::new(event.level, &event.message);
+
+        assert_eq!(event.message, "scene \u{FFFD}[2J\nnext");
+        assert_eq!(again.message, event.message);
+    }
     #[test]
     fn log_level_serializes_as_lowercase_strings() {
         assert_eq!(

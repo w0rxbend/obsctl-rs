@@ -514,3 +514,81 @@ fn default_mode_prints_obs_status_as_raw_json_currently() {
 
     assert_eq!(parse_json_stdout(&output), response);
 }
+
+/// A scene name is OBS data. Text mode must not pass its control characters
+/// through to the terminal. `\x1b[2J` would otherwise clear the screen.
+#[test]
+fn text_mode_prints_a_control_character_scene_name_harmlessly() {
+    let scene = "\u{1b}[2J";
+    let (_dir, config_path) = start_fake_ipc_server_with_config(serde_json::json!({
+        "message": format!("scene set: {scene}"),
+    }));
+
+    let output = obsctl()
+        .args(["--config", config_path.to_str().unwrap(), "scene", "Main"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+
+    assert!(
+        !output.contains(&0x1b),
+        "text mode wrote a raw ESC from the scene name"
+    );
+    assert_eq!(
+        String::from_utf8(output).unwrap().trim_end(),
+        "scene set: \u{FFFD}[2J"
+    );
+}
+
+/// `--json` keeps the original characters. serde already escapes them.
+#[test]
+fn json_mode_keeps_control_characters_inside_the_escaped_envelope() {
+    let scene = "\u{1b}[2J";
+    let (_dir, config_path) = start_fake_ipc_server_with_config(serde_json::json!({
+        "message": format!("scene set: {scene}"),
+    }));
+
+    let assert = obsctl()
+        .args([
+            "--json",
+            "--config",
+            config_path.to_str().unwrap(),
+            "scene",
+            "Main",
+        ])
+        .assert()
+        .success()
+        .stderr(predicates::str::is_empty());
+
+    let parsed = parse_json_stdout(&assert.get_output().stdout);
+    assert_eq!(parsed["result"]["message"], format!("scene set: {scene}"));
+    assert!(!assert.get_output().stdout.contains(&0x1b));
+}
+
+/// OSC 52 (`ESC ] 52 ; ... BEL`) asks the terminal to write the clipboard.
+/// A daemon error that carries it must reach stderr inert.
+#[test]
+fn text_mode_strips_osc52_from_daemon_error_text() {
+    let osc52 = "\u{1b}]52;c;Zm9v\u{7}";
+    let (_dir, config_path) = start_fake_ipc_server_with_reply(FakeIpcReply::error(
+        "OBS_REQUEST_FAILED",
+        &format!("OBS rejected scene {osc52}"),
+    ));
+
+    let output = obsctl()
+        .args(["--config", config_path.to_str().unwrap(), "scene", "Main"])
+        .assert()
+        .failure()
+        .code(4)
+        .stdout(predicates::str::is_empty())
+        .get_output()
+        .stderr
+        .clone();
+
+    assert!(!output.contains(&0x1b));
+    assert!(!output.contains(&0x07));
+    let text = String::from_utf8(output).unwrap();
+    assert!(text.contains("OBS rejected scene \u{FFFD}]52;c;Zm9v\u{FFFD}"));
+}

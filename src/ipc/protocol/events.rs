@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
-use crate::support::redaction::redact_message;
+use crate::support::redaction::redact_and_strip_controls;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InputMeterLevel {
@@ -76,7 +76,7 @@ impl LogEvent {
     pub fn new(level: LogLevel, message: impl AsRef<str>) -> Self {
         Self {
             level,
-            message: redact_message(message),
+            message: redact_and_strip_controls(message),
             target: None,
             timestamp: OffsetDateTime::now_utc(),
         }
