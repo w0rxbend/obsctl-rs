@@ -12,7 +12,7 @@ use crate::config::schema::{ValidationWarning, validate};
 use crate::config::writer::write_atomic;
 use crate::error::Result;
 use crate::ipc::protocol::DumpConfigResult;
-use crate::ipc::protocol::{ReloadConfigReply, ValidateConfigReply};
+use crate::ipc::protocol::{ReloadConfigReply, ValidateConfigReply, reply_action};
 use crate::obs::queries;
 use crate::server::shared::config_store::FileLock;
 
@@ -57,6 +57,8 @@ impl CommandExecutor {
         let input_count = merged.audio.inputs.len();
         let result = DumpConfigResult {
             message: format!("config dumped: {scene_count} scenes, {input_count} inputs"),
+            action: reply_action::CONFIG_DUMPED.to_string(),
+            target: None,
             merge_base_error: base.error,
             reload_failed: reload.error.is_some(),
             warnings: reload.warnings,
@@ -143,6 +145,8 @@ impl CommandExecutor {
         serialize_result(
             ReloadConfigReply {
                 message: "config reloaded".to_string(),
+                action: reply_action::CONFIG_RELOADED.to_string(),
+                target: None,
                 warnings: warning_msgs,
             },
             "reload-config result",

@@ -70,6 +70,30 @@ cli:
     json_encode_warning: "failed to encode JSON output: %{error}"
     error_with_code: "error [%{code}]: %{message}"
 
+  reply:
+    ping: "pong"
+    scene_set: "scene set: %{target}"
+    profile_set: "profile set: %{target}"
+    scene_collection_set: "scene collection set: %{target}"
+    muted: "muted: %{target}"
+    unmuted: "unmuted: %{target}"
+    mute_toggled: "mute toggled: %{target}"
+    volume_set: "volume set to %{percent}%: %{target}"
+    streaming_started: "streaming started"
+    streaming_stopped: "streaming stopped"
+    streaming_toggled: "streaming toggled"
+    recording_started: "recording started"
+    recording_stopped: "recording stopped"
+    recording_toggled: "recording toggled"
+    scene_profile_cleared: "scene profile cleared"
+    scene_profile_set: "scene profile set: %{target}"
+    scene_profile_saved: "scene profile saved: %{target}"
+    scene_profile_deleted: "scene profile deleted: %{target}"
+    reconnect: "reconnect triggered"
+    shutdown: "shutdown initiated"
+    config_dumped: "config dumped: %{scenes} scenes, %{inputs} inputs"
+    config_reloaded: "config reloaded"
+
 tui:
   status:
     title: "STATUS"

@@ -122,12 +122,67 @@ enum TextStyle {
     WithCode,
 }
 
-/// The default rendering for a successful proxy command: the daemon's
-/// human-readable `message`, or the raw result when a command has none.
+/// The default rendering for a successful proxy command.
+///
+/// A reply with a known `action` is printed from `cli.reply.<action>` in the
+/// active locale. Anything else falls back to the English `message`, then to
+/// the raw JSON when the reply has no sentence at all.
 pub(crate) fn print_result_message(result: &serde_json::Value) {
-    match result.get("message").and_then(|m| m.as_str()) {
-        Some(message) => println!("{}", strip_control_chars(message)),
-        None => println!("{}", strip_control_chars(&result.to_string())),
+    let text = localized_reply(result).unwrap_or_else(|| fallback_message(result));
+    println!("{}", strip_control_chars(&text));
+}
+
+fn fallback_message(reply: &serde_json::Value) -> String {
+    reply
+        .get("message")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string)
+        .unwrap_or_else(|| reply.to_string())
+}
+
+/// `cli.reply.<action>`, or `None` when the reply cannot be localized.
+///
+/// `action` is daemon data. Only a short lowercase token is looked up, so a
+/// reply cannot name an arbitrary translation key.
+fn localized_reply(reply: &serde_json::Value) -> Option<String> {
+    let action = reply.get("action").and_then(serde_json::Value::as_str)?;
+    if !is_reply_action(action) {
+        return None;
+    }
+    let key = format!("cli.reply.{action}");
+    let target = template_arg(reply, "target")?;
+    let percent = template_arg(reply, "percent")?;
+    let scenes = template_arg(reply, "scenes")?;
+    let inputs = template_arg(reply, "inputs")?;
+    let rendered = t!(
+        key.clone(),
+        target = target,
+        percent = percent,
+        scenes = scenes,
+        inputs = inputs,
+    );
+    (rendered != key).then(|| rendered.into_owned())
+}
+
+fn is_reply_action(action: &str) -> bool {
+    const MAX_ACTION_LEN: usize = 64;
+    let mut chars = action.chars();
+    match chars.next() {
+        Some(first) if first.is_ascii_lowercase() && action.len() <= MAX_ACTION_LEN => {
+            chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        }
+        _ => false,
+    }
+}
+
+/// A placeholder value from the reply. Missing and `null` fill in as empty.
+/// A value that is not a string or a number is not interpolated.
+fn template_arg(reply: &serde_json::Value, key: &str) -> Option<String> {
+    match reply.get(key) {
+        None | Some(serde_json::Value::Null) => Some(String::new()),
+        Some(serde_json::Value::String(text)) => Some(text.clone()),
+        Some(serde_json::Value::Number(number)) => Some(number.to_string()),
+        Some(_) => None,
     }
 }
 

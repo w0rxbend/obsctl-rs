@@ -1,3 +1,6 @@
 {
-  "message": "volume set to 70%: Mic"
+  "action": "volume_set",
+  "message": "volume set to 70%: Mic",
+  "percent": 70,
+  "target": "Mic"
 }

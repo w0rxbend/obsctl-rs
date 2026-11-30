@@ -6,7 +6,7 @@ use super::CommandExecutor;
 use super::reply::{message_reply, serialize_result};
 use crate::error::ObsctlError;
 use crate::error::Result;
-use crate::ipc::protocol::ObsStatusReply;
+use crate::ipc::protocol::{ObsStatusReply, reply_action};
 use crate::snapshot::ServerStatus;
 
 impl CommandExecutor {
@@ -70,7 +70,7 @@ impl CommandExecutor {
     /// exited 0, and did nothing at all.
     pub(super) async fn cmd_reconnect_obs(&self) -> Result<Value> {
         self.reconnect.request()?;
-        message_reply("reconnect triggered")
+        message_reply(reply_action::RECONNECT, "reconnect triggered", None)
     }
 
     pub(super) async fn cmd_shutdown_server(&self) -> Result<Value> {
@@ -89,6 +89,6 @@ impl CommandExecutor {
         self.shutdown_tx
             .send(true)
             .map_err(|_| ObsctlError::ObsUnavailable)?;
-        message_reply("shutdown initiated")
+        message_reply(reply_action::SHUTDOWN, "shutdown initiated", None)
     }
 }

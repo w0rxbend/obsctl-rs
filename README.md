@@ -378,7 +378,7 @@ If `~/.config/obsctl/locales/uk.yml` isn't present, selecting `uk` silently fall
 
 You can also drop an `en.yml` into that same `locales/` directory to override or add to the embedded English strings (e.g. while working on a translation) without recompiling.
 
-**Coverage:** the CLI's `init`/`validate-config`/`service`/`server` output and error-message prefixes, plus the TUI's header and connection screens, are localized. Most other TUI widget text (scenes, audio, logs, settings, command palette) is still English-only; contributions adding more `t!()` conversions are welcome — see `locales/en.yml` for the existing key catalog and `src/localization.rs` for how translations are resolved.
+**Coverage:** the CLI's `init`/`validate-config`/`service`/`server` output, error-message prefixes, and the one-line success text of proxy commands are localized. Proxy success text comes from `cli.reply.<action>` (see [IPC Protocol](#-ipc-protocol)); `--json` still returns the daemon's English `message`. Most other TUI widget text (scenes, audio, logs, settings, command palette) is still English-only; contributions adding more `t!()` conversions are welcome — see `locales/en.yml` for the existing key catalog and `src/localization.rs` for how translations are resolved.
 
 ---
 
@@ -723,7 +723,7 @@ These mappings are separate because the same underlying condition can have diffe
 
 Proxy commands include `status`, `server-status`, `obs-status`, `scene`, `profile`, `mute`, `unmute`, `toggle-mute`, `vol`, `volume`, `scene-profile`, `scene-profiles`, `dump-config`, `reload-config`, `reconnect`, and `shutdown-server`.
 
-Without `--json`, command output is concise and human-readable. Successful command results are printed to stdout. Diagnostics and errors are printed to stderr.
+Without `--json`, command output is concise and human-readable. Successful command results are printed to stdout. A reply that carries `action` is rendered from `cli.reply.<action>` in the active locale (`en` or `uk`); `message` is the English fallback when `action` is missing or unknown. Diagnostics and errors are printed to stderr. `--json` does not localize `result`: it is the daemon object.
 
 With `--json`, stdout is the machine-readable contract and stderr is not used for human diagnostics. All proxy command outcomes use the same envelope with stable `ok`, `result`, `error`, and `exit_code` fields:
 
@@ -731,7 +731,9 @@ With `--json`, stdout is the machine-readable contract and stderr is not used fo
 {
   "ok": true,
   "result": {
-    "message": "scene set: Main"
+    "message": "scene set: Main",
+    "action": "scene_set",
+    "target": "Main"
   },
   "error": null,
   "exit_code": 0
@@ -888,8 +890,33 @@ The first subscription to `state` is followed by one snapshot event, after the s
 Success response:
 
 ```json
-{"id":"req-000001","type":"response","ok":true,"result":{"message":"scene set: Main"}}
+{"id":"req-000001","type":"response","ok":true,"result":{"action":"scene_set","message":"scene set: Main","target":"Main"}}
 ```
+
+Sentence replies carry `action` and `target` next to `message`. `message` is always the English sentence. `target` is the name the action applied to, or `null` when there is none. `set_volume` also sends `percent` (an integer 0–100); every other reply omits `percent`. `dump-config` already sends `scenes` and `inputs`, and the CLI fills those into `cli.reply.config_dumped`.
+
+| `action` | English `message` |
+|----------|-------------------|
+| `ping` | `pong` |
+| `scene_set` | `scene set: <target>` |
+| `profile_set` | `profile set: <target>` |
+| `scene_collection_set` | `scene collection set: <target>` |
+| `muted` | `muted: <target>` |
+| `unmuted` | `unmuted: <target>` |
+| `mute_toggled` | `mute toggled: <target>` |
+| `volume_set` | `volume set to <percent>%: <target>` |
+| `streaming_started` / `streaming_stopped` / `streaming_toggled` | `streaming started` / `streaming stopped` / `streaming toggled` |
+| `recording_started` / `recording_stopped` / `recording_toggled` | `recording started` / `recording stopped` / `recording toggled` |
+| `scene_profile_set` | `scene profile set: <target>` |
+| `scene_profile_saved` | `scene profile saved: <target>` |
+| `scene_profile_deleted` | `scene profile deleted: <target>` |
+| `scene_profile_cleared` | `scene profile cleared` |
+| `reconnect` | `reconnect triggered` |
+| `shutdown` | `shutdown initiated` |
+| `config_dumped` | `config dumped: <scenes> scenes, <inputs> inputs` |
+| `config_reloaded` | `config reloaded` |
+
+`get_snapshot`, `get_server_status`, `get_obs_status`, `validate_config`, and `list_scene_profiles` have no `message` and no `action`. The CLI prints those objects field by field, or as one JSON line when the command's text renderer is the message renderer (`obs-status`, `server-status`).
 
 Error response:
 

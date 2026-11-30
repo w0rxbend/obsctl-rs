@@ -1,3 +1,5 @@
 {
-  "message": "muted: Mic"
+  "action": "muted",
+  "message": "muted: Mic",
+  "target": "Mic"
 }

@@ -21,7 +21,9 @@ use self::reply::message_reply;
 use crate::ipc::broadcast::BroadcastHub;
 use crate::ipc::client_registry::ClientRegistry;
 use crate::ipc::dispatch::{CommandDispatch, CommandOutcome};
-use crate::ipc::protocol::{CommandPayload, ErrorPayload, ServerCommand, public_error_code};
+use crate::ipc::protocol::{
+    CommandPayload, ErrorPayload, ServerCommand, public_error_code, reply_action,
+};
 use crate::server::commands::args::{parse_server_command, validate_payload};
 use crate::server::log_relay::{ServerLog, targets};
 use crate::server::shared::config_store::ConfigStore;
@@ -67,7 +69,7 @@ impl CommandExecutor {
             validate_payload(command, &payload.args)?;
 
             match command {
-                ServerCommand::Ping => message_reply("pong"),
+                ServerCommand::Ping => message_reply(reply_action::PING, "pong", None),
                 ServerCommand::GetServerStatus => self.cmd_server_status().await,
                 ServerCommand::GetObsStatus => self.cmd_obs_status().await,
                 ServerCommand::GetSnapshot => self.cmd_get_snapshot().await,

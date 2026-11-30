@@ -1,4 +1,6 @@
 {
+  "action": "scene_profile_deleted",
   "deactivated": false,
-  "message": "scene profile deleted: streaming"
+  "message": "scene profile deleted: streaming",
+  "target": "streaming"
 }

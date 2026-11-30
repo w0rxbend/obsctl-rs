@@ -1,6 +1,8 @@
 {
+  "action": "scene_profile_set",
   "hidden": 1,
   "listed": 1,
   "message": "scene profile set: streaming",
+  "target": "streaming",
   "warnings": []
 }

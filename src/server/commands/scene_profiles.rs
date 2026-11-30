@@ -13,7 +13,7 @@ use crate::domain::scene_profiles::count_scenes_hidden;
 use crate::error::Result;
 use crate::ipc::protocol::{
     DeleteSceneProfileResult, RENAME_FROM, SaveSceneProfileResult, SceneProfileEntry,
-    SceneProfileListing, SetSceneProfileResult,
+    SceneProfileListing, SetSceneProfileResult, reply_action,
 };
 use crate::server::commands::args::{optional_string, required_string, required_string_array};
 use crate::server::shared::config_store::Edited;
@@ -62,10 +62,13 @@ impl CommandExecutor {
             .read(|snapshot| scenes_hidden_by(snapshot, &listed))
             .await;
         info!("Scene profile set to: {name}");
+        let message = format!("scene profile set: {name}");
 
         serialize_result(
             SetSceneProfileResult {
-                message: format!("scene profile set: {name}"),
+                message,
+                action: reply_action::SCENE_PROFILE_SET.to_string(),
+                target: Some(name),
                 hidden,
                 listed: listed.len(),
                 warnings: Self::warning_messages(&warnings),
@@ -85,7 +88,11 @@ impl CommandExecutor {
         .await?;
 
         info!("Scene profile cleared");
-        message_reply("scene profile cleared")
+        message_reply(
+            reply_action::SCENE_PROFILE_CLEARED,
+            "scene profile cleared",
+            None,
+        )
     }
 
     /// Create a scene profile, replace one that already exists, or rename one.
@@ -136,9 +143,12 @@ impl CommandExecutor {
             .await;
 
         info!("Scene profile saved: {name}");
+        let message = format!("scene profile saved: {name}");
         serialize_result(
             SaveSceneProfileResult {
-                message: format!("scene profile saved: {name}"),
+                message,
+                action: reply_action::SCENE_PROFILE_SAVED.to_string(),
+                target: Some(name),
                 hidden: effective,
                 listed: hidden.len(),
                 created: outcome.created,
@@ -168,9 +178,12 @@ impl CommandExecutor {
             .outcome;
 
         info!("Scene profile deleted: {deleted_name}");
+        let message = format!("scene profile deleted: {deleted_name}");
         serialize_result(
             DeleteSceneProfileResult {
-                message: format!("scene profile deleted: {deleted_name}"),
+                message,
+                action: reply_action::SCENE_PROFILE_DELETED.to_string(),
+                target: Some(deleted_name),
                 deactivated,
             },
             "scene profile delete result",

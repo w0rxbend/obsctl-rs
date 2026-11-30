@@ -1,3 +1,5 @@
 {
-  "message": "scene set: Main"
+  "action": "scene_set",
+  "message": "scene set: Main",
+  "target": "Main"
 }

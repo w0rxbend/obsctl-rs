@@ -1,3 +1,5 @@
 {
-  "message": "scene profile cleared"
+  "action": "scene_profile_cleared",
+  "message": "scene profile cleared",
+  "target": null
 }

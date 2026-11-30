@@ -6,7 +6,7 @@ use super::CommandExecutor;
 use crate::config::schema::ValidationWarning;
 use crate::error::ObsctlError;
 use crate::error::Result;
-use crate::ipc::protocol::MessageReply;
+use crate::ipc::protocol::{MessageReply, reply_action};
 
 impl CommandExecutor {
     pub(super) fn log_config_warnings(&self, warnings: &[ValidationWarning], context: &str) {
@@ -43,7 +43,40 @@ pub(super) fn serialize_result<T: serde::Serialize>(result: T, label: &str) -> R
         .map_err(|e| ObsctlError::ObsRequestFailed(format!("failed to serialize {label}: {e}")))
 }
 
-/// A one-line text reply.
-pub(super) fn message_reply(message: impl Into<String>) -> Result<Value> {
-    serialize_result(MessageReply::new(message), "message reply")
+/// A one-line text reply. `message` stays the English sentence; `action` and
+/// `target` are what the CLI localizes.
+pub(super) fn message_reply(
+    action: &'static str,
+    message: impl Into<String>,
+    target: Option<String>,
+) -> Result<Value> {
+    reply_value(action, message, target, None)
+}
+
+/// `set_volume` names both the input and the percentage.
+pub(super) fn volume_reply(target: String, percent: u8) -> Result<Value> {
+    let message = format!("volume set to {percent}%: {target}");
+    reply_value(
+        reply_action::VOLUME_SET,
+        message,
+        Some(target),
+        Some(percent),
+    )
+}
+
+fn reply_value(
+    action: &'static str,
+    message: impl Into<String>,
+    target: Option<String>,
+    percent: Option<u8>,
+) -> Result<Value> {
+    serialize_result(
+        MessageReply {
+            message: message.into(),
+            action: action.to_string(),
+            target,
+            percent,
+        },
+        "message reply",
+    )
 }

@@ -56,6 +56,8 @@ mod tests {
     fn dump_config_result_matches_wire_shape() {
         let value = serde_json::to_value(DumpConfigResult {
             message: "config dumped: 2 scenes, 1 inputs".to_string(),
+            action: reply_action::CONFIG_DUMPED.to_string(),
+            target: None,
             merge_base_error: None,
             reload_failed: false,
             warnings: vec![],
@@ -68,6 +70,8 @@ mod tests {
             value,
             json!({
                 "message": "config dumped: 2 scenes, 1 inputs",
+                "action": "config_dumped",
+                "target": null,
                 "merge_base_error": null,
                 "reload_failed": false,
                 "warnings": [],
@@ -80,6 +84,8 @@ mod tests {
             &value,
             &[
                 "message",
+                "action",
+                "target",
                 "merge_base_error",
                 "reload_failed",
                 "warnings",
@@ -94,6 +100,8 @@ mod tests {
     fn dump_config_result_reports_errors() {
         let value = serde_json::to_value(DumpConfigResult {
             message: "config dumped: 0 scenes, 0 inputs".to_string(),
+            action: reply_action::CONFIG_DUMPED.to_string(),
+            target: None,
             merge_base_error: Some("unreadable base".to_string()),
             reload_failed: true,
             warnings: vec!["unknown scene".to_string()],
@@ -106,6 +114,8 @@ mod tests {
             value,
             json!({
                 "message": "config dumped: 0 scenes, 0 inputs",
+                "action": "config_dumped",
+                "target": null,
                 "merge_base_error": "unreadable base",
                 "reload_failed": true,
                 "warnings": ["unknown scene"],
@@ -120,6 +130,8 @@ mod tests {
     fn set_scene_profile_result_matches_wire_shape() {
         let value = serde_json::to_value(SetSceneProfileResult {
             message: "scene profile set: Stream".to_string(),
+            action: reply_action::SCENE_PROFILE_SET.to_string(),
+            target: Some("Stream".to_string()),
             hidden: 2,
             listed: 3,
             warnings: vec!["unknown scene: Old".to_string()],
@@ -129,18 +141,27 @@ mod tests {
             value,
             json!({
                 "message": "scene profile set: Stream",
+                "action": "scene_profile_set",
+                "target": "Stream",
                 "hidden": 2,
                 "listed": 3,
                 "warnings": ["unknown scene: Old"],
             })
         );
-        assert_keys(&value, &["message", "hidden", "listed", "warnings"]);
+        assert_keys(
+            &value,
+            &[
+                "message", "action", "target", "hidden", "listed", "warnings",
+            ],
+        );
     }
 
     #[test]
     fn save_scene_profile_result_matches_wire_shape() {
         let value = serde_json::to_value(SaveSceneProfileResult {
             message: "scene profile saved: Stream".to_string(),
+            action: reply_action::SCENE_PROFILE_SAVED.to_string(),
+            target: Some("Stream".to_string()),
             hidden: 1,
             listed: 1,
             created: true,
@@ -153,6 +174,8 @@ mod tests {
             value,
             json!({
                 "message": "scene profile saved: Stream",
+                "action": "scene_profile_saved",
+                "target": "Stream",
                 "hidden": 1,
                 "listed": 1,
                 "created": true,
@@ -164,7 +187,8 @@ mod tests {
         assert_keys(
             &value,
             &[
-                "message", "hidden", "listed", "created", "renamed", "active", "warnings",
+                "message", "action", "target", "hidden", "listed", "created", "renamed", "active",
+                "warnings",
             ],
         );
     }
@@ -173,6 +197,8 @@ mod tests {
     fn delete_scene_profile_result_matches_wire_shape() {
         let value = serde_json::to_value(DeleteSceneProfileResult {
             message: "scene profile deleted: Stream".to_string(),
+            action: reply_action::SCENE_PROFILE_DELETED.to_string(),
+            target: Some("Stream".to_string()),
             deactivated: true,
         })
         .unwrap();
@@ -180,10 +206,12 @@ mod tests {
             value,
             json!({
                 "message": "scene profile deleted: Stream",
+                "action": "scene_profile_deleted",
+                "target": "Stream",
                 "deactivated": true,
             })
         );
-        assert_keys(&value, &["message", "deactivated"]);
+        assert_keys(&value, &["message", "action", "target", "deactivated"]);
     }
 
     #[test]

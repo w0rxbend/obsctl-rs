@@ -56,6 +56,33 @@ fn start_fake_ipc_server_with_reply_and_log(
 /// Like `start_fake_ipc_server_with_reply(FakeIpcReply::Echo)`, but keeps a log
 /// of every command it answered, so a test can assert on what did *not* cross
 /// the socket as well as on what did.
+/// A fake daemon, plus a config that selects `uk` and the shipped `uk.yml`.
+fn start_uk_fake(response: serde_json::Value) -> (FakeDaemonDir, PathBuf) {
+    let dir = TempDir::new().unwrap();
+    let socket_path = dir.path().join("fake.sock");
+    let config_path = dir.path().join("config.yml");
+    let yaml = format!(
+        "version: 1\nserver:\n  socket_path: {}\nui:\n  locale: uk\n",
+        socket_path.display()
+    );
+    std::fs::write(&config_path, yaml).unwrap();
+    let locales = dir.path().join("locales");
+    std::fs::create_dir(&locales).unwrap();
+    std::fs::copy(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("contrib/locales/uk.yml"),
+        locales.join("uk.yml"),
+    )
+    .unwrap();
+    let daemon = spawn_on_thread(socket_path, FakeIpcReply::success(response), None);
+    (
+        FakeDaemonDir {
+            _daemon: daemon,
+            _dir: dir,
+        },
+        config_path,
+    )
+}
+
 fn start_recording_fake_ipc_server() -> (FakeDaemonDir, PathBuf, RecordedCommands) {
     let commands = RecordedCommands::default();
     let (dir, config_path) =
@@ -565,6 +592,91 @@ fn json_mode_keeps_control_characters_inside_the_escaped_envelope() {
     let parsed = parse_json_stdout(&assert.get_output().stdout);
     assert_eq!(parsed["result"]["message"], format!("scene set: {scene}"));
     assert!(!assert.get_output().stdout.contains(&0x1b));
+}
+
+/// A success reply carries `action` and `target` beside the English `message`.
+/// Text mode renders `cli.reply.<action>` in the active locale. `uk` is a
+/// runtime file next to the config, not a string baked into the binary.
+#[test]
+fn text_mode_prints_a_scene_reply_in_ukrainian() {
+    let (_dir, config_path) = start_uk_fake(serde_json::json!({
+        "message": "scene set: Main",
+        "action": "scene_set",
+        "target": "Main",
+    }));
+
+    obsctl()
+        .args(["--config", config_path.to_str().unwrap(), "scene", "Main"])
+        .assert()
+        .success()
+        .stdout("сцену встановлено: Main\n");
+}
+
+/// Volume replies carry `percent` as well as `target`. The locale string
+/// fills both; the English `message` is only the fallback.
+#[test]
+fn text_mode_prints_a_volume_reply_in_ukrainian() {
+    let (_dir, config_path) = start_uk_fake(serde_json::json!({
+        "message": "volume set to 70%: Mic",
+        "action": "volume_set",
+        "target": "Mic",
+        "percent": 70,
+    }));
+
+    obsctl()
+        .args([
+            "--config",
+            config_path.to_str().unwrap(),
+            "vol",
+            "Mic",
+            "70",
+        ])
+        .assert()
+        .success()
+        .stdout("гучність встановлено на 70%: Mic\n");
+}
+
+/// The name in `target` is OBS data. Localizing the sentence must not put
+/// its control characters on the terminal.
+#[test]
+fn text_mode_strips_controls_from_a_localized_target() {
+    let scene = "\u{1b}[2J";
+    let (_dir, config_path) = start_fake_ipc_server_with_config(serde_json::json!({
+        "message": format!("scene set: {scene}"),
+        "action": "scene_set",
+        "target": scene,
+    }));
+
+    let output = obsctl()
+        .args(["--config", config_path.to_str().unwrap(), "scene", "Main"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+
+    assert!(!output.contains(&0x1b));
+    assert_eq!(
+        String::from_utf8(output).unwrap().trim_end(),
+        "scene set: \u{FFFD}[2J"
+    );
+}
+
+/// `action` is optional on the wire. A reply that has none, or one the CLI
+/// does not have a translation for, still prints `message`.
+#[test]
+fn text_mode_falls_back_to_message_when_the_action_is_unknown() {
+    let (_dir, config_path) = start_fake_ipc_server_with_config(serde_json::json!({
+        "message": "scene set: Main",
+        "action": "not_a_reply",
+        "target": "Main",
+    }));
+
+    obsctl()
+        .args(["--config", config_path.to_str().unwrap(), "scene", "Main"])
+        .assert()
+        .success()
+        .stdout("scene set: Main\n");
 }
 
 /// OSC 52 (`ESC ] 52 ; ... BEL`) asks the terminal to write the clipboard.

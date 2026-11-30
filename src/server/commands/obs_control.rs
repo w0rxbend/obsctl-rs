@@ -4,12 +4,13 @@ use serde_json::Value;
 use tracing::info;
 
 use super::CommandExecutor;
-use super::reply::message_reply;
+use super::reply::{message_reply, volume_reply};
 use crate::domain::aliases::resolve;
 use crate::domain::names::ResourceKind;
 use crate::domain::volume::percent_to_mul;
 use crate::error::ObsctlError;
 use crate::error::Result;
+use crate::ipc::protocol::reply_action;
 use crate::obs::client::ObsClient;
 use crate::obs::queries::{self, ListingKind, Output};
 use crate::obs::requests;
@@ -29,7 +30,8 @@ impl CommandExecutor {
             .request(requests::set_current_program_scene(&obs_name)?)
             .await?;
         info!("Scene set to: {obs_name}");
-        message_reply(format!("scene set: {obs_name}"))
+        let message = format!("scene set: {obs_name}");
+        message_reply(reply_action::SCENE_SET, message, Some(obs_name))
     }
 
     pub(super) async fn cmd_set_profile(&self, args: &Value) -> Result<Value> {
@@ -74,7 +76,8 @@ impl CommandExecutor {
 
         queries::select(&client, selection.kind, &target).await?;
         info!("{} set to: {target}", selection.label);
-        message_reply(format!("{} set: {target}", selection.lowercase_label))
+        let message = format!("{} set: {target}", selection.lowercase_label);
+        message_reply(selection.action, message, Some(target))
     }
 
     pub(super) async fn cmd_set_mute(&self, args: &Value, muted: bool) -> Result<Value> {
@@ -84,8 +87,13 @@ impl CommandExecutor {
         client
             .request(requests::set_input_mute(&obs_name, muted)?)
             .await?;
-        let action = if muted { "muted" } else { "unmuted" };
-        message_reply(format!("{action}: {obs_name}"))
+        let (action, word) = if muted {
+            (reply_action::MUTED, "muted")
+        } else {
+            (reply_action::UNMUTED, "unmuted")
+        };
+        let message = format!("{word}: {obs_name}");
+        message_reply(action, message, Some(obs_name))
     }
 
     pub(super) async fn cmd_toggle_mute(&self, args: &Value) -> Result<Value> {
@@ -95,7 +103,8 @@ impl CommandExecutor {
         client
             .request(requests::toggle_input_mute(&obs_name)?)
             .await?;
-        message_reply(format!("mute toggled: {obs_name}"))
+        let message = format!("mute toggled: {obs_name}");
+        message_reply(reply_action::MUTE_TOGGLED, message, Some(obs_name))
     }
 
     pub(super) async fn cmd_set_volume(&self, args: &Value) -> Result<Value> {
@@ -109,7 +118,7 @@ impl CommandExecutor {
                 percent_to_mul(percent),
             )?)
             .await?;
-        message_reply(format!("volume set to {percent}%: {obs_name}"))
+        volume_reply(obs_name, percent)
     }
 
     /// Turn the caller's `target` — which may be an OBS input name, a
@@ -144,14 +153,11 @@ impl CommandExecutor {
     /// kept only for the case where OBS sends a reply we cannot read.
     async fn toggle_output(&self, which: Output, output: &str) -> Result<Value> {
         let client = self.require_obs().await?;
-        let state = match queries::toggle_output(&client, which, output).await? {
-            Some(true) => "started",
-            Some(false) => "stopped",
-            None => "toggled",
-        };
+        let reported = queries::toggle_output(&client, which, output).await?;
+        let (action, state) = output_reply(which, reported);
 
         info!("{output} {state}");
-        message_reply(format!("{output} {state}"))
+        message_reply(action, format!("{output} {state}"), None)
     }
 
     pub(super) async fn require_obs(&self) -> Result<ObsClient> {
@@ -169,6 +175,7 @@ struct NamedSelection {
     not_found: fn(String) -> ObsctlError,
     label: &'static str,
     lowercase_label: &'static str,
+    action: &'static str,
 }
 
 impl NamedSelection {
@@ -178,6 +185,7 @@ impl NamedSelection {
         not_found: ObsctlError::ProfileNotFound,
         label: "Profile",
         lowercase_label: "profile",
+        action: reply_action::PROFILE_SET,
     };
 
     const SCENE_COLLECTION: Self = Self {
@@ -186,5 +194,17 @@ impl NamedSelection {
         not_found: ObsctlError::SceneCollectionNotFound,
         label: "Scene collection",
         lowercase_label: "scene collection",
+        action: reply_action::SCENE_COLLECTION_SET,
     };
+}
+
+fn output_reply(which: Output, active: Option<bool>) -> (&'static str, &'static str) {
+    match (which, active) {
+        (Output::Stream, Some(true)) => (reply_action::STREAMING_STARTED, "started"),
+        (Output::Stream, Some(false)) => (reply_action::STREAMING_STOPPED, "stopped"),
+        (Output::Stream, None) => (reply_action::STREAMING_TOGGLED, "toggled"),
+        (Output::Record, Some(true)) => (reply_action::RECORDING_STARTED, "started"),
+        (Output::Record, Some(false)) => (reply_action::RECORDING_STOPPED, "stopped"),
+        (Output::Record, None) => (reply_action::RECORDING_TOGGLED, "toggled"),
+    }
 }

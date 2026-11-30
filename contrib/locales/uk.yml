@@ -74,6 +74,30 @@ cli:
     json_encode_warning: "не вдалося закодувати вивід у JSON: %{error}"
     error_with_code: "помилка [%{code}]: %{message}"
 
+  reply:
+    ping: "pong"
+    scene_set: "сцену встановлено: %{target}"
+    profile_set: "профіль встановлено: %{target}"
+    scene_collection_set: "колекцію сцен встановлено: %{target}"
+    muted: "вимкнено звук: %{target}"
+    unmuted: "увімкнено звук: %{target}"
+    mute_toggled: "звук перемкнено: %{target}"
+    volume_set: "гучність встановлено на %{percent}%: %{target}"
+    streaming_started: "трансляцію розпочато"
+    streaming_stopped: "трансляцію зупинено"
+    streaming_toggled: "трансляцію перемкнено"
+    recording_started: "запис розпочато"
+    recording_stopped: "запис зупинено"
+    recording_toggled: "запис перемкнено"
+    scene_profile_cleared: "профіль сцен вимкнено"
+    scene_profile_set: "профіль сцен встановлено: %{target}"
+    scene_profile_saved: "профіль сцен збережено: %{target}"
+    scene_profile_deleted: "профіль сцен видалено: %{target}"
+    reconnect: "перепідключення запущено"
+    shutdown: "завершення роботи розпочато"
+    config_dumped: "конфігурацію збережено: сцен %{scenes}, входів %{inputs}"
+    config_reloaded: "конфігурацію перезавантажено"
+
 tui:
   status:
     title: "СТАН"

@@ -77,7 +77,11 @@ async fn set_profile_asks_obs_and_leaves_the_snapshot_to_obs_events() {
 
     assert_eq!(
         result,
-        serde_json::json!({ "message": "profile set: Streaming" })
+        serde_json::json!({
+            "action": "profile_set",
+            "message": "profile set: Streaming",
+            "target": "Streaming",
+        })
     );
     let request = fake_obs
         .wait_for_request("SetCurrentProfile", Duration::from_secs(2))
@@ -135,7 +139,11 @@ async fn set_scene_collection_asks_obs() {
 
     assert_eq!(
         result,
-        serde_json::json!({ "message": "scene collection set: Gaming" })
+        serde_json::json!({
+            "action": "scene_collection_set",
+            "message": "scene collection set: Gaming",
+            "target": "Gaming",
+        })
     );
     let request = fake_obs
         .wait_for_request("SetCurrentSceneCollection", Duration::from_secs(2))
@@ -177,7 +185,14 @@ async fn unmute_asks_obs_to_unmute_the_input() {
     )
     .await;
 
-    assert_eq!(result, serde_json::json!({ "message": "unmuted: Mic" }));
+    assert_eq!(
+        result,
+        serde_json::json!({
+            "action": "unmuted",
+            "message": "unmuted: Mic",
+            "target": "Mic",
+        })
+    );
     let request = fake_obs
         .wait_for_request("SetInputMute", Duration::from_secs(2))
         .await;
@@ -220,7 +235,11 @@ async fn toggle_mute_asks_obs_to_toggle_the_input() {
 
     assert_eq!(
         result,
-        serde_json::json!({ "message": "mute toggled: Mic" })
+        serde_json::json!({
+            "action": "mute_toggled",
+            "message": "mute toggled: Mic",
+            "target": "Mic",
+        })
     );
     let request = fake_obs
         .wait_for_request("ToggleInputMute", Duration::from_secs(2))
@@ -264,7 +283,12 @@ async fn set_volume_sends_the_perceptual_multiplier() {
 
     assert_eq!(
         result,
-        serde_json::json!({ "message": "volume set to 50%: Mic" })
+        serde_json::json!({
+            "action": "volume_set",
+            "message": "volume set to 50%: Mic",
+            "percent": 50,
+            "target": "Mic",
+        })
     );
     let request = fake_obs
         .wait_for_request("SetInputVolume", Duration::from_secs(2))
@@ -337,7 +361,11 @@ async fn reconnect_obs_makes_the_supervisor_connect_again() {
 
     assert_eq!(
         result,
-        serde_json::json!({ "message": "reconnect triggered" })
+        serde_json::json!({
+            "action": "reconnect",
+            "message": "reconnect triggered",
+            "target": null,
+        })
     );
     // A fresh connection refreshes the snapshot from scratch.
     fake_obs
@@ -386,7 +414,11 @@ async fn shutdown_server_signals_shutdown_when_the_config_allows_it() {
 
     assert_eq!(
         result,
-        serde_json::json!({ "message": "shutdown initiated" })
+        serde_json::json!({
+            "action": "shutdown",
+            "message": "shutdown initiated",
+            "target": null,
+        })
     );
     assert!(*daemon.shutdown.borrow(), "the shutdown signal fired");
 }
@@ -399,7 +431,14 @@ async fn mute_asks_obs_to_mute_the_input() {
 
     let result = send_ok(&mut client, "mute", serde_json::json!({ "target": "Mic" })).await;
 
-    assert_eq!(result, serde_json::json!({ "message": "muted: Mic" }));
+    assert_eq!(
+        result,
+        serde_json::json!({
+            "action": "muted",
+            "message": "muted: Mic",
+            "target": "Mic",
+        })
+    );
     let request = fake_obs
         .wait_for_request("SetInputMute", Duration::from_secs(2))
         .await;
