@@ -20,6 +20,9 @@ pub struct PreparedResponse {
     /// When set, the reply is sent later and the connection keeps reading.
     /// See [`PreparedResponse::delayed`].
     pub(super) delay: Option<Duration>,
+    /// OBS event payloads (`eventType` + `eventData`) written immediately
+    /// before the reply, so the reply sits behind them on the socket.
+    pub(super) events_before_reply: Vec<Value>,
 }
 
 impl PreparedResponse {
@@ -31,6 +34,7 @@ impl PreparedResponse {
             no_reply: false,
             gate: None,
             delay: None,
+            events_before_reply: Vec::new(),
         }
     }
 
@@ -42,6 +46,7 @@ impl PreparedResponse {
             no_reply: false,
             gate: None,
             delay: None,
+            events_before_reply: Vec::new(),
         }
     }
 
@@ -54,7 +59,19 @@ impl PreparedResponse {
             no_reply: true,
             gate: None,
             delay: None,
+            events_before_reply: Vec::new(),
         }
+    }
+
+    /// Write these OBS events, then the reply, on the same connection.
+    ///
+    /// The reply bytes are already behind the events, so a client that stops
+    /// reading while it delivers an event cannot see the reply. A delay on
+    /// the same response is ignored: the events have to stay in front of the
+    /// reply, and the delay path sends the reply later from another arm.
+    pub fn events_before_reply(mut self, events: Vec<Value>) -> Self {
+        self.events_before_reply = events;
+        self
     }
 
     /// Answer after `delay` while still reading other requests.

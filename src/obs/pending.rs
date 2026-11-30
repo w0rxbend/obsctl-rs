@@ -20,3 +20,11 @@ pub(super) fn fail_all_pending(
         let _ = s.send(Err(ObsctlError::ConnectionFailed(reason.to_string())));
     }
 }
+
+/// Drop replies whose caller already gave up.
+///
+/// A timeout drops the caller's oneshot receiver, which closes the sender.
+/// That replaces a cancel channel. A late response for a removed id is ignored.
+pub(super) fn prune_closed(pending: &mut HashMap<String, oneshot::Sender<Result<Value>>>) {
+    pending.retain(|_, reply| !reply.is_closed());
+}

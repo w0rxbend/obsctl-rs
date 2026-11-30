@@ -513,22 +513,25 @@ async fn handle_incoming(
         .responses
         .get(&request.request_type)
         .cloned();
-    let (reply, delay) = match prepared {
+    let (reply, delay, events_before_reply) = match prepared {
         Some(prepared) if prepared.no_reply => return Incoming::Continue(None),
         Some(prepared) => {
             // A gate holds the connection, so a delay on the same response
-            // would not overlap anything. Ignore it.
-            let delay = if prepared.gate.is_some() {
+            // would not overlap anything. Ignore it. Events queued in front
+            // of the reply also ignore a delay: they have to precede those
+            // bytes, and the delay path sends the reply from another arm.
+            let events_before_reply = prepared.events_before_reply.clone();
+            let delay = if prepared.gate.is_some() || !events_before_reply.is_empty() {
                 None
             } else {
                 prepared.delay.filter(|wait| !wait.is_zero())
             };
             match wait_for_release(&prepared).await {
-                Some(()) => (prepared_reply(prepared), delay),
+                Some(()) => (prepared_reply(prepared), delay, events_before_reply),
                 None => return Incoming::Stop,
             }
         }
-        None => (default_reply(&request), None),
+        None => (default_reply(&request), None, Vec::new()),
     };
     let frame = frames::response_frame(&request, reply);
     if let Some(delay) = delay {
@@ -537,11 +540,21 @@ async fn handle_incoming(
             frame,
         }));
     }
-    if sink.send(frame).await.is_err() {
+    if !send_events(sink, &events_before_reply).await || sink.send(frame).await.is_err() {
         Incoming::Stop
     } else {
         Incoming::Continue(None)
     }
+}
+
+/// Write OBS event frames. `false` ends the connection.
+async fn send_events(sink: &mut WsSink, events: &[Value]) -> bool {
+    for event in events {
+        if sink.send(frames::event_frame(event)).await.is_err() {
+            return false;
+        }
+    }
+    true
 }
 
 /// Wait out the prepared gate; `None` means the gate was dropped, which ends

@@ -38,13 +38,22 @@ async fn try_handshake(
     password: Option<&str>,
     request_timeout_ms: u64,
 ) -> Result<FakeSession, ObsctlError> {
+    try_handshake_with_event_capacity(addr, password, request_timeout_ms, 32).await
+}
+
+async fn try_handshake_with_event_capacity(
+    addr: SocketAddr,
+    password: Option<&str>,
+    request_timeout_ms: u64,
+    event_capacity: usize,
+) -> Result<FakeSession, ObsctlError> {
     let url = format!("ws://{addr}");
     let ws_stream = tokio_tungstenite::connect_async(&url)
         .await
         .expect("ws connect")
         .0;
     let (sink, stream) = ws_stream.split();
-    let (events_tx, events) = mpsc::channel(32);
+    let (events_tx, events) = mpsc::channel(event_capacity);
     let session = handshake(sink, stream, password, events_tx, request_timeout_ms).await?;
     Ok(FakeSession { session, events })
 }
@@ -61,6 +70,18 @@ async fn connect_to_fake_with_timeout(
     try_handshake(addr, password, request_timeout_ms)
         .await
         .expect("handshake")
+}
+
+/// `eventType` + `eventData` for one valid meter sample.
+fn meter_event() -> serde_json::Value {
+    serde_json::json!({
+        "eventType": "InputVolumeMeters",
+        "eventData": {
+            "inputs": [
+                { "inputName": "Mic", "inputLevelsMul": [[0.4, 0.5, 0.6]] }
+            ]
+        }
+    })
 }
 
 /// Wait until the client's WebSocket task has seen the close.
@@ -546,6 +567,44 @@ async fn late_response_after_request_timeout_does_not_poison_next_request() {
         .and_then(|s| s.as_array())
         .expect("scenes array");
     assert_eq!(scenes.len(), 2);
+
+    server.shutdown();
+}
+
+#[tokio::test]
+async fn a_meter_flood_does_not_delay_the_request_response() {
+    const TIMEOUT_MS: u64 = 1_000;
+    // One buffered meter, and more meters than that on the wire ahead of the
+    // reply. A client that awaits the event send stops reading here.
+    const EVENT_CAPACITY: usize = 1;
+    const METER_FLOOD: usize = 8;
+
+    let server = spawn_fake_obs(FakeObsAuth::None).await;
+    server
+        .set_response(
+            "GetSceneList",
+            PreparedResponse::success(serde_json::json!({
+                "currentProgramSceneName": "Main",
+                "scenes": [{ "sceneName": "Main", "sceneIndex": 0 }],
+            }))
+            .events_before_reply((0..METER_FLOOD).map(|_| meter_event()).collect()),
+        )
+        .await;
+
+    // `connected.events` stays open. Dropping it makes a full channel fail the
+    // send instead of parking the client task, which hides the stall.
+    let connected =
+        try_handshake_with_event_capacity(server.addr, None, TIMEOUT_MS, EVENT_CAPACITY)
+            .await
+            .expect("handshake");
+
+    let data = connected
+        .session
+        .client
+        .request(requests::get_scene_list())
+        .await
+        .expect("meter events ahead of the reply must not consume the request timeout");
+    assert_eq!(data["currentProgramSceneName"].as_str(), Some("Main"));
 
     server.shutdown();
 }
