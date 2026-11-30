@@ -1,6 +1,7 @@
 //! The one way to read-modify-write the config file: under an exclusive
-//! advisory lock on `<config>.lock`, so the daemon and a TUI saving a theme
-//! cannot interleave their writes and lose one of them.
+//! advisory lock on `<config>.lock`. The daemon is the only writer; the lock
+//! still keeps two of its edits, or this helper and a daemon edit, from
+//! interleaving.
 
 use std::path::{Path, PathBuf};
 

@@ -30,6 +30,14 @@ impl CommandPayload {
         }
     }
 
+    /// `set_ui_theme`. The daemon writes `ui.theme`; clients do not.
+    pub fn set_ui_theme(theme: &str) -> Self {
+        Self {
+            name: ServerCommand::SetUiTheme.name().to_string(),
+            args: serde_json::json!({ "theme": theme }),
+        }
+    }
+
     /// `set_volume`, which is the only command taking a second argument.
     pub fn set_volume(target: &str, percent: u8) -> Self {
         Self {
@@ -107,6 +115,7 @@ pub enum ServerCommand {
     SaveSceneProfile,
     DeleteSceneProfile,
     ListSceneProfiles,
+    SetUiTheme,
 }
 
 /// One row of the command vocabulary: the wire name, the argument keys the
@@ -270,6 +279,12 @@ pub const COMMANDS: &[CommandSpec] = &[
         command: ServerCommand::ListSceneProfiles,
         name: "list_scene_profiles",
         args: NONE,
+        optional: NONE,
+    },
+    CommandSpec {
+        command: ServerCommand::SetUiTheme,
+        name: "set_ui_theme",
+        args: &["theme"],
         optional: NONE,
     },
 ];

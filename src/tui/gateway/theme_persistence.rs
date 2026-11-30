@@ -1,36 +1,19 @@
-//! Saving the theme picked in the settings view to the config file.
+//! Asking the daemon to save the theme picked in the settings view.
 
 use std::path::Path;
 
 use rust_i18n::t;
 
-use crate::config::store::{self, EditError};
+use super::replies::reply_payload;
+use super::session::send_command;
+use crate::ipc::protocol::CommandPayload;
 
-/// Best-effort write of the chosen theme id into `ui.theme` in the config
-/// file, preserving every other setting. Failures are reported to the
-/// palette result line but never block applying the theme in-memory.
-pub(in crate::tui) async fn persist_theme_choice(
-    config_path: Option<&Path>,
-    theme_id: &str,
-) -> String {
-    let Some(path) = config_path else {
-        return t!("tui.actions.theme_applied_no_config").into_owned();
-    };
-    // Locked read-modify-write on a blocking thread: the event loop keeps
-    // drawing while the file is read, rewritten and fsynced.
-    let (path, id) = (path.to_path_buf(), theme_id.to_string());
-    let outcome = tokio::task::spawn_blocking(move || {
-        store::edit_config_file(&path, |config| config.ui.theme = id)
-    })
-    .await;
-    match outcome {
-        Ok(Ok(_)) => t!("tui.actions.theme_set", theme = theme_id).into_owned(),
-        Ok(Err(EditError::Read(e))) => {
-            t!("tui.actions.theme_applied_read_failed", error = e).into_owned()
-        }
-        Ok(Err(EditError::Write(e))) => {
-            t!("tui.actions.theme_applied_save_failed", error = e).into_owned()
-        }
-        Err(e) => t!("tui.actions.theme_applied_save_failed", error = e).into_owned(),
+/// Ask the daemon to write `ui.theme`. The TUI never touches the config file:
+/// a failure is a status line, and the theme already chosen stays on screen.
+pub(in crate::tui) async fn persist_theme_choice(socket_path: &Path, theme_id: &str) -> String {
+    let payload = CommandPayload::set_ui_theme(theme_id);
+    match reply_payload(send_command(socket_path, payload).await) {
+        Ok(_) => t!("tui.actions.theme_set", theme = theme_id).into_owned(),
+        Err(line) => line,
     }
 }

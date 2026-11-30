@@ -5,7 +5,7 @@ use serde_json::Value;
 use tracing::info;
 
 use super::CommandExecutor;
-use super::reply::serialize_result;
+use super::reply::{message_reply, serialize_result};
 use crate::config::dump as dump_config_mod;
 use crate::config::loader::load_with_warnings;
 use crate::config::schema::{ValidationWarning, validate};
@@ -14,6 +14,7 @@ use crate::error::Result;
 use crate::ipc::protocol::DumpConfigResult;
 use crate::ipc::protocol::{ReloadConfigReply, ValidateConfigReply, reply_action};
 use crate::obs::queries;
+use crate::server::commands::args::required_string;
 use crate::server::shared::config_store::FileLock;
 
 impl CommandExecutor {
@@ -110,6 +111,31 @@ impl CommandExecutor {
                 }
             }
         }
+    }
+
+    /// Write `ui.theme` and leave every other setting in the file alone.
+    ///
+    /// The TUI used to do this read-modify-write itself. A scene-profile save
+    /// in the daemon could land between that read and that write and then
+    /// disappear. One writer, this command, closes that window.
+    pub(super) async fn cmd_set_ui_theme(&self, args: &Value) -> Result<Value> {
+        let theme = required_string(args, "theme")?;
+        let saved = theme.clone();
+        let missing = t!("server.config.ui_theme_needs_path");
+        let edited = self
+            .config
+            .edit(&self.state, missing.as_ref(), |config| {
+                config.ui.theme = saved;
+                Ok(())
+            })
+            .await?;
+        self.log_config_warnings(&edited.warnings, "after ui theme change");
+        info!("UI theme set to: {theme}");
+        message_reply(
+            reply_action::THEME_SET,
+            format!("theme set: {theme}"),
+            Some(theme),
+        )
     }
 
     pub(super) async fn cmd_validate_config(&self) -> Result<Value> {

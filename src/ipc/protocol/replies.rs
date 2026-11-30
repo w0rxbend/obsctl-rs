@@ -37,6 +37,7 @@ pub mod reply_action {
         SHUTDOWN => "shutdown",
         CONFIG_DUMPED => "config_dumped",
         CONFIG_RELOADED => "config_reloaded",
+        THEME_SET => "theme_set",
     }
 }
 

@@ -93,6 +93,7 @@ cli:
     shutdown: "shutdown initiated"
     config_dumped: "config dumped: %{scenes} scenes, %{inputs} inputs"
     config_reloaded: "config reloaded"
+    theme_set: "theme set: %{target}"
 
 tui:
   status:
@@ -323,9 +324,6 @@ tui:
     advanced_ui_on: "advanced UI on"
     advanced_ui_off: "advanced UI off"
     theme_set: "theme set: %{theme}"
-    theme_applied_no_config: "theme applied (no config file to persist to)"
-    theme_applied_read_failed: "theme applied, but reading config failed: %{error}"
-    theme_applied_save_failed: "theme applied, but saving config failed: %{error}"
 
   # Event-loop reports about the IPC session itself (`tui::app`).
   session:
@@ -467,3 +465,4 @@ platform:
 server:
   config:
     no_directory: "could not determine config directory. Set HOME or pass --config with an absolute path."
+    ui_theme_needs_path: "ui theme requires a config file path"

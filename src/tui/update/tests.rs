@@ -32,7 +32,6 @@ impl LocalCtx {
     fn ctx(&self) -> ActionCtx<'_> {
         ActionCtx {
             socket_path: Path::new("/nonexistent/obsctl.sock"),
-            config_path: None,
             session: &self.session,
             vol_tx: &self.vol_tx,
             hits: &self.hits,
@@ -600,20 +599,10 @@ fn toggling_a_scene_changes_what_the_rows_report() {
 }
 
 #[tokio::test]
-async fn persist_theme_choice_writes_theme_id_and_preserves_other_config() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("config.yml");
-    crate::config::writer::write_default(&path).unwrap();
-
-    let msg = persist_theme_choice(Some(&path), "nord").await;
-    assert_eq!(msg, "theme set: nord");
-
-    let saved = crate::config::loader::load(&path).unwrap();
-    assert_eq!(saved.ui.theme, "nord");
-}
-
-#[tokio::test]
-async fn persist_theme_choice_without_path_reports_in_memory_only() {
-    let msg = persist_theme_choice(None, "nord").await;
-    assert_eq!(msg, "theme applied (no config file to persist to)");
+async fn persist_theme_choice_reports_a_daemon_error_without_a_socket() {
+    let msg = persist_theme_choice(Path::new("/nonexistent/obsctl.sock"), "nord").await;
+    assert!(
+        msg.starts_with("error"),
+        "a missing daemon must not look like a saved theme, got {msg}"
+    );
 }

@@ -133,7 +133,6 @@ pub(super) async fn run_loop(
     socket_path: &Path,
     options: &TuiOptions,
 ) -> Result<i32> {
-    let config_path = options.config_path.clone();
     let refresh = Duration::from_millis(options.refresh_ms.max(50));
     // Where the last frame put each panel; mouse events resolve against it.
     let mut hits = Hitboxes::default();
@@ -184,7 +183,6 @@ pub(super) async fn run_loop(
             maybe_event = events.next() => {
                 let ctx = ActionCtx {
                     socket_path,
-                    config_path: config_path.as_deref(),
                     session: &channels.forwarder,
                     vol_tx: &channels.vol_tx,
                     hits: &hits,

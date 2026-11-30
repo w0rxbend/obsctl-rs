@@ -915,6 +915,7 @@ Sentence replies carry `action` and `target` next to `message`. `message` is alw
 | `shutdown` | `shutdown initiated` |
 | `config_dumped` | `config dumped: <scenes> scenes, <inputs> inputs` |
 | `config_reloaded` | `config reloaded` |
+| `theme_set` | `theme set: <target>` |
 
 `get_snapshot`, `get_server_status`, `get_obs_status`, `validate_config`, and `list_scene_profiles` have no `message` and no `action`. The CLI prints those objects field by field, or as one JSON line when the command's text renderer is the message renderer (`obs-status`, `server-status`).
 
@@ -969,6 +970,21 @@ backup. `list_scene_profiles` needs none of that: it answers from memory and nev
 
 All four mutating commands (`set`, `clear`, `save`, `delete`) write the config file and then publish a
 fresh `state` snapshot, so a client does not need to read anything back after one.
+
+`set_ui_theme` is the same kind of edit for `ui.theme`, and the only way a client may change it.
+The daemon is the only process that writes the config file.
+
+```json
+{"id":"req-000009","type":"command","command":{"name":"set_ui_theme","theme":"nord"}}
+```
+
+`theme` is required. It is trimmed, must not be blank, must not contain control characters, and
+may be at most 256 characters — the same token rule as a target. Any other key is
+`COMMAND_PARSE_ERROR`. The reply is `action` `theme_set`, `target` the theme id, and `message`
+`theme set: <target>`. A scene profile already in the file stays there, and a later scene-profile
+save leaves the theme in place. With no config path, or a file that is present but cannot be read,
+the command is `CONFIG_INVALID` and the file is left untouched. The theme id is not a snapshot
+field; the file is the record.
 
 State event:
 

@@ -19,3 +19,4 @@ mod scene_profiles;
 mod snapshot_frame;
 mod supervisor_lifecycle;
 mod tui_session_e2e;
+mod ui_theme;

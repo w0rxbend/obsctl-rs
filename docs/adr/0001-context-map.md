@@ -40,10 +40,10 @@ and which choices were made on purpose.
   `ipc::protocol`, and `snapshot::ObsSnapshot` is the Published Language. The
   clients conform to it. `tui/event_applier.rs` is the TUI-side translation
   from wire DTOs to `TuiModel`.
-- **The config file is a shared kernel** with two writers: the daemon, and the
-  TUI when it saves a theme. Every read-modify-write takes the cross-process
-  lock on `<config>.lock` (`config::store`, T-407). Making the daemon the only
-  writer is gated (T-802).
+- **The config file is a shared kernel** with one writer: the daemon. The TUI
+  saves a theme with the `set_ui_theme` IPC command (T-802) and does not
+  import `config::writer` or `config::store`. Daemon edits still take the
+  cross-process lock on `<config>.lock` (`config::store`, T-407).
 - **`ObsctlError` is the crate-wide shared-kernel error** in `src/error.rs`
   (T-401). Splitting it per context is gated (T-803).
 

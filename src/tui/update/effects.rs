@@ -73,7 +73,7 @@ impl DaemonWork {
                 }
             }
             DaemonWork::ApplyTheme(theme) => {
-                ActionOutcome::status(persist_theme_choice(ctx.config_path, theme.id).await)
+                ActionOutcome::status(persist_theme_choice(socket_path, theme.id).await)
             }
             // One command, including when the name has changed. A save under
             // the new name followed by a delete of the old one would be two

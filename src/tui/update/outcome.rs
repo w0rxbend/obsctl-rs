@@ -10,7 +10,6 @@ use crate::tui::hitboxes::Hitboxes;
 /// Everything an action might need that isn't the model itself.
 pub(in crate::tui) struct ActionCtx<'a> {
     pub(in crate::tui) socket_path: &'a Path,
-    pub(in crate::tui) config_path: Option<&'a Path>,
     pub(in crate::tui) session: &'a SessionForwarder,
     pub(in crate::tui) vol_tx: &'a mpsc::UnboundedSender<(String, u8)>,
     pub(in crate::tui) hits: &'a Hitboxes,

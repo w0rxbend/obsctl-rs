@@ -96,6 +96,7 @@ impl CommandExecutor {
                     self.cmd_delete_scene_profile(&payload.args).await
                 }
                 ServerCommand::ListSceneProfiles => self.cmd_list_scene_profiles().await,
+                ServerCommand::SetUiTheme => self.cmd_set_ui_theme(&payload.args).await,
             }
         }
         .await;

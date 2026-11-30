@@ -37,6 +37,34 @@ fn allow_list_accepts_listed_modules_and_their_children() {
 }
 
 #[test]
+fn tui_must_not_import_the_config_writers() {
+    assert_eq!(
+        target(
+            "R13b",
+            "src/tui/gateway/theme_persistence.rs",
+            "crate::config::store::edit_config_file"
+        ),
+        Some("crate::config::store".to_owned())
+    );
+    assert_eq!(
+        target(
+            "R13b",
+            "src/tui/gateway/theme_persistence.rs",
+            "crate::config::writer::write_atomic"
+        ),
+        Some("crate::config::writer".to_owned())
+    );
+    assert_eq!(
+        target(
+            "R13b",
+            "src/tui/theme/mod.rs",
+            "crate::config::model::CustomThemeConfig"
+        ),
+        None
+    );
+}
+
+#[test]
 fn allow_list_miss_is_filed_under_the_module_and_child() {
     assert_eq!(
         target("R13", "src/tui/app.rs", "crate::ipc::session::BroadcastHub"),

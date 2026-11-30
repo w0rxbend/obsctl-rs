@@ -285,12 +285,13 @@ mod tests {
             ServerCommand::SaveSceneProfile => {}
             ServerCommand::DeleteSceneProfile => {}
             ServerCommand::ListSceneProfiles => {}
+            ServerCommand::SetUiTheme => {}
         }
     }
 
     #[test]
     fn every_command_has_a_spec_and_round_trips_through_its_name() {
-        const SERVER_COMMAND_VARIANT_COUNT: usize = 23;
+        const SERVER_COMMAND_VARIANT_COUNT: usize = 24;
         assert_eq!(COMMANDS.len(), SERVER_COMMAND_VARIANT_COUNT);
 
         for spec in COMMANDS {
@@ -319,6 +320,10 @@ mod tests {
         let payload = CommandPayload::with_target(ServerCommand::SetScene, "Main");
         assert_eq!(payload.name, "set_scene");
         assert_eq!(payload.args["target"], "Main");
+
+        let payload = CommandPayload::set_ui_theme("solarized-dark");
+        assert_eq!(payload.name, "set_ui_theme");
+        assert_eq!(payload.args["theme"], "solarized-dark");
 
         let payload = CommandPayload::set_volume("Mic", 42);
         assert_eq!(payload.name, "set_volume");

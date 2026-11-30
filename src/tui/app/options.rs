@@ -18,6 +18,8 @@ pub struct TuiOptions {
     pub mouse: bool,
     /// Character the command line opens with (`ui.command_palette_prefix`).
     pub palette_prefix: char,
+    /// The file this TUI was started from. The TUI does not write it; a theme
+    /// change is the `set_ui_theme` command.
     pub config_path: Option<PathBuf>,
     /// The configured `ui.theme` when it names no theme, so the TUI can say
     /// so once instead of silently drawing with the default.

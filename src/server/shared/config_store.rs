@@ -36,8 +36,8 @@ pub struct ConfigStore {
 
 /// Proof that the caller holds the config file lock: the in-process mutex
 /// and, when there is a config file, the cross-process lock beside it
-/// (`config::store`), so a TUI saving a theme cannot interleave with a daemon
-/// edit.
+/// (`config::store`), so another holder of that lock cannot interleave with a
+/// daemon edit.
 pub struct FileLock<'a> {
     _guard: MutexGuard<'a, ()>,
     _cross_process: Option<ExclusiveLock>,

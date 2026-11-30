@@ -255,6 +255,12 @@ pub const RULES: &[Rule] = &[
         "the TUI is a thin IPC client: never obs, never server",
     ),
     deny(
+        "R13b",
+        &["src/tui/"],
+        &["crate::config::writer", "crate::config::store"],
+        "the TUI never writes the config file; the daemon is the only writer",
+    ),
+    deny(
         "R14",
         &["src/cli/"],
         &["crate::obs"],
