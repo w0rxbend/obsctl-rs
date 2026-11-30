@@ -829,7 +829,7 @@ Public error codes are stable and map to CLI exit codes as follows:
 | `ALIAS_AMBIGUOUS` | Target matched more than one configured alias/name | 1 |
 | `COMMAND_PARSE_ERROR` | Command name or arguments are invalid | 5 |
 | `IPC_TIMEOUT` | The daemon accepted the connection but did not answer within 30s | 6 |
-| `IPC_PROTOCOL_ERROR` | IPC frame or response shape is invalid for the protocol | 6 |
+| `IPC_PROTOCOL_ERROR` | IPC frame or response shape is invalid for the protocol. A frame that is not a command or subscribe is this code with an empty id (`malformed IPC message`) and the session closes. A request id the daemon will not accept is this code with id `invalid-id`, not the client's bytes | 6 |
 | `SHUTDOWN_DISABLED` | Remote daemon shutdown is disabled in config | 1 |
 | `SERVER_ERROR` | Generic daemon-side failure. A reply that could not be serialized, or a reconnect/shutdown channel whose receiver is already gone, is this code (exit 1). Those faults used to be reported as OBS errors (exit 4). The message starts with `internal error:` | 1 |
 
@@ -870,6 +870,22 @@ Limits, per daemon:
   Sixty seconds is longer than the client's 30s command budget, so a command still in flight is not what this cuts off. A subscribed session (the TUI holds one) is not idle.
 
 - `SO_PEERCRED`: the peer uid must be the daemon's uid. Any other uid, including root, is closed with **no** response frame. If the credentials cannot be read, the connection is closed the same way. The socket mode remains `0600`.
+
+- A frame that is not a `command` or a `subscribe` (invalid JSON, or JSON of the wrong shape) is one `IPC_PROTOCOL_ERROR`, then the session closes. The id is empty. The message does not quote the frame. An `id` field on JSON that still failed to decode is not used:
+
+```json
+{"id":"","type":"response","ok":false,"error":{"code":"IPC_PROTOCOL_ERROR","message":"malformed IPC message"}}
+```
+
+  A line that is empty once the trailing newline is removed is not a frame. It is ignored, and the session stays open.
+
+- A `command` or `subscribe` whose id is empty, longer than 64 bytes, or contains whitespace or a control character is `IPC_PROTOCOL_ERROR`, and the session closes. The response id is `invalid-id`, not the bytes the client sent:
+
+```json
+{"id":"invalid-id","type":"response","ok":false,"error":{"code":"IPC_PROTOCOL_ERROR","message":"request id must not contain whitespace"}}
+```
+
+  A valid id is still echoed when the command name or the topic list is what failed.
 
 A subscribe request accepts at most 16 topic names. Names past that are not allocated; the request is `IPC_PROTOCOL_ERROR` (`too many topics in subscribe request`), the same as a list of exactly 17.
 
@@ -1047,6 +1063,8 @@ For log events, `level` is one of `trace`, `debug`, `info`, `warn`, or `error`; 
 Error and log messages are redacted by a best-effort boundary sanitizer. Prefer structured non-secret fields over formatted messages that include secret-bearing values.
 
 Compatibility note: `INVALID_TOPIC` is not a public wire code in this release. Clients that previously treated invalid subscription topics specially should handle `IPC_PROTOCOL_ERROR` for that case. No other public wire code is intentionally renamed or removed.
+
+An invalid request id is not echoed. The response id is `invalid-id`, and the session closes. A frame that is not a client message is answered with an empty id (`malformed IPC message`) before that close. A client that correlates every error by the id it sent should treat `invalid-id` as "the id was refused" and an empty id as "the frame was not a command or subscribe". A valid id is still echoed when the command name or the topic list is what failed.
 
 ---
 

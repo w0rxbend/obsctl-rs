@@ -521,7 +521,73 @@ mod tests {
         assert_eq!(handled, SessionControl::Close);
 
         let resp = write_rx.recv().await.unwrap();
-        assert_ipc_protocol_error(&resp, "has space");
+        assert_ipc_protocol_error(&resp, "invalid-id");
+        assert!(
+            !resp.contains("has space"),
+            "the invalid id must not be echoed: {resp}"
+        );
+        assert!(
+            resp.contains("request id must not contain whitespace"),
+            "{resp}"
+        );
+    }
+
+    #[tokio::test]
+    async fn reject_subscribe_with_invalid_request_id() {
+        let (write_tx, mut write_rx) = mpsc::channel::<Arc<str>>(4);
+        let writer = SessionWriter::new(write_tx);
+        let (command_tx, _command_rx) = mpsc::channel::<CommandDispatch>(4);
+        let mut subs = SessionReceivers::default();
+
+        let handled = handle_line(
+            &serde_json::to_string(&ClientMessage::Subscribe {
+                id: "bad\nid".to_string(),
+                topics: vec![TOPIC_STATE.to_string()],
+            })
+            .unwrap(),
+            &mut subs,
+            &SessionContext {
+                command_tx: &command_tx,
+                writer: &writer,
+            },
+        )
+        .await;
+        assert_eq!(handled, SessionControl::Close);
+        assert!(!subs.contains(Topic::State));
+
+        let resp = write_rx.recv().await.unwrap();
+        assert_ipc_protocol_error(&resp, "invalid-id");
+        assert!(
+            resp.contains("request id must not contain control characters"),
+            "{resp}"
+        );
+        assert!(!resp.contains("bad"), "{resp}");
+    }
+
+    #[tokio::test]
+    async fn malformed_frame_is_protocol_error_with_empty_id() {
+        let (write_tx, mut write_rx) = mpsc::channel::<Arc<str>>(4);
+        let writer = SessionWriter::new(write_tx);
+        let (command_tx, _command_rx) = mpsc::channel::<CommandDispatch>(4);
+        let mut subs = SessionReceivers::default();
+
+        let handled = handle_line(
+            "not-json",
+            &mut subs,
+            &SessionContext {
+                command_tx: &command_tx,
+                writer: &writer,
+            },
+        )
+        .await;
+        assert_eq!(handled, SessionControl::Close);
+
+        let resp = tokio::time::timeout(std::time::Duration::from_secs(1), write_rx.recv())
+            .await
+            .expect("malformed frame produced no response")
+            .unwrap();
+        assert_ipc_protocol_error(&resp, "");
+        assert!(resp.contains("malformed IPC message"), "{resp}");
     }
 
     #[tokio::test]

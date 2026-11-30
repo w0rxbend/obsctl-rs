@@ -204,6 +204,98 @@ async fn raw_invalid_subscribe_returns_protocol_error_envelope() {
     assert!(message.contains("not_a_real_topic"));
 }
 
+/// A frame that is not a client message is one `IPC_PROTOCOL_ERROR` with an
+/// empty id, then the session closes. The id is empty because the frame did
+/// not carry one the daemon can trust, including when an `id` field is present
+/// on JSON that still does not decode as a command or subscribe.
+#[tokio::test]
+async fn malformed_frame_is_protocol_error_with_empty_id_then_close() {
+    let dir = TempDir::new().unwrap();
+    let socket_path = dir.path().join("malformed.sock");
+    let _daemon = start_test_server(&socket_path);
+
+    let not_json = rejected_frame(&socket_path, "not-json\n").await;
+    assert_eq!(
+        not_json.trim_end(),
+        r#"{"type":"response","id":"","ok":false,"error":{"code":"IPC_PROTOCOL_ERROR","message":"malformed IPC message"}}"#
+    );
+
+    let wrong_shape =
+        rejected_frame(&socket_path, r#"{"id":"should-not-echo","type":"nope"}"#).await;
+    assert_eq!(
+        wrong_shape.trim_end(),
+        r#"{"type":"response","id":"","ok":false,"error":{"code":"IPC_PROTOCOL_ERROR","message":"malformed IPC message"}}"#
+    );
+    assert!(
+        !wrong_shape.contains("should-not-echo"),
+        "a frame that failed to decode must not have its id echoed: {wrong_shape}"
+    );
+}
+
+/// An invalid request id is not echoed. The response id is the placeholder,
+/// for both subscribe and command, and the session closes.
+#[tokio::test]
+async fn invalid_request_id_is_replaced_and_the_session_closes() {
+    let dir = TempDir::new().unwrap();
+    let socket_path = dir.path().join("bad-id.sock");
+    let _daemon = start_test_server(&socket_path);
+
+    let subscribe = rejected_frame(
+        &socket_path,
+        r#"{"id":"bad id","type":"subscribe","topics":["state"]}"#,
+    )
+    .await;
+    assert_eq!(
+        subscribe.trim_end(),
+        r#"{"type":"response","id":"invalid-id","ok":false,"error":{"code":"IPC_PROTOCOL_ERROR","message":"request id must not contain whitespace"}}"#
+    );
+    assert!(
+        !subscribe.contains("bad id"),
+        "the invalid id must not be echoed: {subscribe}"
+    );
+
+    let command = rejected_frame(
+        &socket_path,
+        r#"{"id":"bad id","type":"command","command":{"name":"ping"}}"#,
+    )
+    .await;
+    assert_eq!(
+        command.trim_end(),
+        r#"{"type":"response","id":"invalid-id","ok":false,"error":{"code":"IPC_PROTOCOL_ERROR","message":"request id must not contain whitespace"}}"#
+    );
+    assert!(!command.contains("bad id"), "{command}");
+}
+
+/// Write one client frame and return the single response line. The next read
+/// must be EOF: these rejections close the session after the frame.
+async fn rejected_frame(socket_path: &Path, request: &str) -> String {
+    let stream = UnixStream::connect(socket_path).await.unwrap();
+    let (reader, mut writer) = stream.into_split();
+    let mut reader = BufReader::new(reader);
+    let frame = if request.ends_with('\n') {
+        request.to_string()
+    } else {
+        format!("{request}\n")
+    };
+    writer.write_all(frame.as_bytes()).await.unwrap();
+
+    let mut line = String::new();
+    let bytes = timeout(Duration::from_secs(2), reader.read_line(&mut line))
+        .await
+        .expect("timed out waiting for a protocol error")
+        .unwrap();
+    assert!(bytes > 0, "the session closed without a frame");
+    assert!(line.ends_with('\n'), "{line:?}");
+
+    let mut extra = String::new();
+    let closed = timeout(Duration::from_secs(2), reader.read_line(&mut extra))
+        .await
+        .expect("the session stayed open after the protocol error")
+        .unwrap();
+    assert_eq!(closed, 0, "bytes after the rejection: {extra}");
+    line
+}
+
 #[tokio::test]
 async fn connection_refused_returns_error() {
     let dir = TempDir::new().unwrap();

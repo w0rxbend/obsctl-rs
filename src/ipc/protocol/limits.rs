@@ -27,6 +27,19 @@ pub const SESSION_CAP_REQUEST_ID: &str = "session-cap";
 /// Request id on the frame written when [`IPC_IDLE_TIMEOUT`] fires.
 pub const IDLE_SESSION_REQUEST_ID: &str = "idle";
 
+/// Request id on the reply to a frame that is not a client message.
+///
+/// Empty on purpose: a frame that failed to decode has no id the daemon can
+/// trust, and an `id` field on JSON that still is not a command or subscribe
+/// is not used.
+pub const MALFORMED_FRAME_REQUEST_ID: &str = "";
+
+/// Request id substituted when the client's id is not a valid token.
+///
+/// The invalid bytes are not echoed. A valid id is still echoed when the
+/// command name or the topic list is what failed.
+pub const INVALID_REQUEST_ID: &str = "invalid-id";
+
 pub const MAX_IPC_REQUEST_ID_BYTES: usize = 64;
 
 pub const MAX_COMMAND_NAME_BYTES: usize = 64;

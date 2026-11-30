@@ -10,8 +10,9 @@ use super::{STATE_INIT_REQUEST_ID, SessionControl};
 use crate::ipc::codec::decode;
 use crate::ipc::dispatch::{CommandDispatch, CommandOutcome, ExecutorGone};
 use crate::ipc::protocol::{
-    ClientMessage, CommandPayload, ErrorPayload, PublicErrorCode, ServerCommand, ServerMessage,
-    Topic, normalize_subscribe_topics, validate_command_name, validate_ipc_request_id,
+    ClientMessage, CommandPayload, ErrorPayload, INVALID_REQUEST_ID, MALFORMED_FRAME_REQUEST_ID,
+    PublicErrorCode, ServerCommand, ServerMessage, TokenError, Topic, normalize_subscribe_topics,
+    validate_command_name, validate_ipc_request_id,
 };
 
 /// Wire text when the executor task ends before it answers.
@@ -19,6 +20,12 @@ const COMMAND_HANDLER_DROPPED: &str = "command handler dropped";
 
 /// Wire text when the executor channel is already closed.
 const COMMAND_HANDLER_UNAVAILABLE: &str = "command handler unavailable";
+
+/// Wire text for a frame that did not decode as a client message.
+///
+/// The serde error stays in the log. It can quote the frame, and the frame
+/// is untrusted, so that text does not cross the wire.
+const MALFORMED_IPC_MESSAGE: &str = "malformed IPC message";
 
 /// What every handler of one session needs: where its commands go and where
 /// its replies are written. The subscription set stays a separate `&mut`
@@ -35,9 +42,16 @@ pub(super) async fn handle_line(
 ) -> SessionControl {
     let msg = match decode::<ClientMessage>(line) {
         Ok(m) => m,
-        Err(e) => {
-            warn!("Malformed IPC message: {e}");
-            return SessionControl::Close;
+        Err(error) => {
+            warn!("Malformed IPC message: {error}");
+            return ctx
+                .writer
+                .reject(
+                    MALFORMED_FRAME_REQUEST_ID.to_string(),
+                    PublicErrorCode::IpcProtocolError,
+                    MALFORMED_IPC_MESSAGE,
+                )
+                .await;
         }
     };
 
@@ -57,9 +71,7 @@ async fn handle_command(
 ) -> SessionControl {
     let writer = ctx.writer;
     if let Err(error) = validate_ipc_request_id(&id) {
-        return writer
-            .reject(id, PublicErrorCode::IpcProtocolError, &error.to_string())
-            .await;
+        return reject_invalid_request_id(writer, &error).await;
     }
     if let Err(error) = validate_command_name(&command.name) {
         return writer
@@ -145,6 +157,21 @@ async fn dispatch(
     Ok(reply_rx)
 }
 
+/// Refuse an id that failed validation, without copying it onto the wire.
+///
+/// Those bytes are not a correlation token. Echoing them would put whitespace,
+/// a control character, or a multi-kilobyte id into the response, and the
+/// response could then itself exceed the frame cap.
+async fn reject_invalid_request_id(writer: &SessionWriter, error: &TokenError) -> SessionControl {
+    writer
+        .reject(
+            INVALID_REQUEST_ID.to_string(),
+            PublicErrorCode::IpcProtocolError,
+            &error.to_string(),
+        )
+        .await
+}
+
 /// Record what this session wants pushed to it, acknowledge the request, and —
 /// for a first subscription to `state` — send the current snapshot straight
 /// away so the client has something to draw before any change arrives.
@@ -156,9 +183,7 @@ async fn handle_subscribe(
 ) -> SessionControl {
     let writer = ctx.writer;
     if let Err(error) = validate_ipc_request_id(&id) {
-        return writer
-            .reject(id, PublicErrorCode::IpcProtocolError, &error.to_string())
-            .await;
+        return reject_invalid_request_id(writer, &error).await;
     }
 
     let topics = match normalize_subscribe_topics(topics) {
