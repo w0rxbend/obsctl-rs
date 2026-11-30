@@ -396,7 +396,9 @@ async fn handle_connection(stream: TcpStream, ctx: ConnectionCtx) {
     let _active = ActiveConnection::open(&ctx.connections);
 
     drain_pending_events(&mut sink, &ctx.state).await;
+    let mut deferred: Vec<DeferredReply> = Vec::new();
     loop {
+        let next_due = deferred.iter().map(|reply| reply.at).min();
         // Biased, events first: an event emitted while a reply was held is
         // delivered right after that reply, before any later request is
         // answered, as OBS does for events it has already raised.
@@ -411,13 +413,57 @@ async fn handle_connection(stream: TcpStream, ctx: ConnectionCtx) {
                 let _ = sink.send(Message::Close(None)).await;
                 break;
             }
-            msg = source.next() => {
-                if !handle_incoming(&mut sink, msg, &ctx).await {
+            _ = async {
+                match next_due {
+                    Some(at) => tokio::time::sleep_until(at).await,
+                    None => std::future::pending().await,
+                }
+            }, if next_due.is_some() => {
+                if !send_due_replies(&mut sink, &mut deferred).await {
                     break;
+                }
+            }
+            msg = source.next() => {
+                match handle_incoming(&mut sink, msg, &ctx).await {
+                    Incoming::Stop => break,
+                    Incoming::Continue(Some(reply)) => deferred.push(reply),
+                    Incoming::Continue(None) => {}
                 }
             }
         }
     }
+}
+
+/// A reply whose delay has not elapsed. The connection keeps reading until
+/// `at`, so other requests overlap the wait.
+struct DeferredReply {
+    at: tokio::time::Instant,
+    frame: Message,
+}
+
+/// What one incoming frame did to the connection.
+enum Incoming {
+    Stop,
+    /// Stay open. `Some` is a reply to send once its delay elapses.
+    Continue(Option<DeferredReply>),
+}
+
+/// Send every deferred reply whose delay has elapsed, in the order the
+/// requests arrived. `false` ends the connection.
+async fn send_due_replies(sink: &mut WsSink, deferred: &mut Vec<DeferredReply>) -> bool {
+    let now = tokio::time::Instant::now();
+    let mut waiting = Vec::new();
+    for reply in deferred.drain(..) {
+        if reply.at <= now {
+            if sink.send(reply.frame).await.is_err() {
+                return false;
+            }
+        } else {
+            waiting.push(reply);
+        }
+    }
+    *deferred = waiting;
+    true
 }
 
 /// Push any events queued before this connection identified.
@@ -440,20 +486,20 @@ async fn forward_event(
     }
 }
 
-/// Handle one message from the client; `false` ends the connection.
+/// Handle one message from the client.
 async fn handle_incoming(
     sink: &mut WsSink,
     msg: Option<Result<Message, WsError>>,
     ctx: &ConnectionCtx,
-) -> bool {
+) -> Incoming {
     let text = match msg {
         Some(Ok(Message::Text(t))) => t,
         Some(Ok(Message::Binary(b))) => String::from_utf8(b).unwrap_or_default(),
-        Some(Ok(Message::Close(_))) | Some(Err(_)) | None => return false,
-        Some(Ok(_)) => return true,
+        Some(Ok(Message::Close(_))) | Some(Err(_)) | None => return Incoming::Stop,
+        Some(Ok(_)) => return Incoming::Continue(None),
     };
     let Some(request) = frames::parse_request(&text) else {
-        return true;
+        return Incoming::Continue(None);
     };
 
     let _ = ctx
@@ -467,17 +513,35 @@ async fn handle_incoming(
         .responses
         .get(&request.request_type)
         .cloned();
-    let reply = match prepared {
-        Some(prepared) if prepared.no_reply => return true,
-        Some(prepared) => match wait_for_release(&prepared).await {
-            Some(()) => prepared_reply(prepared),
-            None => return false,
-        },
-        None => default_reply(&request),
+    let (reply, delay) = match prepared {
+        Some(prepared) if prepared.no_reply => return Incoming::Continue(None),
+        Some(prepared) => {
+            // A gate holds the connection, so a delay on the same response
+            // would not overlap anything. Ignore it.
+            let delay = if prepared.gate.is_some() {
+                None
+            } else {
+                prepared.delay.filter(|wait| !wait.is_zero())
+            };
+            match wait_for_release(&prepared).await {
+                Some(()) => (prepared_reply(prepared), delay),
+                None => return Incoming::Stop,
+            }
+        }
+        None => (default_reply(&request), None),
     };
-    sink.send(frames::response_frame(&request, reply))
-        .await
-        .is_ok()
+    let frame = frames::response_frame(&request, reply);
+    if let Some(delay) = delay {
+        return Incoming::Continue(Some(DeferredReply {
+            at: tokio::time::Instant::now() + delay,
+            frame,
+        }));
+    }
+    if sink.send(frame).await.is_err() {
+        Incoming::Stop
+    } else {
+        Incoming::Continue(None)
+    }
 }
 
 /// Wait out the prepared gate; `None` means the gate was dropped, which ends

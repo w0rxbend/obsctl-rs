@@ -61,19 +61,22 @@ pub(crate) fn spawn_stats_poller(
         loop {
             interval.tick().await;
 
-            let Ok(stats) = queries::stats(&client).await else {
-                // Client is most likely disconnected; the supervisor drops
-                // this connection's scope, and this poller with it.
+            // GetStats, stream status and record status do not depend on each
+            // other. GetStats still ends the poller: without it the client is
+            // most likely disconnected, and the supervisor drops this scope.
+            let (stats, stream, record) = tokio::join!(
+                queries::stats(&client),
+                queries::output_status(&client, Output::Stream),
+                queries::output_status(&client, Output::Record),
+            );
+            let Ok(stats) = stats else {
                 break;
             };
 
-            let stream = queries::output_status(&client, Output::Stream).await;
             let bitrate_kbps = stream.and_then(|status| {
                 bitrate.sample(status.active, status.bytes?, tokio::time::Instant::now())
             });
             let stream_duration_ms = stream.and_then(|status| status.duration_ms);
-
-            let record = queries::output_status(&client, Output::Record).await;
             let record_duration_ms = record.and_then(|status| status.duration_ms);
 
             state

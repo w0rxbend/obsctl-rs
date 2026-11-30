@@ -1,6 +1,7 @@
 //! Canned replies a test installs for one request type.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::Value;
 use tokio::sync::Semaphore;
@@ -16,6 +17,9 @@ pub struct PreparedResponse {
     /// When set, the response waits here until the test releases it — see
     /// [`PreparedResponse::gated`].
     pub(super) gate: Option<Arc<Semaphore>>,
+    /// When set, the reply is sent later and the connection keeps reading.
+    /// See [`PreparedResponse::delayed`].
+    pub(super) delay: Option<Duration>,
 }
 
 impl PreparedResponse {
@@ -26,6 +30,7 @@ impl PreparedResponse {
             comment: None,
             no_reply: false,
             gate: None,
+            delay: None,
         }
     }
 
@@ -36,6 +41,7 @@ impl PreparedResponse {
             comment: Some(comment.to_string()),
             no_reply: false,
             gate: None,
+            delay: None,
         }
     }
 
@@ -47,7 +53,20 @@ impl PreparedResponse {
             comment: None,
             no_reply: true,
             gate: None,
+            delay: None,
         }
+    }
+
+    /// Answer after `delay` while still reading other requests.
+    ///
+    /// Unlike [`gated`](Self::gated), this does not hold the connection: the
+    /// fake accepts the next request during the wait, so independent requests
+    /// overlap. A zero delay is sent immediately. A gate on the same response
+    /// wins and this delay is ignored: the gate's job is to hold the
+    /// connection.
+    pub fn delayed(mut self, delay: Duration) -> Self {
+        self.delay = Some(delay);
+        self
     }
 
     /// The server receives the request and holds the reply until the test says

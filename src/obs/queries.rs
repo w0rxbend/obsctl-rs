@@ -118,16 +118,23 @@ pub async fn toggle_output(
 pub async fn input_state(client: &ObsClient, name: &str) -> Result<(Option<bool>, Option<f64>)> {
     let mute_request = requests::get_input_mute(name)?;
     let volume_request = requests::get_input_volume(name)?;
-    let muted = client
-        .request(mute_request)
-        .await
-        .ok()
-        .and_then(|response| responses::input_muted(&response, name));
-    let volume_mul = client
-        .request(volume_request)
-        .await
-        .ok()
-        .and_then(|response| responses::input_volume_mul(&response, name));
+    // Neither reply is an input to the other. A failed field stays None.
+    let (muted, volume_mul) = tokio::join!(
+        async {
+            client
+                .request(mute_request)
+                .await
+                .ok()
+                .and_then(|response| responses::input_muted(&response, name))
+        },
+        async {
+            client
+                .request(volume_request)
+                .await
+                .ok()
+                .and_then(|response| responses::input_volume_mul(&response, name))
+        },
+    );
     Ok((muted, volume_mul))
 }
 

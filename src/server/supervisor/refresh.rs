@@ -57,18 +57,29 @@ impl SnapshotRefresher {
         // information this fetch does not have.
         let generation_before = self.state.generation();
 
-        let scenes = fetch_scene_listing(&self.client).await?;
-        let inputs = fetch_input_states(&self.client).await?;
+        // These reads do not depend on each other. Scenes and inputs still
+        // fail the refresh, and a scene-list error wins when both fail: that
+        // is the order the awaits used to run in.
+        let (scenes, inputs, profiles, collections, streaming, recording) = tokio::join!(
+            fetch_scene_listing(&self.client),
+            fetch_input_states(&self.client),
+            fetch_listing(&self.client, ListingKind::Profiles),
+            fetch_listing(&self.client, ListingKind::SceneCollections),
+            queries::output_active_or_false(&self.client, Output::Stream),
+            queries::output_active_or_false(&self.client, Output::Record),
+        );
+        let scenes = scenes?;
+        let inputs = inputs?;
 
         let refreshed = RefreshedObsState {
             versions: self.versions.clone(),
             scenes,
             inputs,
-            profiles: fetch_listing(&self.client, ListingKind::Profiles).await,
-            collections: fetch_listing(&self.client, ListingKind::SceneCollections).await,
+            profiles,
+            collections,
             outputs: OutputFlags {
-                streaming: queries::output_active_or_false(&self.client, Output::Stream).await,
-                recording: queries::output_active_or_false(&self.client, Output::Record).await,
+                streaming,
+                recording,
             },
         };
 

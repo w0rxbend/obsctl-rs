@@ -8,6 +8,7 @@ mod command_lanes;
 mod commands_characterization;
 mod commands_obs;
 mod commands_offline;
+mod concurrent_obs_requests;
 mod config_reload;
 mod event_routing;
 mod golden_daemon_responses;
