@@ -1,5 +1,6 @@
 //! Commands that validate, reload or rebuild the config file.
 
+use rust_i18n::t;
 use serde_json::Value;
 use tracing::info;
 
@@ -38,11 +39,17 @@ impl CommandExecutor {
 
         let backup = crate::config::backup::write_backup(path)?;
         write_atomic(&merged, path)?;
-        info!(
-            "Config dumped to {} (backup: {})",
-            path.display(),
-            backup.display()
-        );
+        match backup {
+            Some(backup) => info!(
+                "{}",
+                t!(
+                    "config.dump.wrote",
+                    path = path.display(),
+                    backup = backup.display()
+                )
+            ),
+            None => info!("{}", t!("config.dump.no_previous", path = path.display())),
+        }
 
         let reload = self.reload_after_dump(&file, path).await;
 

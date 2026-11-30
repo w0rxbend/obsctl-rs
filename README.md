@@ -226,6 +226,8 @@ The socket directory and `XDG_RUNTIME_DIR` must be mode `0700`: no group or othe
 
 The config directory, the directory that holds config backups, and the log directory must not be writable by other users. Mode `0755` is accepted. Mode `0700` is accepted. Group write (`0770` or `0775`, typical of umask `002`) is a warning in this release and will be refused in a later one. Other users being able to write the directory is refused now.
 
+`dump-config` copies the existing config file into that directory before it rewrites the file. The backup name is `<stem>.<unix-millis>.bak.yml`, where `<stem>` is the config file name without its last extension. If that name is already taken, obsctl tries `<stem>.<unix-millis>-<n>.bak.yml` with `n` starting at 1. When no config file exists yet, nothing is backed up. obsctl keeps the 10 newest backups for that stem and deletes older names that match this pattern. Other files in the directory are left alone. Scene-profile edits do not create these backups.
+
 A missing socket parent, config directory, or log directory is created as `0700`.
 
 Configs can be shared with the Crystal `obsctl` implementation. Rust preserves

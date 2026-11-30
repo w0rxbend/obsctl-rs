@@ -267,7 +267,7 @@ impl<'a> AtomicWrite<'a> {
         accept_shared_parent(path)?;
 
         // `tmp_guard` removes the temporary file on every path out of this function
-        // except the successful rename below, which disarms it explicitly.
+        // except a successful publish, which disarms the guard before returning.
         let (mut tmp, tmp_guard) = create_secure_temp_file_in(parent, self.tmp_prefix, self.mode)?;
 
         if let Err(err) = write(&mut tmp) {
@@ -278,28 +278,50 @@ impl<'a> AtomicWrite<'a> {
         tmp.sync_all()?;
         drop(tmp);
 
-        // Re-check destination safety immediately before the rename.
+        // Re-check destination safety immediately before the name is published.
         ensure_atomic_target_safe(path, parent)?;
-
-        match stdfs::symlink_metadata(path) {
-            Ok(metadata) if !metadata.is_file() => return Err(not_regular_file()),
-            Ok(_) if self.overwrite == Overwrite::Refuse => {
-                return Err(io::Error::new(
-                    io::ErrorKind::AlreadyExists,
-                    "destination already exists",
-                ));
-            }
-            Ok(_) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
+        match self.overwrite {
+            Overwrite::Refuse => link_exclusive(tmp_guard, path)?,
+            Overwrite::Replace => rename_replace(tmp_guard, path)?,
         }
-
-        stdfs::rename(tmp_guard.path(), path)?;
-        // The temporary file is now the destination file; stop guarding the name it
-        // used to occupy.
-        let _ = tmp_guard.keep();
+        // The bytes are already synced. The directory entry is not durable
+        // until the parent directory itself is synced.
+        sync_parent_dir(parent)?;
         Ok(())
     }
+}
+
+/// Publish with `link(2)`. An existing name fails with [`io::ErrorKind::AlreadyExists`]
+/// and is left untouched; `rename` would replace whatever appeared after the checks.
+fn link_exclusive(tmp_guard: TempFile, path: &Path) -> io::Result<()> {
+    stdfs::hard_link(tmp_guard.path(), path)?;
+    let unlinked = stdfs::remove_file(tmp_guard.path());
+    // The temp name is no longer ours. A later `remove` could delete a file
+    // that reused it.
+    let _ = tmp_guard.keep();
+    unlinked
+}
+
+fn rename_replace(tmp_guard: TempFile, path: &Path) -> io::Result<()> {
+    match stdfs::symlink_metadata(path) {
+        Ok(metadata) if !metadata.is_file() => return Err(not_regular_file()),
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    stdfs::rename(tmp_guard.path(), path)?;
+    let _ = tmp_guard.keep();
+    Ok(())
+}
+
+fn sync_parent_dir(parent: &Path) -> io::Result<()> {
+    let directory = if parent.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        parent
+    };
+    let file = File::open(directory)?;
+    file.sync_all()
 }
 
 /// Open `path` for appending, creating the file owner-only (`0600`) and

@@ -412,6 +412,13 @@ service:
     parent_unreadable: "systemctl path parent could not be read: %{error}"
 
 config:
+  dump:
+    wrote: "Config dumped to %{path} (backup: %{backup})"
+    no_previous: "Config dumped to %{path} (no previous config to back up)"
+  backup:
+    symlinked_config: "refusing to back up symlinked config path"
+    symlinked_backup: "refusing to write symlinked backup path"
+    name_exhausted: "could not allocate a backup file name"
   scene_profiles:
     too_many: "scene profiles: %{count} defined; at most %{max} fit in one state frame. This release warns and continues. A later release will reject the extra profiles."
     too_many_hidden: "scene profile '%{name}' hides %{count} scenes; at most %{max} fit in one state frame. This release warns and continues. A later release will reject the extra names."

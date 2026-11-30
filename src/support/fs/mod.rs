@@ -73,6 +73,44 @@ mod tests {
 
         assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "existing");
+        assert_eq!(count_temp_files(dir.path(), "obsctl-test"), 0);
+    }
+
+    #[test]
+    fn write_atomic_refuse_keeps_a_file_created_before_publish() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("config.yml");
+        let err = AtomicWrite {
+            tmp_prefix: "obsctl-test",
+            mode: 0o600,
+            overwrite: Overwrite::Refuse,
+        }
+        .write_with(&path, |tmp| {
+            std::fs::write(&path, "racer").unwrap();
+            use std::io::Write as _;
+            tmp.write_all(b"loser")
+        })
+        .unwrap_err();
+
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "racer");
+        assert_eq!(count_temp_files(dir.path(), "obsctl-test"), 0);
+    }
+
+    #[test]
+    fn write_atomic_refuse_creates_once_then_rejects() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("config.yml");
+        let write = AtomicWrite {
+            tmp_prefix: "obsctl-test",
+            mode: 0o600,
+            overwrite: Overwrite::Refuse,
+        };
+        write.write_bytes(&path, b"first").unwrap();
+        let err = write.write_bytes(&path, b"second").unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "first");
+        assert_eq!(count_temp_files(dir.path(), "obsctl-test"), 0);
     }
 
     #[cfg(unix)]
