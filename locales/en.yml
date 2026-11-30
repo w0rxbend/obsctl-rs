@@ -435,3 +435,11 @@ ipc:
 obs:
   names:
     skipped: "skipped %{count} unusable OBS name(s) in '%{list}'"
+
+platform:
+  socket:
+    no_safe_location: "could not find a private directory for the IPC socket. Set XDG_RUNTIME_DIR to a mode 0700 directory you own, or set HOME."
+
+server:
+  config:
+    no_directory: "could not determine config directory. Set HOME or pass --config with an absolute path."

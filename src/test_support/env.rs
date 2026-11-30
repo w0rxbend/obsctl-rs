@@ -26,6 +26,14 @@ pub(crate) fn with_env_var<R>(name: &str, value: Option<&str>, f: impl FnOnce() 
 /// tests that check how invalid environment content is rejected need to set
 /// raw bytes that a `&str` cannot hold.
 pub(crate) fn with_env_var_os<R>(name: &str, value: Option<OsString>, f: impl FnOnce() -> R) -> R {
+    with_env_vars(&[(name, value)], f)
+}
+
+/// Set several variables under one lock.
+///
+/// [`with_env_var`] takes that lock, and the lock is not re-entrant, so a test
+/// that needs two variables cannot nest the single-variable helper.
+pub(crate) fn with_env_vars<R>(vars: &[(&str, Option<OsString>)], f: impl FnOnce() -> R) -> R {
     // A poisoned lock means some other test panicked while holding it. The
     // data it guards is the environment itself, not a Rust value that could
     // be left half-updated, so carrying on is correct here: refusing would
@@ -34,12 +42,19 @@ pub(crate) fn with_env_var_os<R>(name: &str, value: Option<OsString>, f: impl Fn
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
 
-    let previous = std::env::var_os(name);
-    set_or_remove(name, value);
+    let previous: Vec<_> = vars
+        .iter()
+        .map(|(name, _)| std::env::var_os(name))
+        .collect();
+    for (name, value) in vars {
+        set_or_remove(name, value.clone());
+    }
 
     let result = f();
 
-    set_or_remove(name, previous);
+    for ((name, _), value) in vars.iter().zip(previous) {
+        set_or_remove(name, value);
+    }
     result
 }
 

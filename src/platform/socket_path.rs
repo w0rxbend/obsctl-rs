@@ -14,6 +14,7 @@ pub enum SocketPathValidationError {
     Token(crate::support::validation::ValidationError),
     LeadingTrailingWhitespace,
     UnsafePath(String),
+    NoSafeLocation,
 }
 
 impl std::fmt::Display for SocketPathValidationError {
@@ -29,19 +30,66 @@ impl std::fmt::Display for SocketPathValidationError {
                     "socket path must be an absolute, non-symlink, private filesystem path: {error}"
                 )
             }
+            Self::NoSafeLocation => {
+                write!(f, "{}", rust_i18n::t!("platform.socket.no_safe_location"))
+            }
         }
     }
 }
 
-pub fn default_socket_path() -> PathBuf {
+pub fn default_socket_path() -> Result<PathBuf, SocketPathValidationError> {
     if let Some(runtime_dir) = read_env_path_token("XDG_RUNTIME_DIR") {
         let runtime_dir = Path::new(&runtime_dir);
         if is_valid_runtime_dir(runtime_dir) {
-            return runtime_dir.join("obsctl").join("obsctl.sock");
+            return Ok(runtime_dir.join("obsctl").join("obsctl.sock"));
         }
     }
-    let uid = support::process::current_uid();
-    PathBuf::from(format!("/tmp/obsctl-{uid}/obsctl.sock"))
+    user_state_socket_path().ok_or(SocketPathValidationError::NoSafeLocation)
+}
+
+/// `$XDG_STATE_HOME/obsctl/obsctl.sock`, or `$HOME/.local/state/obsctl/obsctl.sock`
+/// when the state variable is unset. Neither path is used when the directory
+/// it would be created under is missing an owner-only, non-group-writable
+/// ancestor: a shared directory such as `/tmp` is not a socket location.
+fn user_state_socket_path() -> Option<PathBuf> {
+    if std::env::var_os("XDG_STATE_HOME").is_some() {
+        let root = read_env_path_token("XDG_STATE_HOME")?;
+        return safe_state_socket(Path::new(&root));
+    }
+    let home = read_env_path_token("HOME")?;
+    safe_state_socket(&PathBuf::from(home).join(".local").join("state"))
+}
+
+fn safe_state_socket(state_root: &Path) -> Option<PathBuf> {
+    if !state_root.is_absolute() || support::fs::has_path_traversal(state_root) {
+        return None;
+    }
+    if !place_is_safe_to_create(state_root) {
+        return None;
+    }
+    Some(state_root.join("obsctl").join("obsctl.sock"))
+}
+
+/// The nearest existing ancestor must be a directory this user owns that
+/// nobody else can write. Group write is refused here, not warned: the socket
+/// directory is created underneath that ancestor.
+fn place_is_safe_to_create(path: &Path) -> bool {
+    let mut current = path;
+    loop {
+        match std::fs::symlink_metadata(current) {
+            Ok(_) => {
+                return matches!(
+                    support::fs::ensure_dir_trust(current, support::fs::DirTrust::NoForeignWrite),
+                    Ok(support::fs::DirTrustOk::Trusted)
+                );
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => match current.parent() {
+                Some(parent) if parent != current => current = parent,
+                _ => return false,
+            },
+            Err(_) => return false,
+        }
+    }
 }
 
 /// A relative socket path is refused rather than resolved, because what it
@@ -121,8 +169,10 @@ pub fn parse_optional_server_socket_path(
 pub fn resolve_server_socket_path(
     raw_socket_path: Option<&str>,
 ) -> Result<PathBuf, SocketPathValidationError> {
-    parse_optional_server_socket_path(raw_socket_path)
-        .map(|path| path.unwrap_or_else(default_socket_path))
+    match parse_optional_server_socket_path(raw_socket_path)? {
+        Some(path) => Ok(path),
+        None => default_socket_path(),
+    }
 }
 
 fn is_valid_runtime_dir(path: &Path) -> bool {
@@ -136,12 +186,9 @@ fn is_valid_runtime_dir(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn current_uid() -> u32 {
-        crate::support::process::current_uid()
-    }
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use tempfile::TempDir;
     fn with_xdg_runtime_dir<R>(value: Option<&Path>, f: impl FnOnce() -> R) -> R {
         with_xdg_runtime_dir_os(value.map(|path| path.as_os_str().to_os_string()), f)
@@ -158,99 +205,145 @@ mod tests {
 
         let expected = runtime.path().join("obsctl").join("obsctl.sock");
         with_xdg_runtime_dir(Some(runtime.path()), || {
-            let path = super::default_socket_path();
+            let path = super::default_socket_path().unwrap();
             assert_eq!(path, expected);
         });
     }
 
     #[cfg(unix)]
     #[test]
-    fn default_socket_path_falls_back_when_runtime_dir_is_not_owner_only() {
+    fn default_socket_path_uses_home_state_when_runtime_dir_is_not_owner_only() {
         let runtime = TempDir::new().unwrap();
         crate::test_support::fs::set_permissions_for_test(runtime.path(), 0o755);
-
-        let uid = current_uid();
-        let fallback = PathBuf::from(format!("/tmp/obsctl-{uid}/obsctl.sock"));
-        with_xdg_runtime_dir(Some(runtime.path()), || {
-            let path = super::default_socket_path();
-            assert_eq!(path, fallback);
-        });
+        assert_home_state_socket(Some(runtime.path().as_os_str()));
     }
 
     #[cfg(unix)]
     #[test]
-    fn default_socket_path_falls_back_when_runtime_dir_is_unsafe() {
+    fn default_socket_path_uses_home_state_when_runtime_dir_is_unsafe() {
         let runtime = TempDir::new().unwrap();
         crate::test_support::fs::set_permissions_for_test(runtime.path(), 0o777);
-
-        let uid = current_uid();
-        let fallback = PathBuf::from(format!("/tmp/obsctl-{uid}/obsctl.sock"));
-        with_xdg_runtime_dir(Some(runtime.path()), || {
-            let path = super::default_socket_path();
-            assert_eq!(path, fallback);
-        });
+        assert_home_state_socket(Some(runtime.path().as_os_str()));
     }
 
+    #[cfg(unix)]
     #[test]
-    fn default_socket_path_falls_back_when_runtime_dir_is_empty_or_missing() {
-        let uid = current_uid();
-        let fallback = PathBuf::from(format!("/tmp/obsctl-{uid}/obsctl.sock"));
-
-        with_xdg_runtime_dir(None, || {
-            let path = super::default_socket_path();
-            assert_eq!(path, fallback);
-        });
-
-        with_xdg_runtime_dir(Some(Path::new("")), || {
-            let path = super::default_socket_path();
-            assert_eq!(path, fallback);
-        });
+    fn default_socket_path_uses_home_state_when_runtime_dir_is_empty_or_missing() {
+        assert_home_state_socket(None);
+        assert_home_state_socket(Some(std::ffi::OsStr::new("")));
     }
 
+    #[cfg(unix)]
     #[test]
-    fn default_socket_path_rejects_excessive_runtime_dir_env() {
-        let uid = current_uid();
-        let fallback = PathBuf::from(format!("/tmp/obsctl-{uid}/obsctl.sock"));
+    fn default_socket_path_uses_home_state_when_runtime_dir_env_is_excessive() {
         let value = format!(
             "/{}",
             "a".repeat(crate::support::validation::MAX_PATH_TOKEN_LENGTH)
         );
+        assert_home_state_socket(Some(std::ffi::OsStr::new(&value)));
+    }
 
-        with_xdg_runtime_dir(Some(Path::new(&value)), || {
-            let path = super::default_socket_path();
-            assert_eq!(path, fallback);
+    #[cfg(unix)]
+    #[test]
+    fn default_socket_path_uses_home_state_when_runtime_dir_traverses() {
+        assert_home_state_socket(Some(std::ffi::OsStr::new("/tmp/../tmp/obsctl")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn default_socket_path_uses_home_state_when_runtime_dir_is_not_unicode() {
+        use std::os::unix::ffi::OsStringExt;
+
+        let mut bytes = b"/tmp/".to_vec();
+        bytes.push(0xff);
+        bytes.extend_from_slice(b"obs");
+        let value = std::ffi::OsString::from_vec(bytes);
+        assert_home_state_socket(Some(&value));
+    }
+
+    #[cfg(unix)]
+    fn assert_home_state_socket(runtime: Option<&std::ffi::OsStr>) {
+        let home = TempDir::new().unwrap();
+        std::fs::set_permissions(home.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        let expected = home
+            .path()
+            .join(".local")
+            .join("state")
+            .join("obsctl")
+            .join("obsctl.sock");
+        with_location_env(runtime, None, Some(home.path().as_os_str()), || {
+            assert_eq!(super::default_socket_path().unwrap(), expected);
         });
     }
 
-    #[test]
-    fn default_socket_path_rejects_traversal_runtime_dir() {
-        let uid = current_uid();
-        let fallback = PathBuf::from(format!("/tmp/obsctl-{uid}/obsctl.sock"));
+    /// `XDG_RUNTIME_DIR`, `XDG_STATE_HOME` and `HOME` together.
+    fn with_location_env<R>(
+        runtime: Option<&std::ffi::OsStr>,
+        state: Option<&std::ffi::OsStr>,
+        home: Option<&std::ffi::OsStr>,
+        f: impl FnOnce() -> R,
+    ) -> R {
+        let vars = [
+            ("XDG_RUNTIME_DIR", runtime.map(std::ffi::OsString::from)),
+            ("XDG_STATE_HOME", state.map(std::ffi::OsString::from)),
+            ("HOME", home.map(std::ffi::OsString::from)),
+        ];
+        crate::test_support::env::with_env_vars(&vars, f)
+    }
 
-        with_xdg_runtime_dir(Some(Path::new("/tmp/../tmp/obsctl")), || {
-            let path = super::default_socket_path();
-            assert_eq!(path, fallback);
+    #[test]
+    fn default_socket_path_errors_when_runtime_and_home_are_unset() {
+        with_location_env(None, None, None, || {
+            let error = super::default_socket_path().unwrap_err();
+            assert_eq!(error, SocketPathValidationError::NoSafeLocation);
+            let message = error.to_string();
+            assert_eq!(
+                message,
+                rust_i18n::t!("platform.socket.no_safe_location").to_string()
+            );
+            assert!(!message.contains("/tmp"), "{message}");
         });
     }
 
     #[cfg(unix)]
     #[test]
-    fn default_socket_path_rejects_non_unicode_runtime_dir() {
-        let uid = current_uid();
-        let fallback = PathBuf::from(format!("/tmp/obsctl-{uid}/obsctl.sock"));
-        let value = {
-            use std::os::unix::ffi::OsStringExt;
-
-            let mut bytes = b"/tmp/".to_vec();
-            bytes.push(0xff);
-            bytes.extend_from_slice(b"obs");
-            std::ffi::OsString::from_vec(bytes)
-        };
-
-        with_xdg_runtime_dir_os(Some(value), || {
-            let path = super::default_socket_path();
-            assert_eq!(path, fallback);
+    fn default_socket_path_uses_state_home_when_it_is_private() {
+        let state = TempDir::new().unwrap();
+        std::fs::set_permissions(state.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        let expected = state.path().join("obsctl").join("obsctl.sock");
+        with_location_env(None, Some(state.path().as_os_str()), None, || {
+            assert_eq!(super::default_socket_path().unwrap(), expected);
         });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn default_socket_path_rejects_world_writable_state_home() {
+        let state = TempDir::new().unwrap();
+        crate::test_support::fs::set_permissions_for_test(state.path(), 0o777);
+        with_location_env(None, Some(state.path().as_os_str()), None, || {
+            let error = super::default_socket_path().unwrap_err();
+            assert_eq!(error, SocketPathValidationError::NoSafeLocation);
+            assert!(!error.to_string().contains("/tmp"));
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn default_socket_path_does_not_replace_a_bad_state_home_with_home() {
+        let home = TempDir::new().unwrap();
+        std::fs::set_permissions(home.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        with_location_env(
+            None,
+            Some(std::ffi::OsStr::new("/tmp/../tmp/obsctl")),
+            Some(home.path().as_os_str()),
+            || {
+                assert_eq!(
+                    super::default_socket_path().unwrap_err(),
+                    SocketPathValidationError::NoSafeLocation
+                );
+            },
+        );
     }
 
     #[cfg(unix)]
@@ -339,7 +432,7 @@ mod tests {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
 
         let resolved = super::resolve_server_socket_path(None).unwrap();
-        assert_eq!(resolved, super::default_socket_path());
+        assert_eq!(resolved, super::default_socket_path().unwrap());
     }
 
     #[test]

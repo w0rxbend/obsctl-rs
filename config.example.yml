@@ -7,7 +7,9 @@ version: 1
 
 # ── Daemon / IPC ──────────────────────────────────────────────────────────────
 server:
-  # Unix socket path. Defaults to $XDG_RUNTIME_DIR/obsctl/obsctl.sock
+  # Unix socket path. Defaults to $XDG_RUNTIME_DIR/obsctl/obsctl.sock when that
+  # directory is mode 0700, otherwise $XDG_STATE_HOME/obsctl/obsctl.sock or
+  # $HOME/.local/state/obsctl/obsctl.sock. There is no /tmp fallback.
   # socket_path: /run/user/1000/obsctl/obsctl.sock
 
   # Crystal obsctl option, preserved on save; unused by the Rust daemon.

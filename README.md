@@ -154,7 +154,7 @@ written as the systemd hex escape `\x24`. Reinstall to replace a unit written by
 
 The unit restarts the daemon on failure (`Restart=on-failure`). `obsctl server` exits 0 when it is asked to
 stop (SIGTERM, SIGINT, `shutdown-server`). It exits non-zero when it fails to start (2 for a config it cannot
-parse or validate, 1 for one it cannot read; see Exit Codes), and when the IPC socket
+parse or validate, or when no config directory can be resolved; 1 for one it cannot read; see Exit Codes), and when the IPC socket
 stops accepting connections for a reason other than a transient one; transient `accept` failures (out of file
 descriptors or memory, an aborted connection) are logged and retried after a pause of 50-500 ms.
 
@@ -169,7 +169,7 @@ Override: `OBSCTL_CONFIG=/path/to/config.yml` or `--config PATH`
 ```yaml
 version: 1
 server:
-  socket_path:           # optional; defaults to $XDG_RUNTIME_DIR/obsctl/obsctl.sock
+  socket_path:           # optional; see "Socket path" below
   pid_file:              # preserved for Crystal obsctl; unused by the Rust daemon
   allow_remote_shutdown: false
   start_embedded_if_missing: true # preserved for Crystal obsctl; unused by Rust
@@ -222,7 +222,17 @@ keymap:
 
 Directories obsctl trusts have to be owned by the user running it.
 
-The socket directory and `XDG_RUNTIME_DIR` must be mode `0700`: no group or other permission bits. A group-writable socket directory is refused, because a group member could replace the socket. A runtime directory that is not `0700` is ignored, and the socket falls back to `/tmp/obsctl-<uid>/obsctl.sock`.
+The socket directory and `XDG_RUNTIME_DIR` must be mode `0700`: no group or other permission bits. A group-writable socket directory is refused, because a group member could replace the socket.
+
+When `server.socket_path` is omitted, the socket path is chosen in this order:
+
+1. `$XDG_RUNTIME_DIR/obsctl/obsctl.sock`, if that directory exists, is owned by the current user, and is mode `0700`.
+2. `$XDG_STATE_HOME/obsctl/obsctl.sock` when `XDG_STATE_HOME` is set. Otherwise `$HOME/.local/state/obsctl/obsctl.sock`. The nearest existing ancestor of that directory must be owned by the current user and must not be writable by group or other. A missing socket parent is still created as `0700`.
+3. If neither location is safe, startup fails. obsctl does not fall back to `/tmp`.
+
+A runtime directory that is missing, relative, or not mode `0700` is ignored, and the next location in that list is used. An explicit `XDG_STATE_HOME` that fails the same checks is not replaced with `HOME`.
+
+When no config file can be resolved (`--config`, a usable `OBSCTL_CONFIG`, or a home directory for `~/.config/obsctl/config.yml`), the daemon exits `2` and does not create or rewrite `/tmp/obsctl_config.yml`. A home directory comes from `HOME` or, when `HOME` is empty, the passwd entry. `XDG_CONFIG_HOME` is used only after a home directory exists.
 
 The config directory, the directory that holds config backups, and the log directory must not be writable by other users. Mode `0755` is accepted. Mode `0700` is accepted. Group write (`0770` or `0775`, typical of umask `002`) is a warning in this release and will be refused in a later one. Other users being able to write the directory is refused now.
 

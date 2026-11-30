@@ -427,3 +427,11 @@ ipc:
 obs:
   names:
     skipped: "пропущено непридатних назв OBS у «%{list}»: %{count}"
+
+platform:
+  socket:
+    no_safe_location: "не вдалося знайти приватний каталог для сокета IPC. Задайте XDG_RUNTIME_DIR як каталог режиму 0700, що належить вам, або задайте HOME."
+
+server:
+  config:
+    no_directory: "не вдалося визначити каталог конфігурації. Задайте HOME або передайте --config з абсолютним шляхом."

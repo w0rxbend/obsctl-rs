@@ -1,10 +1,11 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use rust_i18n::t;
 use tracing::error;
 
 use crate::config::loader;
-use crate::error::ObsctlError;
+use crate::error::{ObsctlError, Result};
 use crate::ipc::{
     socket_path,
     unix_server::{AcceptLoopEnd, IpcServer},
@@ -17,14 +18,24 @@ use crate::server::{
 };
 
 /// Start the daemon and block until shutdown.
-/// Returns the process exit code (0 = success, 1 = startup failure).
+///
+/// Returns the process exit code. `0` means the daemon was asked to stop.
+/// A startup failure returns [`ObsctlError::exit_code`] for that failure
+/// (config errors are `2`; see the README Exit Codes table).
 pub async fn run(options: ServerOptions) -> i32 {
-    // Load config
-    let config_path = options
-        .config_path
-        .clone()
-        .or_else(crate::platform::paths::config_path)
-        .unwrap_or_else(fallback_config_path);
+    // Load config. A missing directory is a startup failure: the old
+    // `/tmp/obsctl_config.yml` fallback was a shared path the daemon later
+    // rewrote.
+    let config_path = match resolve_daemon_config_path(
+        options.config_path.clone(),
+        crate::platform::paths::config_path(),
+    ) {
+        Ok(path) => path,
+        Err(error) => {
+            let message = t!("server.config.no_directory");
+            return startup_failure(message, error);
+        }
+    };
 
     let rt = match loader::load_runtime(&config_path) {
         Ok(rt) => rt,
@@ -226,7 +237,33 @@ async fn join_by(
     }
 }
 
-fn fallback_config_path() -> PathBuf {
-    crate::platform::paths::default_config_path()
-        .unwrap_or_else(|| PathBuf::from("/tmp/obsctl_config.yml"))
+/// The config file the daemon will load.
+///
+/// `discovered` is the platform path (`OBSCTL_CONFIG`, then the user config
+/// directory). When both are absent there is no safe place to write, so this
+/// fails instead of inventing `/tmp/obsctl_config.yml`.
+fn resolve_daemon_config_path(
+    explicit: Option<PathBuf>,
+    discovered: Option<PathBuf>,
+) -> Result<PathBuf> {
+    explicit
+        .or(discovered)
+        .ok_or_else(|| ObsctlError::ConfigInvalid(t!("server.config.no_directory").to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refuses_shared_tmp_when_no_config_directory_resolves() {
+        let error = resolve_daemon_config_path(None, None).unwrap_err();
+        assert_eq!(error.exit_code(), 2);
+        let message = error.to_string();
+        assert!(
+            message.contains(&rust_i18n::t!("server.config.no_directory").to_string()),
+            "{message}"
+        );
+        assert!(!message.contains("/tmp"), "{message}");
+    }
 }
