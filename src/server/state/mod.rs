@@ -1402,7 +1402,7 @@ mod tests {
 
     /// The supervisor answers list-changed events with a full refresh, which
     /// broadcasts on its own. Broadcasting here too would push an unchanged
-    /// snapshot — the false positive `CLAUDE.md` warns about.
+    /// snapshot.
     #[tokio::test]
     async fn list_changed_events_do_not_broadcast_unchanged_state() {
         let store = make_store();

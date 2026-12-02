@@ -1,5 +1,4 @@
-//! Module boundaries for production code under `src/`: the R1-R22 table from
-//! `review/2026-11-28-deep-review/00-PLAN.md` section 2.2.
+//! Module boundaries for production code under `src/`: the R1-R22 table.
 //!
 //! Scopes and exemptions are paths under the manifest dir. One ending in `/`
 //! covers a directory; any other names exactly one file. Rows for modules

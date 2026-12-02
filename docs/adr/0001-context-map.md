@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-29
-- Source: `review/2026-11-28-deep-review/00-PLAN.md` §2.1, §2.2, §7; tasks T-401, T-413, T-414
+- Source: context-map decisions for tasks T-401, T-413, and T-414
 
 ## Context
 
@@ -90,8 +90,8 @@ already the single wire-shape point.
 
 - New code goes in the context that owns the concept. A new module adds or
   extends its rule row in `rules.rs`.
-- A change to `snapshot/` or `ipc::protocol` is a wire-protocol change. See
-  CLAUDE.md, "Public contracts change as one unit".
+- A change to `snapshot/` or `ipc::protocol` is a wire-protocol change. The
+  README tables (Exit Codes, IPC Error Codes, IPC Protocol) change with it.
 
 ### No Cargo workspace yet
 

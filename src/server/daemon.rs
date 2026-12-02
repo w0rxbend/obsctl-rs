@@ -136,10 +136,9 @@ pub async fn run(options: ServerOptions) -> i32 {
 ///
 /// `message` is what the operator reads. `classification` says which kind of
 /// local failure this is, and nothing else: splitting the two is what lets the
-/// exit code come from `ObsctlError::exit_code` — the table `CLAUDE.md` calls
-/// normative for local failures, and the one the README's Exit Codes table
-/// documents — rather than from bare numbers written out here by hand, where
-/// nothing would tie them to that table or notice them drifting away from it.
+/// exit code come from `ObsctlError::exit_code`, the classification the
+/// README Exit Codes table documents. A bare number written here would drift
+/// from that table.
 fn startup_failure(message: impl AsRef<str>, classification: ObsctlError) -> i32 {
     error!("{}", message.as_ref());
     classification.exit_code()

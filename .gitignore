@@ -5,3 +5,6 @@
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# Local agent workflows
+.grok/
