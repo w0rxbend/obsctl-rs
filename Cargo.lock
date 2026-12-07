@@ -1322,6 +1322,8 @@ dependencies = [
  "directories",
  "futures-util",
  "libc",
+ "native-tls",
+ "openssl",
  "predicates",
  "proc-macro2",
  "rand 0.8.6",

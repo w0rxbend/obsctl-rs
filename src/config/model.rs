@@ -168,6 +168,22 @@ pub struct ConnectionConfig {
     /// Dial `wss://` instead of `ws://`. obs-websocket itself only serves
     /// plain `ws://`, so this is for an OBS behind a TLS-terminating proxy.
     pub tls: bool,
+    /// PKCS#12 presented on `wss://`. Ignored when `tls` is false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_certificate_file: Option<String>,
+    /// Environment variable that holds the PKCS#12 password. Empty means the
+    /// archive has no password. This is the variable name, never the password.
+    /// Ignored when `tls` is false.
+    #[serde(
+        default,
+        deserialize_with = "deserialize_password_env",
+        skip_serializing_if = "String::is_empty"
+    )]
+    pub client_certificate_password_env: String,
+    /// Relay leaf fingerprints, each `sha256:` plus 64 hex digits. Empty keeps
+    /// the system trust store. Ignored when `tls` is false.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub relay_fingerprints: Vec<String>,
     #[serde(deserialize_with = "deserialize_password_env")]
     pub password_env: String,
     pub connect_timeout_ms: u64,
@@ -181,7 +197,8 @@ pub struct ConnectionConfig {
 fn deserialize_password_env<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<String, D::Error> {
-    // Missing uses ConnectionConfig::default; explicit null disables env auth.
+    // Missing uses ConnectionConfig::default. Explicit null means the variable
+    // name is empty: no OBS password env, or a PKCS#12 archive with no password.
     Ok(Option::<String>::deserialize(deserializer)?.unwrap_or_default())
 }
 
@@ -191,6 +208,12 @@ impl std::fmt::Debug for ConnectionConfig {
             .field("host", &self.host)
             .field("port", &self.port)
             .field("tls", &self.tls)
+            .field("client_certificate_file", &self.client_certificate_file)
+            .field(
+                "client_certificate_password_env",
+                &self.client_certificate_password_env,
+            )
+            .field("relay_fingerprints", &self.relay_fingerprints)
             .field("password_env", &self.password_env)
             .field("connect_timeout_ms", &self.connect_timeout_ms)
             .field("request_timeout_ms", &self.request_timeout_ms)
@@ -205,6 +228,9 @@ impl Default for ConnectionConfig {
             host: "127.0.0.1".to_string(),
             port: 4455,
             tls: false,
+            client_certificate_file: None,
+            client_certificate_password_env: String::new(),
+            relay_fingerprints: Vec::new(),
             password_env: "OBS_WEBSOCKET_PASSWORD".to_string(),
             connect_timeout_ms: 3000,
             request_timeout_ms: 2500,

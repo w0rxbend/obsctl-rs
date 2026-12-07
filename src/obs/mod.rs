@@ -9,5 +9,6 @@ pub mod protocol;
 pub mod queries;
 pub mod requests;
 pub mod responses;
+mod tls;
 mod transport;
 pub(crate) mod validation;

@@ -6,7 +6,9 @@ use crate::domain::names::{ResourceKind, checked_name, normalized_name};
 use crate::domain::scene_profiles::{MAX_HIDDEN_SCENES_PER_PROFILE, MAX_SCENE_PROFILES};
 use crate::error::ObsctlError;
 use crate::error::Result;
-use crate::support::validation::validate_no_control_or_whitespace;
+use crate::support::validation::{
+    decode_sha256_fingerprint, validate_no_control_characters, validate_no_control_or_whitespace,
+};
 
 use super::model::{Config, ConnectionConfig};
 
@@ -160,6 +162,44 @@ pub(crate) fn validate_connection_config(config: &ConnectionConfig) -> Result<()
         return Err(config_invalid(
             "connection.request_timeout_ms must be positive".to_string(),
         ));
+    }
+
+    validate_tls_material(config)
+}
+
+pub(crate) const RELAY_FINGERPRINT_MESSAGE: &str =
+    "connection.relay_fingerprints entries must be sha256: followed by 64 hex digits";
+
+/// The three TLS keys are optional. `tls: false` ignores them, including a
+/// malformed value, so a file that is not using `wss://` still loads.
+fn validate_tls_material(config: &ConnectionConfig) -> Result<()> {
+    if !config.tls {
+        return Ok(());
+    }
+
+    for fingerprint in &config.relay_fingerprints {
+        if decode_sha256_fingerprint(fingerprint).is_none() {
+            return Err(config_invalid(RELAY_FINGERPRINT_MESSAGE));
+        }
+    }
+
+    if let Some(path) = config
+        .client_certificate_file
+        .as_deref()
+        .filter(|path| !path.is_empty())
+    {
+        validate_no_control_characters(path).map_err(|_| {
+            config_invalid("connection.client_certificate_file must not contain control characters")
+        })?;
+    }
+
+    if !config.client_certificate_password_env.is_empty() {
+        crate::support::validation::validate_env_var_name(&config.client_certificate_password_env)
+            .map_err(|_| {
+                config_invalid(
+                    "connection.client_certificate_password_env must be a valid environment variable name",
+                )
+            })?;
     }
 
     Ok(())

@@ -128,6 +128,20 @@ pub fn validate_no_control_or_whitespace(value: &str) -> Result<(), ValidationEr
     Ok(())
 }
 
+/// `sha256:` plus 64 hex digits. The prefix is lowercase; the digits are not.
+pub(crate) fn decode_sha256_fingerprint(text: &str) -> Option<[u8; 32]> {
+    let hex = text.strip_prefix("sha256:")?;
+    if hex.len() != 64 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let mut decoded = [0u8; 32];
+    for (index, byte) in decoded.iter_mut().enumerate() {
+        let pair = &hex[index * 2..index * 2 + 2];
+        *byte = u8::from_str_radix(pair, 16).ok()?;
+    }
+    Some(decoded)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -262,5 +276,24 @@ mod tests {
                 Err(ValidationError::InvalidUtf8)
             );
         });
+    }
+
+    #[test]
+    fn sha256_fingerprint_accepts_64_hex_digits_in_either_case() {
+        let lower = "sha256:".to_string() + &"ab".repeat(32);
+        let upper = "sha256:".to_string() + &"AB".repeat(32);
+        assert_eq!(
+            decode_sha256_fingerprint(&lower),
+            decode_sha256_fingerprint(&upper)
+        );
+        assert!(decode_sha256_fingerprint(&lower).is_some());
+    }
+
+    #[test]
+    fn sha256_fingerprint_rejects_a_malformed_pin() {
+        assert!(decode_sha256_fingerprint("sha256:abcd").is_none());
+        assert!(decode_sha256_fingerprint(&format!("sha256:{}", "ab".repeat(32) + "a")).is_none());
+        assert!(decode_sha256_fingerprint(&format!("SHA256:{}", "ab".repeat(32))).is_none());
+        assert!(decode_sha256_fingerprint(&format!("sha256:{}", "zz".repeat(32))).is_none());
     }
 }

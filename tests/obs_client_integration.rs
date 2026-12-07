@@ -147,6 +147,8 @@ async fn oversized_websocket_frame_is_rejected() {
             password: None,
             connect_timeout_ms: 3_000,
             request_timeout_ms: 2_500,
+            client_certificate: None,
+            relay_fingerprints: Vec::new(),
         },
         event_tx,
     )
@@ -621,6 +623,8 @@ async fn handshake_against_a_silent_server_fails_instead_of_hanging() {
         password: None,
         connect_timeout_ms: 250,
         request_timeout_ms: 2500,
+        client_certificate: None,
+        relay_fingerprints: Vec::new(),
     };
     let (event_tx, _event_rx) = mpsc::channel(8);
 
